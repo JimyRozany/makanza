@@ -18,13 +18,15 @@ DoD: docs updated; CI green; no secrets committed.
 
 ## Phase 2: Users, roles, permissions
 Depends on: P1.
-- [ ] Migrations: users, Spatie tables, landlord_profiles
-- [ ] Register (tenant/landlord only), login, logout, `me`, email verify, password reset, token endpoint
-- [ ] Active-user middleware; rate limits on auth routes
-- [ ] Role/permission seeders; dev accounts; `app:create-admin`
-- [ ] Next.js auth pages, session helpers, role-based dashboard redirects
+- [x] Migrations: users, Spatie tables, landlord_profiles
+- [x] Register (tenant/landlord only), login, logout, `me`, email verify, password reset, token endpoint
+- [x] Active-user middleware; rate limits on auth routes
+- [x] Role/permission seeders; dev accounts; `app:create-admin`
+- [x] Next.js auth pages (login, register, forgot/reset password, verify email), server session helper, role-based dashboard guards and redirects
+- [x] Email links (password reset, verification) point to the website, not the API (`AppServiceProvider`; `EmailLinksTest` written but **not yet run**; run `php artisan test`)
 Tests: auth flows, suspended user blocked, privilege escalation via payload rejected, wrong-role 403s.
-Acceptance: all negative scenarios 5, 7, 9 from `ROLES_AND_PERMISSIONS.md` pass.
+Acceptance: all negative scenarios 5, 7, 9 from `ROLES_AND_PERMISSIONS.md` pass (covered by `RolesAndPermissionsNegativeScenariosTest`).
+Phase 2 is closed once `EmailLinksTest` passes locally and login → dashboard is checked manually against a running API.
 
 ## Phase 3: Locations, properties, units, listings
 Depends on: P2.

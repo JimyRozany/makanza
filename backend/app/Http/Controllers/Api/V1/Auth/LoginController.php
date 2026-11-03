@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Auth;
+
+use App\Enums\UserStatus;
+use App\Exceptions\ApiException;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\LoginRequest;
+use App\Http\Resources\UserResource;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+
+class LoginController extends Controller
+{
+    /**
+     * Handle user login.
+     */
+    public function login(LoginRequest $request): JsonResponse
+    {
+        $credentials = $request->validated();
+
+        $user = User::where('email', $credentials['email'])->first();
+
+        if (! $user || ! Hash::check($credentials['password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'email' => ['Invalid credentials.'],
+            ]);
+        }
+
+        if ($user->status !== UserStatus::Active) {
+            throw new ApiException(
+                'account_suspended',
+                'Your account has been suspended or deactivated. Please contact support.',
+                403
+            );
+        }
+
+        $user->forceFill(['last_login_at' => now()])->save();
+
+        Auth::login($user, $request->boolean('remember', false));
+
+        return (new UserResource($user->load('landlordProfile')))
+            ->response()
+            ->setStatusCode(200);
+    }
+
+    /**
+     * Handle user logout.
+     */
+    public function logout(Request $request): Response
+    {
+        $user = $request->user();
+
+        // Revoke current Sanctum personal access token if present
+        if ($user && $user->currentAccessToken()) {
+            $user->currentAccessToken()->delete();
+        }
+
+        // Invalidate web session if present
+        Auth::guard('web')->logout();
+
+        if ($request->hasSession()) {
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
+
+        return response()->noContent();
+    }
+}

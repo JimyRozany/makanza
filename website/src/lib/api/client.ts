@@ -21,6 +21,23 @@ export class ApiClientError extends Error {
   }
 }
 
+/**
+ * Sanctum SPA auth: Laravel sets an XSRF-TOKEN cookie and requires its (URL-decoded) value back
+ * in the X-XSRF-TOKEN header on state-changing requests. fetch() does not do this automatically.
+ */
+export function getXsrfToken(cookieString?: string): string | null {
+  const source = cookieString ?? (typeof document !== 'undefined' ? document.cookie : '');
+  const match = source.split('; ').find((part) => part.startsWith('XSRF-TOKEN='));
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match.slice('XSRF-TOKEN='.length));
+  } catch {
+    return null;
+  }
+}
+
+const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
+
 export async function apiClient<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
@@ -28,6 +45,11 @@ export async function apiClient<T>(endpoint: string, options: RequestInit = {}):
     Accept: 'application/json',
     'Content-Type': 'application/json',
   };
+
+  const method = (options.method || 'GET').toUpperCase();
+  const xsrf =
+    typeof window !== 'undefined' && !SAFE_METHODS.includes(method) ? getXsrfToken() : null;
+  if (xsrf) (defaultHeaders as Record<string, string>)['X-XSRF-TOKEN'] = xsrf;
 
   const response = await fetch(url, {
     ...options,

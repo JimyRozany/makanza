@@ -2,6 +2,12 @@
 
 namespace App\Providers;
 
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +25,45 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Email links must open the Next.js website, not the API.
+        ResetPassword::createUrlUsing(function (object $notifiable, string $token): string {
+            return rtrim(config('app.frontend_url'), '/').'/reset-password?'.http_build_query([
+                'token' => $token,
+                'email' => $notifiable->getEmailForPasswordReset(),
+            ]);
+        });
+
+        VerifyEmail::createUrlUsing(function (object $notifiable): string {
+            // Sign the real API route, then hand its parts to the website, which
+            // forwards them to GET /api/v1/email/verify/{id}/{hash}.
+            $signed = URL::temporarySignedRoute(
+                'verification.verify',
+                now()->addMinutes((int) config('auth.verification.expire', 60)),
+                [
+                    'id' => $notifiable->getKey(),
+                    'hash' => sha1($notifiable->getEmailForVerification()),
+                ],
+            );
+            parse_str((string) parse_url($signed, PHP_URL_QUERY), $query);
+
+            return rtrim(config('app.frontend_url'), '/').'/verify-email?'.http_build_query([
+                'id' => $notifiable->getKey(),
+                'hash' => sha1($notifiable->getEmailForVerification()),
+                'expires' => $query['expires'] ?? '',
+                'signature' => $query['signature'] ?? '',
+            ]);
+        });
+
+        // Rate limiter for auth endpoints (login, register, password reset)
+        RateLimiter::for('auth', function (Request $request) {
+            $email = (string) $request->input('email', '');
+
+            return Limit::perMinute(10)->by($email.'|'.$request->ip());
+        });
+
+        // Default API rate limiter
+        RateLimiter::for('api', function (Request $request) {
+            return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
+        });
     }
 }

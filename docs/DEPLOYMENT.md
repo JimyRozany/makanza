@@ -56,6 +56,12 @@ API_INTERNAL_URL=http://localhost:8000/api/v1   # server-side fetches
 ```
 No secrets in `NEXT_PUBLIC_*` variables.
 
+### Server-side session reads (dashboards)
+Dashboard layouts call `GET /me` from the Next.js server, forwarding the browser's cookies. Sanctum only
+treats that request as stateful when `Origin`/`Referer` match `SANCTUM_STATEFUL_DOMAINS`, so the website
+sends `Origin: NEXT_PUBLIC_SITE_URL`. Keep `NEXT_PUBLIC_SITE_URL` equal to a host listed in
+`SANCTUM_STATEFUL_DOMAINS`, and set `FRONTEND_URL` (backend) to the same site so email links open the website.
+
 ### Common issues
 - **419 CSRF mismatch:** call `/sanctum/csrf-cookie` first, send `X-XSRF-TOKEN`, use `credentials: 'include'`, and ensure `SANCTUM_STATEFUL_DOMAINS` and `SESSION_DOMAIN` match the browser host (`localhost` vs `127.0.0.1` differ).
 - **CORS errors:** origin must be in the allow-list; `supports_credentials=true`; no wildcard origin with credentials.

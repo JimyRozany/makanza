@@ -11,9 +11,10 @@ A rental marketplace where landlords publish properties and tenants search, save
 | Architecture, database, API, permissions, roadmap docs | Written (in `docs/`) |
 | Laravel application (`backend/`) | Scaffolded & configured (Phase 1 complete) |
 | Next.js application (`website/`) | Scaffolded & configured (Phase 1 complete) |
-| Automated tests | Passing (Pest: 6 tests, Vitest: 4 tests) |
+| Phase 2 – users, roles, permissions | Backend done; website auth pages and dashboard guards done; email-link fix awaiting a Pest run |
+| Automated tests | Vitest: 19 passing; `tsc` and ESLint clean. Pest: run `php artisan test` locally (new `EmailLinksTest` not yet run) |
 
-Next step: **Phase 2 – Users, roles, permissions** in `docs/IMPLEMENTATION_PLAN.md`.
+Next step: finish verifying Phase 2, then **Phase 3 – Locations, properties, units, listings** in `docs/IMPLEMENTATION_PLAN.md`.
 
 ## Objectives
 
@@ -49,8 +50,8 @@ Laravel is a modular monolith and the single source of truth for business rules 
 ## Repository layout
 
 ```
-backend/   Laravel API (to be scaffolded in Phase 1)
-website/   Next.js site (to be scaffolded in Phase 1)
+backend/   Laravel API
+website/   Next.js site
 docs/      Blueprint documents
 ```
 
