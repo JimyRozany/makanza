@@ -1,0 +1,23 @@
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+# Env & secrets
+.env
+.env.*
+!.env.example
+# Backend (Laravel)
+backend/vendor/
+backend/storage/*.key
+backend/storage/logs/
+backend/storage/framework/cache/
+backend/storage/framework/sessions/
+backend/storage/framework/views/
+backend/public/storage
+backend/.phpunit.result.cache
+# Website (Next.js)
+website/node_modules/
+website/.next/
+website/out/
+website/coverage/
+website/.turbo/
