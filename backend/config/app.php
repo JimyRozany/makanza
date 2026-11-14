@@ -22,6 +22,12 @@ return [
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:3000'),
 
     /*
+    | Languages the API can return localized reference data in (Accept-Language).
+    | The first entry is the default. Whether Arabic ships at launch is an open decision.
+    */
+    'supported_locales' => ['en', 'ar'],
+
+    /*
     |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------

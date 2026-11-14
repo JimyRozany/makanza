@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Http\Requests\Landlord;
+
+use App\Models\Amenity;
+use App\Models\Location;
+use App\Models\Property;
+use App\Models\PropertyType;
+use Closure;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Http\FormRequest;
+
+/**
+ * Create (POST) and update (PUT/PATCH) of a property. landlord_id and status are never
+ * accepted from the client. Route binding already scoped the property to its owner.
+ */
+class SavePropertyRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        $required = $this->isMethod('POST') ? 'required' : 'sometimes';
+        /** @var Property|null $current */
+        $current = $this->route('landlordProperty');
+
+        return [
+            'property_type_id' => [$required, 'integer', $this->activeOrCurrent(PropertyType::class, $current?->property_type_id)],
+            'location_id' => [$required, 'integer', $this->activeOrCurrent(Location::class, $current?->location_id)],
+            'title' => [$required, 'string', 'min:3', 'max:190'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'address_line' => [$required, 'string', 'max:255'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
+            'hide_exact_address' => ['sometimes', 'boolean'],
+            'amenity_ids' => ['sometimes', 'array', 'max:50'],
+            'amenity_ids.*' => ['integer', 'distinct', $this->activeOrCurrent(Amenity::class, null, $current?->amenities()->pluck('amenities.id')->all() ?? [])],
+        ];
+    }
+
+    /**
+     * Reference data must be active when newly chosen, but a record keeps its existing
+     * (possibly since-deactivated) reference when it is resubmitted unchanged.
+     *
+     * @param  class-string<Model>  $model
+     * @param  list<int>  $alsoAllowed
+     */
+    private function activeOrCurrent(string $model, ?int $currentId, array $alsoAllowed = []): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($model, $currentId, $alsoAllowed): void {
+            $row = $model::query()->find($value);
+            if (! $row) {
+                $fail('The selected value is invalid.');
+
+                return;
+            }
+            $kept = (int) $value === $currentId || in_array((int) $value, $alsoAllowed, true);
+            if (! $row->is_active && ! $kept) {
+                $fail('The selected value is not available.');
+            }
+        };
+    }
+}

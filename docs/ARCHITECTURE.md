@@ -9,10 +9,12 @@ flowchart LR
   M[Other API clients - built separately] -->|HTTPS JSON, bearer token| L
   L --> DB[(MySQL)]
   L --> FS[(File storage: local disk -> S3-compatible later)]
-  L -.optional later.-> Q[Queue / Mail / Push providers]
+  L --> Q[Queue worker + scheduler: exports, notifications, overdue and expiry jobs]
+  L -.adapters, provider TBD.-> P[Mail / Push providers]
+  L --> PF[(Private disk: contracts, documents, exports)]
 ```
 
-- **In scope:** Laravel API, MySQL, Next.js website (public + 3 dashboards).
+- **Product:** a student housing platform. **In scope:** Laravel API, MySQL, Next.js website (public site + Student, Owner and Admin/staff dashboards).
 - **Out of scope:** the mobile app. The API must not depend on Next.js or browser-only behavior.
 - Next.js never touches the database. Laravel enforces all business rules and authorization; frontend checks are UX only.
 
@@ -22,19 +24,22 @@ One Laravel app. **Decision:** keep the standard `app/` tree with a light per-mo
 
 ```
 backend/app/
-├── Enums/                 # ListingStatus, RentalRequestStatus, AppointmentStatus, RentalPeriod ...
+├── Enums/                 # ListingStatus, BookingStatus, RentalStatus, PaymentStatus, CommissionStatus, RentalMode, ApprovalStatus ...
 ├── Http/
 │   ├── Controllers/Api/V1/
-│   │   ├── Auth/ Public/ Landlord/ Tenant/ Admin/
+│   │   ├── Auth/ Catalog/ (public reference data) Landlord/ Tenant/ Admin/
 │   ├── Requests/          # Form Requests, grouped per module
 │   ├── Resources/         # API Resources, grouped per module
 │   └── Middleware/        # request-id, locale, active-user check
 ├── Models/                # Eloquent models (flat, namespaced by module only if it grows)
 ├── Policies/              # object-level authorization
 ├── Services/              # only for multi-step/transactional workflows
-│   ├── Listings/ (ListingWorkflowService)
-│   ├── RentalRequests/ (RentalRequestService)
-│   ├── Appointments/ Messaging/ Media/
+│   ├── Listings/ (ListingWorkflowService)  Properties/ (PropertyApprovalService)
+│   ├── Bookings/ (BookingService)  Rentals/ (RentalService: completion, occupancy)
+│   ├── Payments/ (PaymentScheduleService, CommissionService, RefundService)
+│   ├── Appointments/ Messaging/ Media/ (images, PrivateDocumentService)
+│   ├── Support/ Maintenance/ Reviews/ Notifications/ (BroadcastService)
+│   ├── Reports/ (AnalyticsQueries, ExportService)  Files/ (FileCatalog)  Settings/ (SettingsRegistry)
 ├── Events/ Listeners/ Notifications/ Jobs/
 └── Support/               # ApiError, pagination helpers, AuditLogger
 backend/routes/api/v1.php  # versioned routes, grouped by audience
@@ -42,7 +47,13 @@ backend/database/{migrations,seeders,factories}
 backend/tests/{Unit,Feature}
 ```
 
-Module boundaries (logical, not packages): Auth/Users · Access control · Locations · Properties & Units · Listings · Media · Search · Favorites · Rental requests · Appointments · Messaging · Notifications · Moderation (reports) · Admin & audit · (future) Leases, Billing, Verification, Agencies.
+Module boundaries (logical, not packages): Auth/Users (+ student profiles, verification) · Access control (Spatie, staff roles) · Locations & universities · Properties, units, rooms, beds (+ approval) · Listings (rentables) · Media · Search · Favorites · **Bookings** · **Rentals & occupancy** (+ contracts) · **Payments** (rent records, refunds) · **Commissions** · Appointments · Messaging · **Notifications management** (templates, broadcasts, device tokens) · **Reviews** · **Support** (tickets, complaints, disputes) · **Maintenance** · Moderation (abuse reports) · **CMS** · **Marketing** (campaigns, coupons, referral) · **Reports & export** · Admin & audit · Settings · File management · (future) Agencies, payment gateway, e-signature.
+
+New-module rules (same style as before):
+- **Services** exist for transactional workflows: booking completion (creates the rental, cancels competitors, pauses the listing, generates the payment schedule and commissions), refund approval, commission generation, rental-mode change, property approval/de-approval, broadcast fan-out, export generation. Everything else stays controller + model.
+- **Policies** per model (`BookingPolicy`, `RentalPolicy`, `RentPaymentPolicy`, `CommissionPolicy`, `ContractPolicy`, `MaintenanceRequestPolicy`, `SupportCasePolicy`, `ReviewPolicy`, `ExportPolicy`…). Rooms/beds delegate to `PropertyPolicy::manage` through the parent property (the single place for owner-or-`properties.manage`).
+- **Scheduled jobs** (Laravel scheduler, `database` queue; no Redis): booking expiry, rental activation/ending, overdue detection, featured expiry, export expiry, retention pruning and anonymization, scheduled broadcasts. All idempotent, chunked, history with a null actor.
+- **Derived state, not stored:** availability/occupancy and the client's property status are computed in query classes (`RentableAvailability`), with indexes on `rentals`. No counters until profiling shows the need.
 
 Rules:
 - Thin controllers: authorize → validate (Form Request) → call model/service → return Resource.
@@ -55,7 +66,7 @@ Rules:
 ```
 website/src/
 ├── app/
-│   ├── (public)/            # home, search, listings/[slug], locations/[slug], about, contact, faq, privacy, terms
+│   ├── (public)/            # home, search, listings/[slug], locations/[slug], universities/[slug], about, contact, faq, privacy, terms
 │   ├── (auth)/              # login, register, forgot/reset password, verify email
 │   ├── (dashboard)/
 │   │   ├── admin/ landlord/ tenant/    # role-specific layouts + pages
@@ -72,7 +83,7 @@ website/src/
 - Public pages: React Server Components with `fetch` caching + `revalidate`; listing pages get `generateMetadata`, canonical URLs, JSON-LD only for fields actually present.
 - Dashboards: layouts check the session server-side and redirect by role; data via TanStack Query in client components. Hidden menus are UX only.
 - Types: generate from the OpenAPI file when it exists; until then hand-written types in `types/` must match `API_SPECIFICATION.md`.
-- i18n: structure routes/strings so Arabic (RTL) + English can be added; whether both ship at launch is an **open question**.
+- i18n: Arabic (RTL) + English structure from the start; the default is **both at launch** (Q4, decide before Phase 4). UI labels: Student / Owner / Admin.
 
 ## 4. Authentication architecture
 
@@ -110,28 +121,32 @@ flowchart LR
   S --> EV[Events -> Notifications, Audit]
 ```
 
-## 6. File storage
+## 6. File storage, exports and file management
 
-- Laravel Filesystem abstraction; `public` disk (images, served via CDN/web server) and `private` disk (future verification documents, served only through authorized, signed/streamed endpoints).
+- Laravel Filesystem abstraction; `public` disk (property images and banners, served via CDN/web server) and `private` disk (contracts, verification documents, maintenance/support attachments, report exports), served **only** through authenticated, policy-checked, streamed endpoints (no public symlink, no direct URLs, `nosniff`, audited admin access).
 - Disk names come from env (`FILESYSTEM_DISK`, `MEDIA_DISK`), so moving to S3-compatible storage needs no business-code changes.
-- Details (limits, paths, validation) in `API_SPECIFICATION.md §Images`.
+- Details (limits, paths, validation) in `API_SPECIFICATION.md §Images`. Private documents are type-checked by real content, stored under generated paths, hashed (sha256), size-limited by config/settings (values unset until confirmed).
+- **Exports (D46):** `POST /admin/exports` creates a `report_exports` row and queues a job that reads in chunks, writes CSV (no dependency), XLSX and PDF (libraries recorded in `DECISIONS…` section C before use) to a temp file on the private disk, then marks it `ready`. Download is an authorized stream; files expire by setting. CSV/XLSX cells starting with `= + - @` are neutralized. Reports aggregate per currency.
+- **File management (D47):** a `FileCatalog` service lists and acts on the existing stores (images, contracts, verification, maintenance, support, exports) without a unified table; deletions follow per-kind rules; an orphan-cleanup command compares disk and database.
 
 ## 7. Integration boundaries
 
 | Concern | Boundary | Default now |
 |---|---|---|
-| Mail | Laravel Mail | `log` driver locally; provider TBD |
+| Mail | Laravel Mail | `log` driver locally; provider TBD (Q11) |
+| Push | `PushSender` interface; only `device_tokens` + API contract here (the mobile app is built elsewhere) | `log`/`null` driver; provider TBD (Q28) |
 | Maps | Frontend component behind an interface; backend only stores lat/lng | none selected |
 | Search | MySQL queries behind a `ListingSearch` query class | MySQL |
-| Queue | Laravel queue | `sync` → `database` when needed |
+| Queue / scheduler | Laravel queue + scheduler | `database` queue and `schedule:run` required from Phase 5 (exports, notifications, overdue/expiry jobs) |
 | Real-time | none | polling for messages |
-| Payments | none | out of MVP |
+| Payments | none: record-keeping only (`rent_payments`, `commissions`, `refunds`), no gateway (D32) | gateway later (Q19) |
 
 ## 8. Extensibility decisions
 
 - Unit/listing split allows multiple units per building and relisting over time.
 - `currency_code` + `rental_period` on listings; no hardcoded currency/period.
-- `properties.landlord_id` is the MVP primary owner; a future `property_memberships` table adds co-owners/agency staff. All ownership checks go through **one** policy helper (`PropertyPolicy::manage`) so the future change is localized.
+- `properties.landlord_id` is the MVP primary owner (rentals/payments snapshot `owner_id`); a future `property_memberships` table adds co-owners/agency staff. All ownership checks go through **one** policy helper (`PropertyPolicy::manage`) so the future change is localized.
 - Spatie permissions make finer admin roles a seeding change, not a code rewrite.
 - Polymorphic `status_histories`, `reports`, `audit_logs` absorb new entity types.
-- Commercial modules attach to `users`/`rental_listings` via their own tables; the core workflow never depends on them.
+- Money modules attach to rentals via their own tables (`rent_payments`, `commissions`, `refunds`); a future gateway plugs in beside them without changing the booking/rental workflow. Commission settings are unset until the client decides, and the workflow works without them.
+- Staff roles are permission subsets (Spatie); admin routes depend on permissions only.

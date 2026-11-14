@@ -6,6 +6,7 @@ use App\Enums\UserStatus;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -52,6 +53,12 @@ class User extends Authenticatable implements MustVerifyEmail
     public function landlordProfile(): HasOne
     {
         return $this->hasOne(LandlordProfile::class);
+    }
+
+    /** Properties this user is the primary landlord of. */
+    public function properties(): HasMany
+    {
+        return $this->hasMany(Property::class, 'landlord_id');
     }
 
     public function isActive(): bool

@@ -2,11 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\PropertyUnit;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -53,6 +55,22 @@ class AppServiceProvider extends ServiceProvider
                 'signature' => $query['signature'] ?? '',
             ]);
         });
+
+        // Ownership-scoped route bindings: a landlord can only resolve their own records,
+        // anything else is a 404 (never reveals that another landlord's record exists).
+        Route::bind('landlordProperty', fn (string $value) => request()->user()
+            ->properties()->findOrFail($value));
+        Route::bind('landlordUnit', fn (string $value) => PropertyUnit::query()
+            ->whereHas('property', fn ($q) => $q->where('landlord_id', request()->user()->id))
+            ->findOrFail($value));
+
+        // Writes: 30/min per user (docs/API_SPECIFICATION.md); reads are not limited here.
+        RateLimiter::for('writes', fn (Request $request) => $request->isMethodSafe()
+            ? Limit::none()
+            : Limit::perMinute(30)->by($request->user()?->id ?: $request->ip()));
+
+        // Image uploads are CPU heavy: 20/min per user.
+        RateLimiter::for('uploads', fn (Request $request) => Limit::perMinute(20)->by($request->user()?->id ?: $request->ip()));
 
         // Rate limiter for auth endpoints (login, register, password reset)
         RateLimiter::for('auth', function (Request $request) {

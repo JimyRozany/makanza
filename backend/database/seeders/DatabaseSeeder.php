@@ -13,11 +13,13 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             RoleAndPermissionSeeder::class,
+            ReferenceDataSeeder::class,
         ]);
 
         if (app()->environment(['local', 'testing'])) {
             $this->call([
                 DevUserSeeder::class,
+                DevLocationSeeder::class,
             ]);
         }
     }

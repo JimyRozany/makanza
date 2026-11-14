@@ -1,6 +1,8 @@
-# Property Rental Marketplace
+# Student Housing Platform
 
-A rental marketplace where landlords publish properties and tenants search, save, and request them. This repository holds the **Laravel REST API** and the **Next.js website** (public site + three dashboards).
+A student housing marketplace where **Owners** publish properties (whole units, rooms or beds) and **Students** search, save, book and rent them; the platform earns a commission and is run by an admin team with staff roles. This repository holds the **Laravel REST API** and the **Next.js website** (public site + Student, Owner and Admin dashboards).
+
+> **Re-plan note:** the project was first planned as a generic property rental marketplace. The real product is student housing, driven by `docs/ADMIN_REQUIREMENTS.md` (16 admin modules). Differences and impact on completed work: `docs/GAP_ANALYSIS.md`. Role keys stay `tenant`/`landlord`; the UI says Student/Owner.
 
 > **Scope note:** The mobile application is built separately by another developer and is **out of scope** here. The API is designed to be consumed by it (see `docs/API_SPECIFICATION.md`), but no mobile code or planning lives in this repo.
 
@@ -11,37 +13,43 @@ A rental marketplace where landlords publish properties and tenants search, save
 | Architecture, database, API, permissions, roadmap docs | Written (in `docs/`) |
 | Laravel application (`backend/`) | Scaffolded & configured (Phase 1 complete) |
 | Next.js application (`website/`) | Scaffolded & configured (Phase 1 complete) |
-| Phase 2 – users, roles, permissions | Backend done; website auth pages and dashboard guards done; email-link fix awaiting a Pest run |
-| Automated tests | Vitest: 19 passing; `tsc` and ESLint clean. Pest: run `php artisan test` locally (new `EmailLinksTest` not yet run) |
+| Phase 2 – users, roles, permissions | Done |
+| Phase 3a – reference data (locations, types, amenities, currencies) | Done (API + tests) |
+| Phase 3b – properties and units (landlord CRUD, ownership, admin read view) | Done (API + tests) |
+| Phase 3c – property images (secure upload, ordering, cover) | Done (API + tests) |
+| Re-plan to student housing (gap analysis, new modules, decisions) | Docs updated; **awaiting approval before any implementation** |
+| Batch C – compatibility batch (rooms/beds, rental mode, approval status, user statuses, admin property permissions) | Planned |
+| Phases 3d, 3e, 4–9 | Planned (`docs/IMPLEMENTATION_PLAN.md`) |
+| Automated tests | Pest: 101 passing (run with `php artisan test`). Vitest: 23 passing. |
 
-Next step: finish verifying Phase 2, then **Phase 3 – Locations, properties, units, listings** in `docs/IMPLEMENTATION_PLAN.md`.
+Next step (after approval): the small **compatibility batch C**, then **Phase 3d – listings workflow and public listing query**, in `docs/IMPLEMENTATION_PLAN.md`. Status of phases 1–3c is as reported in the docs; confirm against the code first (`docs/GAP_ANALYSIS.md` §4).
 
 ## Objectives
 
-1. Let landlords manage properties, units, and rental listings.
-2. Let anyone browse published listings; let tenants favorite, request, and message.
-3. Give the platform owner moderation, user management, and auditing.
-4. Keep the backend a secure, versioned, documented API usable by any client.
-5. Stay extensible (leases, verification, agencies, monetization) without a rewrite.
+1. Let Owners manage properties, units, rooms, beds, rental listings, bookings, rentals, contracts and rent records.
+2. Let anyone browse published listings; let Students favorite, book, rent, pay-track, review, report maintenance, get support and message.
+3. Give the platform team approval, moderation, finance tracking (commissions, refunds), user management, reports/export, CMS, marketing and auditing, with granular staff roles.
+4. Keep the backend a secure, versioned, documented API usable by any client (the mobile app is built elsewhere).
+5. Stay extensible (payment gateway, e-signature, agencies) without a rewrite.
 
 ## Confirmed stack
 
-- **Backend:** Laravel (PHP), MySQL, Laravel Sanctum, Spatie Laravel Permission, Pest (or PHPUnit), OpenAPI documentation.
+- **Backend:** Laravel (PHP), MySQL, Laravel Sanctum, Spatie Laravel Permission, Pest (or PHPUnit), OpenAPI documentation (Scribe).
 - **Frontend:** Next.js (App Router) + React + TypeScript, Tailwind CSS, React Hook Form + Zod, TanStack Query for client-side server state.
-- Exact package versions are chosen when implementation starts. Nothing is assumed installed.
+- Exact package versions are chosen when implementation starts. No new dependency without a recorded reason (`docs/DECISIONS_AND_OPEN_QUESTIONS.md` §C).
 
 ## Roles
 
-Guest · Tenant · Landlord · Platform Owner (admin). Details: `docs/ROLES_AND_PERMISSIONS.md`.
+Guest · **Student** (`tenant`) · **Owner** (`landlord`) · Platform owner (`platform_owner`) · staff roles (`support_agent`, `moderator`, `finance`, `content_manager`, custom). Details: `docs/ROLES_AND_PERMISSIONS.md`.
 
-## Core features (MVP)
+## Scope
 
-Auth & profiles · locations & amenities · properties → units → rental listings · image management · listing moderation workflow · public search/filter/sort · favorites · rental requests · viewing appointments · notifications · messaging · admin moderation, reports, audit logs.
+Launch scope: auth & profiles (student profile, verification) · locations, universities, faculties, nearby places, categories, amenities · property → unit → room → bed hierarchy with rental modes · property approval · listings per rentable · public search · favorites · bookings → rentals → contracts · rent payment records, commissions, refunds (**record-keeping only, no payment gateway**) · maintenance · reviews · support (tickets, complaints, disputes) · notifications (templates, bulk, history, device-token API) · messaging · full admin dashboard, reports and CSV/XLSX/PDF export, staff accounts · CMS and marketing · settings, file management, audit logs. See `docs/FEATURES_AND_ROADMAP.md`.
 
 ## High-level architecture
 
 ```
-Browser ──> Next.js (SSR/RSC, dashboards) ──> Laravel API /api/v1 ──> MySQL
+Browser ──> Next.js (SSR/RSC, dashboards) ──> Laravel API /api/v1 ──> MySQL (+ private file disk)
 Other clients (e.g. mobile, built elsewhere) ─────────┘
 ```
 
@@ -63,10 +71,12 @@ docs/      Blueprint documents
 - [Roles & permissions](docs/ROLES_AND_PERMISSIONS.md)
 - [Features & roadmap](docs/FEATURES_AND_ROADMAP.md)
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+- [Gap analysis (admin requirements vs. plan)](docs/GAP_ANALYSIS.md)
+- [Admin requirements (client, verbatim)](docs/ADMIN_REQUIREMENTS.md)
 - [AI agent guide](docs/AI_AGENT_GUIDE.md)
 - [Decisions & open questions](docs/DECISIONS_AND_OPEN_QUESTIONS.md)
 - [Deployment & environment setup](docs/DEPLOYMENT.md)
 
 ## Development setup (summary)
 
-Prerequisites: PHP 8.3+ (confirm against the chosen Laravel version), Composer 2, Node.js LTS, a package manager (pnpm or npm), MySQL 8. Full steps, env examples, and common issues are in `docs/DEPLOYMENT.md`.
+Prerequisites: PHP 8.3+ (confirm against the chosen Laravel version), Composer 2, Node.js LTS, a package manager (pnpm or npm), MySQL 8. From Phase 5 a queue worker and the scheduler are also required. Full steps, env examples, and common issues are in `docs/DEPLOYMENT.md`.

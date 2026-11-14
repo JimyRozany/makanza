@@ -1,6 +1,10 @@
 <?php
 
+use App\Enums\UserStatus;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /*
@@ -47,4 +51,50 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/*
+|--------------------------------------------------------------------------
+| Shared test helpers
+|--------------------------------------------------------------------------
+*/
+
+/** Creates an active user with the given seeded role (requires RoleAndPermissionSeeder). */
+function userWithRole(string $role): User
+{
+    $user = User::factory()->create(['status' => UserStatus::Active]);
+    $user->assignRole($role);
+
+    return $user;
+}
+
+/** Creates an admin-like user whose role holds ONLY the given permissions (tests granular admin roles). */
+function staffWithPermissions(array $permissions): User
+{
+    $role = Role::firstOrCreate(['name' => 'catalog_staff_'.md5(implode(',', $permissions)), 'guard_name' => 'web']);
+    $role->syncPermissions($permissions);
+    $user = User::factory()->create(['status' => UserStatus::Active]);
+    $user->assignRole($role);
+
+    return $user;
+}
+
+/** Real image bytes generated with GD (jpg|png|webp). */
+function imageBytes(int $width = 1200, int $height = 900, string $format = 'jpg'): string
+{
+    $image = imagecreatetruecolor($width, $height);
+    imagefill($image, 0, 0, imagecolorallocate($image, 40, 120, 200));
+    ob_start();
+    match ($format) {
+        'png' => imagepng($image),
+        'webp' => imagewebp($image),
+        default => imagejpeg($image),
+    };
+
+    return (string) ob_get_clean();
+}
+
+function fakeUpload(string $name, string $bytes): UploadedFile
+{
+    return UploadedFile::fake()->createWithContent($name, $bytes);
 }

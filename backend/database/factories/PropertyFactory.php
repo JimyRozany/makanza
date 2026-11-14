@@ -1,0 +1,41 @@
+<?php
+
+namespace Database\Factories;
+
+use App\Enums\RecordStatus;
+use App\Models\Location;
+use App\Models\Property;
+use App\Models\PropertyType;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/** @extends Factory<Property> */
+class PropertyFactory extends Factory
+{
+    public function definition(): array
+    {
+        return [
+            'landlord_id' => User::factory(),
+            'property_type_id' => PropertyType::factory(),
+            'location_id' => Location::factory(),
+            'title' => fake()->sentence(4),
+            'description' => fake()->paragraph(),
+            'address_line' => fake()->streetAddress(),
+            'postal_code' => null,
+            'latitude' => null,
+            'longitude' => null,
+            'hide_exact_address' => true,
+            'status' => RecordStatus::Active,
+        ];
+    }
+
+    public function ownedBy(User $landlord): static
+    {
+        return $this->state(['landlord_id' => $landlord->id]);
+    }
+
+    public function archived(): static
+    {
+        return $this->state(['status' => RecordStatus::Archived]);
+    }
+}

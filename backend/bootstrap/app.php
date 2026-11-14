@@ -2,11 +2,13 @@
 
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\RequestIdMiddleware;
+use App\Http\Middleware\SetLocaleFromHeader;
 use App\Support\ApiExceptionHandler;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
@@ -22,6 +24,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(RequestIdMiddleware::class);
         $middleware->statefulApi();
+        $middleware->api(append: [SetLocaleFromHeader::class]);
+
+        // Access checks must run BEFORE route-model binding, otherwise a user without the right
+        // role/permission (or a suspended one) would get a misleading 404 instead of 403.
+        foreach ([EnsureUserIsActive::class, RoleMiddleware::class, PermissionMiddleware::class, RoleOrPermissionMiddleware::class] as $accessMiddleware) {
+            $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: $accessMiddleware);
+        }
 
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
