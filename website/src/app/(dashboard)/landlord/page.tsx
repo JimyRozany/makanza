@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { title: 'Landlord dashboard' };
+export const metadata: Metadata = { title: 'Owner dashboard' };
 
 export default function Page() {
   return (

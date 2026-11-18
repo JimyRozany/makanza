@@ -13,6 +13,7 @@ import { getDashboardPathForUser } from '@/lib/auth/redirects';
 export function LoginForm() {
   const router = useRouter();
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const [globalInfo, setGlobalInfo] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const {
@@ -31,15 +32,22 @@ export function LoginForm() {
   const onSubmit = async (data: LoginFormData) => {
     setIsSubmitting(true);
     setGlobalError(null);
+    setGlobalInfo(null);
 
     try {
       const response = await loginUser(data);
+      if (response.data.status === 'pending') {
+        setGlobalInfo('Your account is awaiting approval. You may update your profile and verification details.');
+        return;
+      }
       const targetDashboard = getDashboardPathForUser(response.data);
       router.push(targetDashboard);
     } catch (err) {
       if (err instanceof ApiClientError) {
         if (err.code === 'account_suspended') {
           setGlobalError(err.message || 'Your account has been suspended. Please contact support.');
+        } else if (err.code === 'account_blocked') {
+          setGlobalError(err.message || 'Your account has been blocked. Please contact support.');
         } else if (err.errors) {
           Object.entries(err.errors).forEach(([field, messages]) => {
             if (field === 'email' || field === 'password') {
@@ -72,6 +80,14 @@ export function LoginForm() {
           className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-sm"
         >
           {globalError}
+        </div>
+      )}
+      {globalInfo && (
+        <div
+          role="status"
+          className="mb-4 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900 text-blue-700 dark:text-blue-300 text-sm"
+        >
+          {globalInfo}
         </div>
       )}
 

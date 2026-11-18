@@ -19,7 +19,7 @@ export interface User {
   phone?: string | null;
   locale: string;
   avatar_path?: string | null;
-  status: 'active' | 'suspended' | 'deactivated';
+  status: 'active' | 'pending' | 'suspended' | 'blocked' | 'deactivated';
   landlord_profile?: LandlordProfileData | null;
   created_at: string;
 }

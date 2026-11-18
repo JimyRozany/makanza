@@ -1,6 +1,6 @@
 # Database Design (MySQL 8, InnoDB, utf8mb4)
 
-Status: **Phases 1–3c are implemented** (see "Implemented so far" below, **unverified against code**: the code was not available when this document was re-planned). Everything else is design. Product identity: **student housing**; see `GAP_ANALYSIS.md` for what changed and why. Migrations are append-only: no existing migration is edited; every schema change below is a new migration (register in §9).
+Status: **Phases 1–3c were verified against the code on 2026-11-14. Batch C implementation is in place**; migrations applied to temporary SQLite databases and the Scribe export regenerated. Rollback-with-new-values, MySQL verification, and automated tests remain open. Product identity: **student housing**; see `GAP_ANALYSIS.md` for what changed and why. Migrations are append-only: no existing migration is edited; every schema change below is a new migration (register in §9).
 
 ## 1. Key modeling decisions
 
@@ -22,7 +22,7 @@ Status: **Phases 1–3c are implemented** (see "Implemented so far" below, **unv
 16. **Soft deletes:** `users`, `properties`, `property_units`, `rooms`, `beds`, `messages`, `reviews`. Listings, bookings, rentals, payments, commissions, refunds and support cases are never deleted; they reach terminal statuses. Reference tables use `is_active`.
 17. **Concurrency:** §6, with a global lock order (D51).
 
-**Implemented so far (docs-reported, unverified):** currencies, locations, property_types, amenities (3a); properties, property_units, property_amenities, unit_amenities (3b); property_images (3c); users, Spatie permission tables, landlord_profiles, framework tables (Phases 1–2, including Sanctum tokens). Generated columns use `CASE WHEN` instead of `IF()` so the same migration runs on MySQL 8 and on SQLite (used by the test suite). Properties/units are *archived* through `status` (landlord DELETE), never hard-deleted; `deleted_at` is reserved for administrative removal. `rental_listings` and all tables after it have **not** been created.
+**Implemented so far:** phases 1–3c were verified on 2026-11-14. Batch C adds user status values, property approval/featured fields, unit rental mode, rooms, beds, and `status_histories`; the six new migrations apply on ephemeral SQLite. `rental_listings`, `favorites`, `rental_requests`/`bookings`, `audit_logs`, `settings`, `notifications`, `reports` and later tables are not implemented yet. Generated columns use `CASE WHEN` instead of `IF()` so migrations can run on MySQL 8 and SQLite. Properties/units/rooms/beds are archived through `status`, never hard-deleted by owner endpoints.
 
 **MySQL error 1215 reminder (applies to every new generated-column table):** a foreign key on a *base column of a stored generated column* cannot use `ON DELETE CASCADE` or `SET NULL`; use `RESTRICT`. Affected here: `property_images.property_id` (done, 3c), `bookings.rental_listing_id` and `bookings.tenant_id` (base columns of the active-booking guard). `rental_listings` and `rentals` generated columns are based on `status`, `rentable_type`, `rentable_id`, none of which has a foreign key, so they are unaffected (`unit_id` is not a base column). Always test migrations, rollback and re-migrate on MySQL 8, not only SQLite.
 
@@ -135,7 +135,7 @@ Tenant data lives on `users` (no tenant profile table in MVP).
 | latitude / longitude | DECIMAL(10,7) | yes | |
 | is_active | BOOL | no | default 1 |
 
-Indexes: (type,is_active), (parent_id).
+Indexes (verified): UNIQUE (parent_id, slug), (type, is_active); `parent_id` is covered by the self-FK and the unique prefix.
 
 ### property_types [done]
 `key` VARCHAR(50) UNIQUE · `name` · `name_translations` JSON null · `sort_order` SMALLINT default 0 · `is_active`. Admin-managed (apartment, villa, studio, room, ...: initial set is an open question).
@@ -186,9 +186,9 @@ Indexes: (property_id,status), (bedrooms), (bathrooms).
 
 ### amenities, property_amenities, unit_amenities [done]
 `amenities`: `key` UNIQUE, `name`, `name_translations` JSON null, `icon` VARCHAR(50) null, `category` VARCHAR(50) null, `sort_order`, `is_active`.
-Pivots: `property_amenities(property_id, amenity_id)` and `unit_amenities(unit_id, amenity_id)`, composite PK, FKs Del CASCADE. Building-level amenities (lift, parking) on property; in-unit (AC, balcony) on unit. Public API merges both.
+Pivots: `property_amenities(property_id, amenity_id)` and `unit_amenities(unit_id, amenity_id)`, composite PK, secondary index `(amenity_id, property_id|unit_id)`. **Verified FKs:** `property_id`/`unit_id` Del CASCADE; `amenity_id` Del **RESTRICT**. Building-level amenities (lift, parking) on property; in-unit (AC, balcony) on unit. Public API merges both.
 
-### rooms [new, C, #22]
+### rooms [in progress, C, #22]
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | unit_id | BIGINT UNSIGNED | no | | FK property_units, Del RESTRICT (units are archived, not deleted) |
@@ -202,7 +202,7 @@ Pivots: `property_amenities(property_id, amenity_id)` and `unit_amenities(unit_i
 
 Index: (unit_id,status). A room is *rentable* only when its unit is `per_room`; in other modes it is descriptive.
 
-### beds [new, C, #23]
+### beds [in progress, C, #23]
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | room_id | BIGINT UNSIGNED | no | | FK rooms, Del RESTRICT |
@@ -212,7 +212,7 @@ Index: (unit_id,status). A room is *rentable* only when its unit is `per_room`; 
 
 Index: (room_id,status). Capacity is always 1. A bed is *rentable* only when its unit is `per_bed`.
 
-### rental_listings [new, 3d, #10: definition replaces the earlier unit-based one; the table was not created yet (unverified)]
+### rental_listings [new, 3d, #10: definition replaces the earlier unit-based one; verified: the table does not exist]
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | unit_id | BIGINT UNSIGNED | no | | FK property_units, RESTRICT. The unit that contains the rentable (equals `rentable_id` when `rentable_type = 'unit'`); used for joins |
@@ -338,7 +338,7 @@ Laravel's standard `notifications` table (UUID PK, `type`, `notifiable_type/id`,
 | maintenance / support | category key lists (placeholders until confirmed) |
 | student_profile | `required_fields` |
 
-### status_histories [new, 3d, #15]
+### status_histories [in progress, 3d, #15; introduced with C]
 `subject_type`, `subject_id` · `from_status` VARCHAR(30) null · `to_status` VARCHAR(30) · `actor_id` FK users null (null = system, e.g. expiry job) · `note` VARCHAR(500) null · `created_at`. Index (subject_type, subject_id, created_at). Append-only.
 Subject types (morph aliases): `listing`, `booking`, `rental`, `rent_payment`, `commission`, `refund`, `property` (the `status` column), `property_approval` (the `approval_status` column), `user`, `maintenance_request`, `support_case`, `review`, `verification_request`, `appointment`.
 
@@ -673,11 +673,11 @@ Analytics are live aggregate queries over these indexes plus a short cache (D53)
 
 ## 9. Migration register
 
-Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is renumbered), new migrations continue from 19. From the compatibility batch on, **execution order is by phase**, not by number. Statuses are docs-reported and unverified against the code.
+Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is renumbered), new migrations continue from 19. From the compatibility batch on, **execution order is by phase**, not by number. Statuses were **verified against the code on 2026-11-14**.
 
 | # | Migration | Phase | Status |
 |---|---|---|---|
-| 1 | framework tables (users, sessions, password reset, jobs, cache) | 1–2 | done |
+| 1 | framework tables (users, sessions, password reset, jobs, cache); `personal_access_tokens` is a separate file (#17 part) | 1–2 | done (verified) |
 | 2 | Spatie permission tables | 2 | done |
 | 3 | `landlord_profiles` | 2 | done |
 | 4 | `currencies` | 3a | done |
@@ -691,15 +691,15 @@ Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is re
 | 12 | `favorites` | 5 | planned |
 | 13 | `bookings` (was `rental_requests`) | 5 | planned |
 | 14 | `viewing_appointments` | 5 | planned |
-| 15 | `status_histories` | **3d** (moved earlier) | planned |
+| 15 | `status_histories` | **3d** (moved earlier; introduced with C) | in progress; SQLite migration applied, append-only enforcement and tests remain |
 | 16 | `conversations`, `conversation_participants`, `messages` | 6 | planned |
 | 17 | `notifications` (5); `personal_access_tokens` | 5; 2 | planned; tokens done |
 | 18 | split: **18a `settings`, 18b `audit_logs`** (3d, moved earlier); **18c `abuse_reports`** (6, was `reports`) | 3d / 6 | planned |
-| 19 | `users.status` ENUM + `pending`, `blocked` (appended) | C | planned |
-| 20 | `properties` + `approval_status`, `approval_*`, `is_featured`, `featured_at`; backfill existing to `approved` | C | planned |
-| 21 | `property_units` + `rental_mode` | C | planned |
-| 22 | `rooms` | C | planned |
-| 23 | `beds` | C | planned |
+| 19 | `users.status` ENUM + `pending`, `blocked` (appended); rollback remaps them to `suspended` first | C | in progress; SQLite migration applied, rollback and MySQL verification remain |
+| 20 | `properties` + `approval_status`, `approval_*`, `is_featured`, `featured_at`; existing rows default to `approved` (D56) | C | in progress; SQLite migration applied, MySQL verification and tests remain |
+| 21 | `property_units` + `rental_mode` | C | in progress; SQLite migration applied, MySQL verification and tests remain |
+| 22 | `rooms` | C | in progress; SQLite migration applied, MySQL verification and tests remain |
+| 23 | `beds` | C | in progress; SQLite migration applied, MySQL verification and tests remain |
 | 24 | `universities`, `faculties` | 3e | planned |
 | 25 | `student_profiles` | 3e | planned |
 | 26 | `nearby_places`, `property_nearby_places` | 3e | planned |

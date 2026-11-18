@@ -55,8 +55,8 @@ export function RegisterForm() {
           <div className="grid grid-cols-2 gap-2">
             {(
               [
-                ['tenant', 'Rent a property'],
-                ['landlord', 'List my property'],
+                ['tenant', 'Student'],
+                ['landlord', 'Owner'],
               ] as const
             ).map(([value, label]) => (
               <label

@@ -5,7 +5,9 @@ Product identity: **student housing platform** (the plan was a generic property 
 
 ## 0. How this analysis was done, and its limits
 
-**The code was not available.** The upload contained `README.md` and `docs/*.md` only; there was no `backend/` or `website/`. The brief says to trust code over docs. That was **not possible**. Everything below about what is implemented comes from the docs themselves (README status table, `IMPLEMENTATION_PLAN.md` `[x]` items, "Implemented so far" in `DATABASE.md`, and the `Implemented (3a/3b/3c)` markers in `API_SPECIFICATION.md`). Every statement that depends on code is tagged **(unverified)**. Section 4 is a checklist to run against the repo; if anything differs, the code wins and this analysis must be corrected before implementation starts.
+**Verified against the code on 2026-11-14.** The first pass of this analysis had no access to `backend/` or `website/`, so every statement about Phases 1–3c was tagged unverified. The repository has since been checked (section 4): migrations, `route:list`, seeders, policies, all 102 Pest tests (SQLite and MySQL 8.0), 23 Vitest tests, ESLint, `tsc` and Pint. **Code wins over docs**; every difference found is listed in section 3 (items 11 onward) and corrected in the other docs. Two things could **not** be verified from the upload: the repository-level CI workflow (not part of the upload) and the contents of any developer database (the project owner confirmed that all existing property data is test data, D56).
+
+Batch C implementation was added on 2026-11-18: user statuses, property approval, rental modes, rooms/beds, hierarchy admin routes, and a refreshed 42-path Scribe export. The updated `PropertyAuthorizationTest` passes on SQLite; the remaining Batch C tests and MySQL/rollback verification have not been run. Section 4 below is the earlier Phase 1–3c verification and is not evidence that Batch C is complete.
 
 Status legend: **Implemented** (built per the docs) · **Planned** (in the active plan as required) · **Partially planned** (partly in the plan or partly built; the gap is described) · **Missing** (not in the active plan, including items previously listed as Later/Deferred) · **Contradicts current plan** (the plan states the opposite, or a different model/status set).
 Phase codes: **C** = new compatibility batch (additive changes to 3b) · 3d · 3e · 4 · 5 · 6 · 7 · 8 · 9 (see `IMPLEMENTATION_PLAN.md`).
@@ -16,7 +18,7 @@ Phase codes: **C** = new compatibility batch (additive changes to 3b) · 3d · 3
 
 Notes on reading the table:
 - Roles keep the keys `tenant` / `landlord`; UI and docs say Student / Owner (decision D23 below in `DECISIONS_AND_OPEN_QUESTIONS.md`).
-- "Existing assets" marked (unverified) are only known from the docs.
+- "Existing assets" were checked against the code (section 4); where the code differs from the first assumption it is stated in the row or in section 3.
 - The word "reports" already meant *abuse reports* in the plan (`reports` table, `reports.view/handle`). The client's "Reports & Data Export" is a different thing; it uses `analytics.*` / `exports.*` permissions and the abuse table is named `abuse_reports` (not yet created).
 
 ## 1. Requirement-by-requirement table
@@ -230,9 +232,9 @@ Notes on reading the table:
 
 ## 2. Impact on completed work
 
-Principles: schema changes are **new, append-only migrations**; no existing migration is edited. No breaking schema change is required. The only behavior-changing point is widening `PropertyPolicy::manage` for admins (tests that asserted "admin cannot write" flip). Everything tagged **(unverified)** needs a check against the code (section 4).
+Principles: schema changes are **new, append-only migrations**; no existing migration is edited. No breaking schema change is required. The only behavior-changing point is widening `PropertyPolicy::manage` for admins (tests that asserted "admin cannot write" flip). This section was verified against the code on 2026-11-14 (section 4).
 
-Tables not yet created (per the docs) are **not** affected because they can still be defined correctly: `rental_listings`, `favorites`, `rental_requests` (now `bookings`), `viewing_appointments`, `status_histories`, `conversations*`, `messages`, `notifications`, `reports` (now `abuse_reports`), `audit_logs`, `settings`. Implemented tables: users, Spatie tables, landlord_profiles, currencies, locations, property_types, amenities, properties, property_units, property_amenities, unit_amenities, property_images, framework tables.
+Tables not yet created (per the docs) are **not** affected because they can still be defined correctly: `rental_listings`, `favorites`, `rental_requests` (now `bookings`), `viewing_appointments`, `conversations*`, `messages`, `notifications`, `reports` (now `abuse_reports`), `audit_logs`, `settings`. The 2026-11-18 Batch C implementation also adds `rooms`, `beds`, and `status_histories` to the implemented table set; those changes are not yet test-verified. Other implemented tables: users, Spatie tables, landlord_profiles, currencies, locations, property_types, amenities, properties, property_units, property_amenities, unit_amenities, property_images, framework tables.
 
 ### Phase 1 – Foundation (done)
 - **Tables / models / policies:** none affected.
@@ -241,19 +243,19 @@ Tables not yet created (per the docs) are **not** affected because they can stil
 - **Config:** new env placeholders (`PRIVATE_DISK`, queue/schedule requirements pulled forward to Phase 5; see `DEPLOYMENT.md`).
 - **Change type:** additive.
 
-### Phase 2 – Users, roles, permissions (done; one task still `[-]`)
+### Phase 2 – Users, roles, permissions (done; verified; the email-links task is closed, the manual login → dashboard check and the owner profile endpoints are still open)
 - **Tables:** `users.status` ENUM gains `pending` and `blocked` (keeps `deactivated`). Additive on MySQL (`ALTER ... MODIFY`). On SQLite (used by the test suite) Laravel rebuilds the table for a column change, so run the migration and `migrate:rollback` on both drivers. Spatie tables: no schema change, only data (new permissions and staff roles through idempotent seeders). `landlord_profiles`: unchanged.
 - **Models:** `User` status enum/cast gains two cases; new `StudentProfile` (3e). `LandlordProfile` unchanged.
-- **Middleware / policies:** the active-user middleware gets two new branches: `blocked` → `403 account_blocked`; `pending` → only `/me`, profile and verification routes, other routes `403 account_pending`. `suspended` and `deactivated` keep today's behavior (`403 account_suspended`). Middleware order (role/permission/active-user before route-model binding) must not change.
+- **Middleware / policies (verified):** the non-`active` check is **duplicated in four places**: `EnsureUserIsActive`, `LoginController`, `TokenController` (each throws `account_suspended` for any status other than `active`) and the `User`/`UserStatus` helpers. C.1 must change all of them: `blocked` → `403 account_blocked`; `pending` → may log in but only reach `/me`, profile and verification routes, other routes `403 account_pending`; `suspended` and `deactivated` keep `403 account_suspended`. The middleware order in `bootstrap/app.php` (access middleware before `SubstituteBindings`) must not change. The migration `down()` must remap `pending`/`blocked` rows before shrinking the ENUM (MySQL error 1265 otherwise).
 - **Endpoints:** `POST /register` unchanged (still creates `active`; `pending` only for admin-created accounts or when setting `registration.requires_approval` is on, default off). `/me` gains `status` and `student_profile` (additive).
 - **Seeders:** role/permission seeder extended with new permission names and staff roles (`support_agent`, `moderator`, `finance`, `content_manager`); `platform_owner` keeps "all permissions". `app:create-admin` unchanged.
-- **Tests:** `RolesAndPermissionsNegativeScenariosTest` (scenarios 5, 7, 9) must keep passing unchanged. Likely to change **(unverified)**: any test that hard-codes the full permission list, the role list or the allowed `users.status` values; any registration/factory test that assumes the three status values. `EmailLinksTest` is unaffected.
-- **Frontend:** role labels "Tenant/Landlord" become "Student/Owner" in the register form and dashboard navigation; route folders (`/tenant`, `/landlord`) and role keys do not change. Vitest tests that assert those label strings must change **(unverified which of the 23)**.
+- **Tests (verified):** `RolesAndPermissionsNegativeScenariosTest` (5 tests, scenarios 5, 7, 9) and `AuthTest` keep passing unchanged: no test hard-codes the permission list, the role list or the allowed `users.status` values, and `deactivated` appears in no test. New status-matrix tests are added. `EmailLinksTest` (3 tests) passes on SQLite and MySQL.
+- **Frontend (verified):** the words "Tenant"/"Landlord" appear only in `(dashboard)/tenant|landlord/{layout,page}.tsx` titles and the `RegisterForm.tsx` options ("Rent a property" / "List my property"). **No Vitest test asserts them** (the 23 tests assert role keys and the paths `/tenant`, `/landlord`, which do not change), so no Vitest test changes. The website `User.status` type (`src/types/auth.ts`), `lib/auth/access.ts` (any non-`active` user is sent to `/login`) and `LoginForm.tsx` (handles only `account_suspended`) must learn the new statuses and codes. There is no i18n setup yet (Arabic + English with RTL is decided, D54).
 - **Change type:** additive (enum values, labels, seed data).
 
 ### Phase 3a – Reference data (done)
 - **Tables:** none changed. `property_types` is reused as "property categories". `locations` is referenced by the new `universities.location_id`.
-- **Seeders:** the idempotent baseline seed is extended with the student-housing category set once Q5 is answered. A test that asserts exact seeded counts **(unverified)** would change.
+- **Seeders (verified):** `RoleAndPermissionSeeder` seeds exactly 15 permissions and 3 roles; `ReferenceDataSeeder` seeds 5 currencies, 6 property types and 14 amenities; the dev seeders create 3 users and 8 locations and **no properties**. The baseline seed is extended with the student-housing category set once Q5 is answered. No test asserts exact seeded counts, so none changes.
 - **Endpoints / permissions:** unchanged. New permissions (`universities.manage`, `nearby_places.manage`) follow the same pattern; the granular-permission tests are extended, not rewritten.
 - **Open item closed later:** "Audit-log entries for admin catalog changes" is completed in 3d, when `audit_logs` exists.
 - **Change type:** additive.
@@ -265,54 +267,83 @@ Tables not yet created (per the docs) are **not** affected because they can stil
   - New: `rooms`, `beds`.
   - `property_amenities`, `unit_amenities`: unchanged.
 - **Models / factories:** `Property`, `PropertyUnit` casts and enums; new `Room`, `Bed`. New columns are **not** fillable from owner payloads (except `rental_mode` on units). Factories default `approval_status` to `approved` so existing tests keep their meaning; explicit `pending`/`rejected` states are added.
-- **Policies:** `PropertyPolicy::manage` is today a single owner-only rule **(unverified)**. It becomes: owner **or** user with `properties.manage`. Landlord routes stay behind `role:landlord` plus ownership-scoped binding (not-yours = 404; an admin calling a landlord route gets 403 from the role check), so scenario 1 stays valid. Admin routes use an unscoped binding and the same policy. `RoomPolicy`/`BedPolicy` delegate to it through the parent property.
+- **Policies (verified):** `PropertyPolicy::manage` is today `hasRole('landlord') && landlord_id === user.id`; `PropertyUnitPolicy::manage` delegates to it; 16 controller calls (landlord property, unit, image) use `authorize('manage', …)`; route bindings `landlordProperty`/`landlordUnit` live in `AppServiceProvider`. It becomes: (landlord role AND owner) **or** user with `properties.manage`; **the role check stays in the owner branch** (a tenant owning a row stays denied, tested). Landlord routes stay behind `role:landlord` plus ownership-scoped binding (not-yours = 404; an admin calling a landlord route gets 403 from the role check), so scenario 1 stays valid. Admin routes use an unscoped binding and the same policy. `RoomPolicy`/`BedPolicy` delegate to it through the parent property.
 - **Endpoints:** every existing 3b route keeps path, rules and status codes; responses gain fields (additive). `PUT/PATCH /landlord/units/{id}` may carry `rental_mode` (guarded by `422 rental_mode_conflict`). New endpoints: rooms, beds, admin property write, approve/reject, feature.
 - **Open 3b items stay in 3d** and are widened: archiving a property pauses its active listings; archiving a unit, room or bed is blocked while it has a non-terminal listing or rental.
-- **Tests likely to change (unverified):**
-  1. Tests asserting 3b "defaults" (new default columns appear).
-  2. Tests asserting an exact JSON shape of property/unit resources.
-  3. Any test asserting admins cannot write properties (e.g. `POST /admin/properties` → 404/405, or a policy test asserting `manage` is false for an admin): they flip to 403 without the permission and 2xx with `properties.manage`.
-  4. Mass-assignment tests: extend with `approval_status`, `is_featured`.
-  5. Scenario 1 (IDOR) tests: unchanged, but must be duplicated for rooms and beds.
+- **Tests that change (verified; exact names):**
+  1. `PropertyAuthorizationTest` › `admin read access to properties is permission gated and read-only` (lines 122–148): lines 144–146 assert `POST /admin/properties` and `DELETE /admin/properties/{id}` return **405**; they flip to 403 without `properties.manage` and 2xx with it. Rename the test.
+  2. `PropertyAuthorizationTest` › `the policy is the single ownership rule: owner landlord only` (line 109): still passes; add the admin-with-`properties.manage` case and rename.
+  3. `PropertyImageAuthorizationTest` › `platform owners can see images through the read-only admin view` (line 111): title only; admin image tests are new.
+  4. `PropertyManagementTest` › `landlord creates a property owned by themselves and ignores client-supplied ownership and status` (line 29) and `landlord creates units with amenities and unit names are unique per property` (line 136): extend (not broken) with `approval_status`/`is_featured` payloads ignored, the `pending` default and `rental_mode`.
+  5. Exact-JSON-shape tests: **none exist** (only the subset-tolerant `assertJsonStructure` at `PropertyManagementTest.php:228`); default-value tests: none for the new columns.
+  6. Unchanged and must stay green: `PropertyAuthorizationTest` scenario 1 (property and unit) and `guests get 401 and tenants and platform owners get 403 on landlord endpoints` (a `platform_owner` stays 403 on `/landlord/*` through the role middleware), `PropertyImageAuthorizationTest` landlord/403/401 tests, all 22 `PropertyImageTest` tests. Scenario 1 is duplicated for rooms and beds (new tests).
+  Support files: `database/factories/PropertyFactory.php` (default `approval_status = approved`, plus `pending()`/`rejected()` states).
 - **Change type:** additive schema; behavior-changing only for item 3.
 
 ### Phase 3c – Property images (done)
 - **Tables:** none. The `RESTRICT` rule on `property_images.property_id` (MySQL error 1215) stays.
 - **Services / policies:** `PropertyImageService` and `ImageProcessor` are reused unchanged for admin image management (`/admin/properties/{id}/images`, needs `properties.manage`). The image policy follows `PropertyPolicy::manage`, so admins with the permission gain image rights (behavior widening).
-- **Tests:** none expected to change; add admin-image and room/bed-association tests; keep mutation checks.
+- **Tests (verified):** none change; image tests hard-code `Storage::fake('public')` while `PropertyImageService` reads `config('media.disk')`, so the service can be reused for another disk but the tests only cover `public`. Add admin-image and room/bed-association tests; keep mutation checks.
 - **Notes:** D20 is activated: private documents (contracts, verification files, maintenance attachments, exports) live on a separate private disk and are never served by URL.
 - **Change type:** additive.
 
-## 3. Disagreements found between the documents themselves
+## 3. Disagreements found (between documents, and between documents and code)
 
-Because the code was not available, these are doc-vs-doc inconsistencies. Each is fixed in this change set unless noted. Code-vs-doc disagreements cannot be listed yet (section 4).
+This section lists doc-vs-doc inconsistencies (items 1–10, first pass) and code-vs-doc differences found by the verification (items 11 onward). Everything is corrected in this change set unless noted.
 
 1. `IMPLEMENTATION_PLAN.md` legend says "everything below is `[ ]`" while Phases 1, 2, 3a–3c carry `[x]` items. Legend corrected.
 2. `DATABASE.md` header says "design only; no migrations exist yet" while "Implemented so far" lists nine implemented tables. Header corrected.
-3. `DATABASE.md §9` puts `rental_listings` (#10) before `property_images` (#11), but 3c shipped without `rental_listings` (3d has not started). The numbered list is a logical order, not the order that ran. Numbers are kept; a status column is added and the execution order from the compatibility batch on is stated explicitly. **(Confirm migration timestamps against the code.)**
+3. `DATABASE.md §9` puts `rental_listings` (#10) before `property_images` (#11), but 3c shipped without `rental_listings`. **Verified:** the 14 real migration files (all dated 2026-11-03) end with `property_images`; numbers are kept as identifiers and the execution order is stated in §9.
 4. `IMPLEMENTATION_PLAN.md` Phase 3 contains stale unchecked bullets ("Migrations 4–11", "Property/unit CRUD…", "Image upload…") that duplicate work already done under 3a–3c. They are folded into the new batch structure.
-5. `DECISIONS_AND_OPEN_QUESTIONS.md` has two `D13` rows (reference data deactivated; OpenAPI via Scribe) and `D15` is listed after `D21`. The Scribe decision becomes `D22`; any code comment citing `D13` for Scribe must be updated **(unverified)**.
-6. `README.md` states 101 Pest tests passing, while the Phase 2 task "Email links…" is still `[-]` with `EmailLinksTest` "written but not yet run". Left as `[-]` (not mine to close); needs a confirming run.
-7. `API_SPECIFICATION.md §1` says the OpenAPI export is written to `docs/openapi.json` and CI fails when it is stale, but `docs/` in the upload has no `openapi.json` (Scribe may write it elsewhere). **(Confirm.)**
+5. `DECISIONS_AND_OPEN_QUESTIONS.md` has two `D13` rows; the Scribe decision became `D22`. **Verified:** no code, test, config or website file cites `D13` or any other D-number, so nothing to update in code.
+6. `README.md` stated 101 Pest tests. **Verified:** the real count is **102** (SQLite and MySQL 8.0), including `EmailLinksTest` (3 tests, passing). README and plan corrected; the email-links task is `[x]`.
+7. `API_SPECIFICATION.md §1` said the OpenAPI export is `docs/openapi.json` with a CI staleness check. **Verified:** Scribe writes `backend/storage/app/private/scribe/openapi.yaml` + `collection.json`, serves `/docs`, `/docs.openapi`, `/docs.postman`, and the export is **stale** (13 paths). No staleness check exists in `backend/`/`website/`; the repo-level CI was not in the upload. Spec corrected; regeneration is task C.9 (reported, not changed).
 8. `API_SPECIFICATION.md §5` and `§6` have prose paragraphs in the middle of tables, so the rows after them (listing endpoints, `GET/PUT /admin/settings`, `GET /admin/audit-logs`) do not render as table rows. Fixed by restructuring.
 9. `FEATURES_AND_ROADMAP.md` lists audit logs and settings in the MVP admin scope while the plan placed `audit_logs`/`settings` in Phase 6 and 3a was blocked on them. Resolved by moving both to 3d.
 10. `ROLES_AND_PERMISSIONS.md` says the admin is "view only" for properties/units/images and has no `*.manage` permission for them; superseded by the requirements (D31).
+11. **User status is checked in four places**, not one middleware (`EnsureUserIsActive`, `LoginController`, `TokenController`, `User`/`UserStatus` helpers). Plan C.1 widened.
+12. **`PropertyPolicy::manage` includes the `landlord` role check**, not only ownership. Docs corrected; C.7 keeps it.
+13. **`/me` already returns `status`, `role`, `roles`**; `PATCH /me` accepts only `name, phone, locale` (no `avatar`); `PUT /me/password` returns 200. API spec corrected.
+14. **Error codes** `conflict` and `http_error` exist and were missing from the spec list.
+15. **`GET/PUT /landlord/profile` does not exist** although the spec listed it under Phase 2. Now an open task in the plan.
+16. **No `private` disk and no `PRIVATE_DISK` variable exist**; the `local` disk (root `storage/app/private`) is the only private store. D55 decides a named `private` disk in Phase 5.0. DEPLOYMENT.md annotated.
+17. **DATABASE.md pivot FKs**: `amenity_id` is `RESTRICT`, not `CASCADE`. Corrected.
+18. **Migration `down()` for `users.status`** must remap new values or MySQL rollback fails (error 1265; reproduced in a throwaway migration, not kept).
+19. **Not verifiable from the upload:** repository-level CI workflow; contents of any developer database.
 
-## 4. Code verification checklist (run when the repo is available)
+## 4. Code verification results (2026-11-14)
 
-Nothing below was checked. Each item decides whether a statement in this analysis stands.
+Environment: PHP 8.3.6, MySQL 8.0.46, SQLite (in-memory, as `phpunit.xml`), Node 22; dependencies installed from `composer.lock` / `package-lock.json` (Laravel 13.39, Sanctum 4.3, spatie/laravel-permission 8.3, Scribe 5.11, Next 16.4, React 19.3, Vitest 5.1). No application code, migration, test or seeder was changed.
 
-| # | Check | Why it matters |
+### 4.1 The 12 checklist items
+
+| # | Check | Result |
 |---|---|---|
-| 1 | List `backend/database/migrations/` in timestamp order; confirm no `rental_listings`, `favorites`, `rental_requests`, `status_histories`, `audit_logs`, `settings`, `notifications`, `reports` tables exist | These tables are redefined freely only if they do not exist |
-| 2 | Read the `users` migration: is `status` an ENUM or a string? What are the exact values? | Determines the extension migration (ENUM modify vs. nothing) and SQLite behavior |
-| 3 | Read `PropertyPolicy` and the route bindings (`landlordProperty`, `landlordUnit`); find every caller of `manage` | The one place to widen for `properties.manage`; check nothing else assumes owner-only |
-| 4 | Read the permission/role seeder: exact permission names (is `requests.view_all` seeded?) | Decides alias vs. rename for `bookings.view_all` |
-| 5 | Open `RolesAndPermissionsNegativeScenariosTest` and the granular-permission tests | Whether they assert exact permission lists or admin-cannot-write |
-| 6 | `grep` tests for `status` defaults on properties/units and for exact JSON structure assertions | Defines the real list of tests to change in the compatibility batch |
-| 7 | Search code and tests for `D13` | Scribe decision renumbered to D22 |
-| 8 | Where does Scribe write its OpenAPI export; does CI check it? | Doc/CI mismatch (item 7 above) |
-| 9 | Register flow: which status does a new user get; does any code reference `deactivated`? | Confirms the status mapping in D36 |
-| 10 | Website: grep for "Tenant"/"Landlord" strings in components and Vitest tests | Label change impact |
-| 11 | `config/filesystems.php`: is a private disk configured? | Contracts/exports need it |
-| 12 | Image tests: are any hard-coded to the `public` disk only? | Reuse of the service for private documents |
+| 1 | Tables that must not exist | **Confirmed absent.** 14 migrations; the last is `property_images`. |
+| 2 | `users.status` | `ENUM('active','suspended','deactivated')`, default `active`, indexed. Extension tested: up works on SQLite (rebuild keeps data/FKs/index) and MySQL; `down()` must remap new values. |
+| 3 | `PropertyPolicy`, bindings, callers | `hasRole('landlord') && landlord_id === user.id`; `PropertyUnitPolicy` delegates; 16 `authorize('manage')` calls; bindings in `AppServiceProvider`. |
+| 4 | Seeder permission names | 15 permissions exactly as documented; **`requests.view_all` is seeded** (kept as alias of `bookings.view_all`); 3 roles only. |
+| 5 | Negative-scenario and granular tests | No exact permission lists, no "admin cannot write" assertion in `RolesAndPermissionsNegativeScenariosTest`; the admin-cannot-write assertions are in `PropertyAuthorizationTest` (§2, Phase 3b). |
+| 6 | Defaults and exact-JSON tests | None exist for new columns; only subset `assertJsonStructure`. |
+| 7 | `D13` in code | No D-number is cited anywhere in code. |
+| 8 | Scribe export and CI | `storage/app/private/scribe/openapi.yaml`, stale (13 paths); CI not verifiable. |
+| 9 | Register flow, `deactivated` | Register creates `active`; `deactivated` exists only in the enum. |
+| 10 | Website labels | Not in any Vitest test; only in titles/layouts and `RegisterForm`. |
+| 11 | Private disk | Not configured (`local`, `public` only); `MEDIA_DISK=public`. |
+| 12 | Image tests and disk | Tests use `Storage::fake('public')`; the service uses `config('media.disk')`. |
+
+### 4.2 Test runs
+
+| Run | Result |
+|---|---|
+| Pest, SQLite | 102 passed, 773 assertions |
+| Pest, MySQL 8.0.46 | 102 passed, 773 assertions |
+| `EmailLinksTest` | 3/3 on both |
+| MySQL `migrate:fresh --seed`, `migrate:rollback`, `migrate` | all succeeded |
+| Vitest | 23 passed (6 files) |
+| ESLint / `tsc --noEmit` / Pint | pass / pass / pass (140 files) |
+| Prettier (website, `prettier --check .`) | **fails on 2 pre-existing files**: `src/__tests__/authApi.test.ts`, `src/__tests__/xsrf.test.ts` (not changed here; formatting-only fix for a later code task) |
+| Playwright, manual login → dashboard | not run |
+
+### 4.3 Real data check
+No database was supplied. The seeders create no properties; the project owner confirmed that all existing data is test data, so existing properties are backfilled to `approved` (D56).

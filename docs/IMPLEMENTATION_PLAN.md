@@ -1,7 +1,7 @@
 # Implementation Plan
 
 Status legend: `[ ]` not started · `[-]` in progress · `[x]` completed · `[!]` blocked.
-A task is `[x]` only when implementation, validation, authorization, tests, docs, and acceptance criteria are all addressed. Current state: **Phases 1, 2 (one task still `[-]`), 3a, 3b and 3c are implemented; everything else is `[ ]`.** Re-planned for the student-housing product (see `GAP_ANALYSIS.md`, decisions D23–D53); no implemented item below was edited or un-checked. Implementation status is docs-reported and unverified against the code (the code was not available for the re-plan).
+A task is `[x]` only when implementation, validation, authorization, tests, docs, and acceptance criteria are all addressed. Current state: **Phases 1, 2, 3a, 3b and 3c are implemented and verified against the code (2026-11-14); two Phase 2 follow-ups are open (owner profile endpoints, manual login → dashboard check); Batch C implementation and Scribe documentation are in place, while tests and MySQL/rollback verification remain open.** Re-planned for the student-housing product (see `GAP_ANALYSIS.md`, decisions D23–D56); no implemented item below was edited or un-checked.
 
 Phase order: P1 · P2 · P3a–c (done) → **C compatibility batch** → **3d** listings (+ settings, audit logs, status histories) → **3e** universities/faculties/nearby/categories → **4** public site → **5** bookings → rentals → payments/commissions → **6** notifications/messaging/reviews/support/maintenance → **7** full admin dashboard, reports/export, admin staff → **8** CMS + marketing → **9** hardening/launch.
 Every task below lists acceptance criteria (**AC**) and tests (**T**). Definition of done for every task: validation, authorization (policy + permission), mass-assignment guard, audit log for admin/sensitive actions, API spec + OpenAPI export + docs updated, migrations run and roll back on MySQL 8 **and** SQLite, mutation-checked security tests.
@@ -12,8 +12,8 @@ Depends on: nothing.
 - [x] Scaffold Next.js (App Router, TS, Tailwind) in `website/`; `.env.example`
 - [x] `/api/v1` route file, request-id middleware, consistent error/pagination format (see API spec)
 - [x] Sanctum + CORS + session config per `ARCHITECTURE.md §4` (chosen topology recorded)
-- [x] Pest, Pint, ESLint, Prettier, Vitest, Playwright baseline; CI workflow running them
-- [x] OpenAPI generation setup (e.g. Scribe or l5-swagger; choose one and record in decisions)
+- [x] Pest, Pint, ESLint, Prettier, Vitest, Playwright baseline; CI workflow running them (tools verified; the CI workflow file was not part of the 2026-11-14 verification upload)
+- [x] OpenAPI generation setup (Scribe, D22; **the current export is stale**, regenerate in C.9)
 - [x] Health endpoint `GET /api/v1/health`
 
 Acceptance: both apps boot; `php artisan migrate` works on MySQL; one passing Pest and one Vitest test; error format verified by test.
@@ -26,10 +26,12 @@ Depends on: P1.
 - [x] Active-user middleware; rate limits on auth routes
 - [x] Role/permission seeders; dev accounts; `app:create-admin`
 - [x] Next.js auth pages (login, register, forgot/reset password, verify email), server session helper, role-based dashboard guards and redirects
-- [-] Email links (password reset, verification) point to the website, not the API (`AppServiceProvider`; `EmailLinksTest` written but **not yet run**; run `php artisan test`)
+- [x] Email links (password reset, verification) point to the website, not the API (`AppServiceProvider`; `EmailLinksTest` passes, 3/3 on SQLite and MySQL 8, 2026-11-14)
+- [ ] Manual check: login → dashboard against a running API and website (not run during verification)
+- [ ] Owner profile endpoints `GET/PUT /landlord/profile` (`display_name, bio, contact_*`): listed in the API spec but **not built** (verified: no route; the profile is read-only through `/me`). **AC:** owner-only, validation, `landlord_profile` in `/me` reflects changes. **T:** auth matrix, validation, mass-assignment (`verification_status` not writable).
 Tests: auth flows, suspended user blocked, privilege escalation via payload rejected, wrong-role 403s.
 Acceptance: all negative scenarios 5, 7, 9 from `ROLES_AND_PERMISSIONS.md` pass (covered by `RolesAndPermissionsNegativeScenariosTest`).
-Phase 2 is closed once `EmailLinksTest` passes locally and login → dashboard is checked manually against a running API.
+Phase 2 is closed once the two open items above are done (the email-links test part is closed).
 
 ## Phase 3: Locations, properties, units, listings
 Depends on: P2. Delivered in batches: **3a** reference data (done) · **3b** properties & units (done) · **3c** images (done) · **C** compatibility batch (new) · **3d** listings workflow & public listing query · **3e** universities, faculties, nearby places, categories.
@@ -40,7 +42,7 @@ Depends on: P2. Delivered in batches: **3a** reference data (done) · **3b** pro
 - [x] `PropertyImageService`: all-or-nothing upload, per-property limit under a row lock, reorder, cover, delete with promotion and post-commit file removal
 - [x] Endpoints: list, upload, reorder, update alt text/unit, set cover, delete; archived property blocks changes; upload throttle 20/min
 - [x] Tests: security (non-images, SVG/GIF/PDF, polyglot, GPS marker, bomb header), limits, ordering, cover invariant at DB level, IDOR (incl. image of another property), mutation-checked
-- [x] Verified on MySQL 8.0: `migrate:fresh --seed`, rollback/re-migrate, and the full Pest suite (101 tests) pass; CI runs migrations + Pest on MySQL
+- [x] Verified on MySQL 8.0: `migrate:fresh --seed`, rollback/re-migrate, and the full Pest suite (102 tests, re-verified 2026-11-14 on MySQL 8.0.46) pass; the CI workflow itself was not in the verification upload
 - [ ] Thumbnails / extra sizes and `srcset` (future, when the public site needs them)
 - [ ] Orphan-file cleanup command for crashed uploads (future; low risk because files are deleted when the transaction fails)
 
@@ -61,32 +63,32 @@ Depends on: P2. Delivered in batches: **3a** reference data (done) · **3b** pro
 - [x] Deactivating reference data never cascades; new property assignments must be active while existing references are kept (tested in 3b)
 
 **Batch C: compatibility batch (additive changes to 3b; small, run before 3d)**
-Depends on: 3b, 3c. Every change is a new migration; no existing migration is edited. Run the full Pest and Vitest suites after each task; the failures observed are the authoritative list of tests to change (the lists below are expectations, **unverified**).
-- [ ] C.1 Migration #19: `users.status` gains `pending`, `blocked` (appended); `UserStatus` enum cases; active-user middleware branches (`account_blocked`, `account_pending`); status history rows. **AC:** blocked → 403 `account_blocked`, pending reaches only `/me`/profile/verification routes, suspended/deactivated unchanged; registration still creates `active`; migration + rollback pass on MySQL and SQLite. **T:** new status matrix tests; scenario 24; existing suspended-user tests unchanged.
-- [ ] C.2 Migration #21: `property_units.rental_mode` (default `whole_unit`); enum `RentalMode`; unit create/update accepts it; resources expose it. **AC:** existing units read as `whole_unit`; invalid value 422. **T:** unit resource/validation tests.
-- [ ] C.3 Migrations #22, #23: `rooms`, `beds`; models, factories, `RoomPolicy`/`BedPolicy` delegating to `PropertyPolicy::manage`; owner endpoints (list/create/update/archive/restore) with ownership-scoped bindings (`landlordRoom`, `landlordBed`). **AC:** not-yours = 404 on every room/bed operation; archived unit/room blocks writes (`422 unit_archived`); names/labels unique per parent. **T:** scenario 1 repeated for rooms and beds; role/401/403 matrix; defaults; mass assignment.
-- [ ] C.4 Migration #20: `properties.approval_status` (+reviewer fields), `is_featured`, `featured_at`; backfill existing rows to `approved`; new owner rows `pending`; factories default `approved` with `pending()`/`rejected()` states. **AC:** payload attempts to set them are ignored; existing data unchanged. **T:** mass-assignment extension; backfill test (rows created before the migration read `approved`).
-- [ ] C.5 `PropertyApprovalService` + endpoints: `POST /admin/properties/{id}/approve|reject|revoke`, `POST /landlord/properties/{id}/resubmit`, feature/unfeature. **AC:** state machine `DATABASE.md §4.7`; reject needs reason; histories (`property_approval`) written; audit pending until 3d (written once `audit_logs` exists: add the call in 3d.2). **T:** illegal transitions 422; permission gating (`properties.approve`, `properties.feature`); scenario 21 (the listing part lands in 3d).
-- [ ] C.6 Permissions seeder (idempotent): new names for properties/units/occupancy, `users.*` additions, staff roles skeleton (`support_agent`, `moderator`, `finance`, `content_manager`), `requests.view_all` kept as alias. **AC:** `platform_owner` has all; a role with only `properties.manage` can write properties and nothing else. **T:** granular-permission tests extended.
-- [ ] C.7 Extend `PropertyPolicy::manage` **in one place**: owner OR `properties.manage`; admin property routes (`POST/PUT/PATCH/DELETE /admin/properties…`, admin units/rooms/beds, admin images) using an unscoped binding; derived `display_status` in resources; admin list filters. **AC:** landlord routes still 404 for not-yours and 403 for admins (role check first); admin routes 403 without the permission. **T:** admin CRUD matrix; images through admin; scenario 1 unchanged.
-- [ ] C.8 Frontend labels Student/Owner (register form, nav, dashboards); route folders unchanged. **AC:** no key renamed. **T:** update Vitest assertions on label text.
-- [ ] C.9 Docs/OpenAPI regenerated; `GAP_ANALYSIS.md` code-verification checklist (section 4) completed against the repo and corrected.
+Depends on: 3b, 3c. Every change is a new migration; no existing migration is edited. Run the full Pest and Vitest suites after each task. The test lists below are **verified** against the code (2026-11-14); the failures observed remain the final authority.
+- [-] C.1 Migration #19, application/frontend status handling, and user status-history recording implemented; MySQL/rollback verification and required tests remain.
+- [-] C.2 Rental mode migration, enum, validation, resource field, and a lock-protected transition guard implemented; MySQL/rollback verification and tests remain.
+- [-] C.3 Rooms/beds migrations, models, factories, policies, owner/admin CRUD, and scoped/unscoped bindings implemented; security and validation tests remain.
+- [-] C.4 Approval fields, owner/admin creation defaults, resource fields, and factory states implemented; MySQL/rollback verification and tests remain.
+- [-] C.5 Approval service, state transitions, histories, and endpoints implemented; audit integration is deferred to 3d.2; tests remain.
+- [-] C.6 New property/unit/occupancy/user permissions and staff roles seeded; granular permission tests remain.
+- [-] C.7 Property policy, admin property CRUD/approval routes, unit/room/bed routes, image routes, display status resource field, and admin filters implemented; derived availability after 3d data and tests remain.
+- [-] C.8 Student/Owner frontend labels and pending account routing updated; tests remain.
+- [-] C.9 Scribe regenerated on a temporary SQLite database (42 documented paths, including Batch C); `GAP_ANALYSIS.md` §4 re-audit and tests remain after Batch C validation.
 
-Existing tests expected to change in batch C (confirm by running the suites; names unknown because the code was unavailable):
-| Area (3b/2) | Why it changes |
+Existing tests that change in batch C (**verified 2026-11-14**):
+| File › test | Why it changes |
 |---|---|
-| tests asserting property/unit **defaults** | new columns (`approval_status`, `is_featured`, `rental_mode`) appear in defaults |
-| tests asserting an **exact JSON shape** of property/unit resources (landlord and admin) | additive fields (`approval_status`, `is_featured`, `display_status`, `rental_mode`) |
-| tests asserting **admins cannot write properties** (route absent → 404/405, or policy `manage` false for admin) | D31 widens `PropertyPolicy::manage`; they flip to 403 without permission / 2xx with `properties.manage` |
-| **mass-assignment** tests | extend payloads with `approval_status`, `is_featured` |
-| tests hard-coding the **permission or role list**, or the `users.status` values | new permissions, staff roles, two new statuses |
-| Vitest tests asserting **"Tenant"/"Landlord"** labels | labels become Student/Owner |
-| Unchanged and must stay green: `RolesAndPermissionsNegativeScenariosTest` (scenarios 5, 7, 9), scenario 1 on every 3b operation, 3c image tests | |
-
+| `tests/Feature/Api/V1/PropertyAuthorizationTest.php` › `admin property access is permission gated for reads and writes` | view-only staff receive 403 for writes; staff with only `properties.manage` can update, create, and archive; the test passed after the change |
+| same file › `the policy is the single ownership rule: owner landlord only` (l.109) | still passes; add the admin-with-permission case; rename |
+| `tests/Feature/Api/V1/PropertyImageAuthorizationTest.php` › `platform owners can see images through the read-only admin view` (l.111) | title only |
+| `tests/Feature/Api/V1/PropertyManagementTest.php` › `landlord creates a property owned by themselves and ignores client-supplied ownership and status` (l.29); `landlord creates units with amenities and unit names are unique per property` (l.136) | extended with `approval_status`, `is_featured`, `rental_mode`; nothing breaks |
+| `database/factories/PropertyFactory.php` (support file) | default `approval_status = approved` |
+| Exact-JSON-shape, default-value, permission/role-list, `users.status`-value tests | **none exist** |
+| Vitest | **none change** (no test asserts "Tenant"/"Landlord" text) |
+| Must stay green unchanged | `RolesAndPermissionsNegativeScenariosTest` (5), scenario 1 tests, `guests get 401 and tenants and platform owners get 403 on landlord endpoints`, `PropertyImageAuthorizationTest` landlord/403/401 tests, all `PropertyImageTest` tests, `AuthTest`, `CatalogAdminTest` |
 
 **Batch 3d: listings workflow and public listing query (rentable-based)**
 Depends on: C. Foundations first (settings, audit and history are needed by the workflow and by later money rules).
-- [ ] 3d.1 Migration #15 `status_histories` (+ morph aliases) and `StatusHistory` recorder. **AC:** append-only; actor null = system. **T:** write/read, no update/delete path.
+- [-] 3d.1 Migration #15 `status_histories` and `StatusHistory` model are in place (introduced early for property approval); generic recorder, morph aliases, append-only enforcement, and tests remain.
 - [ ] 3d.2 Migration #18b `audit_logs` + `AuditLogger`; wire existing admin catalog changes (closes the 3a open item) and the C.5 approval actions. **AC:** no passwords/tokens in values; `request_id` stored. **T:** audit entry on each admin mutation; viewer `GET /admin/audit-logs` (`audit_logs.view`).
 - [ ] 3d.3 Migration #18a `settings` + typed `SettingsRegistry` (keys in `DATABASE.md §3`), `GET/PUT /admin/settings`, `GET /settings/public`, commission/security groups behind their own permissions. **AC:** unknown key 422; unset values documented fallbacks; changes audited. **T:** validation per type, permission split, public whitelist.
 - [ ] 3d.4 Migration #10 `rental_listings` (rentable + three generated columns) + `ListingWorkflowService` (state machine `§4.1`), listing CRUD for owners (`POST /landlord/listings`…), submit rules (approved property, active rentable, matching mode, ≥1 image), property/unit/room/bed archive guards (the open 3b items), de-approval/archive pauses listings. **AC:** one non-terminal listing per rentable enforced by the database (test via raw insert); mode mismatch 422; checked on MySQL for error 1215 (no FK on generated-column base columns). **T:** state machine incl. illegal transitions; scenarios 12, 21, 22 (listing part); IDOR on listings; concurrency duplicate insert.
@@ -104,7 +106,7 @@ Depends on: 3d (public API) and C.
 - [ ] 3e.5 Categories: seed student-housing `property_types` once Q5 is answered; label "Category" in UI. **T:** seeder idempotency.
 
 ## Phase 4: Public website and search
-Depends on: 3d, 3e public endpoints. Decide Q4 (AR+EN/RTL) and Q33 (listing grouping) **before** starting.
+Depends on: 3d, 3e public endpoints. Q4 is **decided** (Arabic + English with RTL, D54); choose the i18n approach/library first (PD5). Decide Q33 (listing grouping) **at the start** of this phase (default: one card per listing).
 - [ ] Layout, homepage, search with filters/sort/pagination (URL-persisted): location, university distance, category, price, period, rentable type, amenities, availability. **AC:** bilingual routes/RTL per Q4 decision.
 - [ ] Listing detail (rentable info, rooms/beds availability summary, nearby places), SEO metadata, canonical, sitemap, robots, JSON-LD only for real fields.
 - [ ] Location, university and category pages; static pages with **placeholder content** (CMS arrives in Phase 8); loading/empty/error/not-found states.
@@ -113,6 +115,7 @@ Depends on: 3d, 3e public endpoints. Decide Q4 (AR+EN/RTL) and Q33 (listing grou
 
 ## Phase 5: Bookings → rentals → payments and commissions
 Depends on: 3d, 3e, P4 (public listing pages). Requires the queue worker and scheduler in CI and deployment (`DEPLOYMENT.md`), and a private disk.
+- [ ] 5.0 Private disk (D55): add a named `private` disk (`PRIVATE_DISK`, `config/filesystems.php`, `.env.example`; root outside `public`, no URL serving). **AC:** no public or signed URL reaches it; contracts/exports use it only through authorized streaming. **T:** a file on `private` is unreachable by URL (scenarios 10, 17 preparation).
 - [ ] 5.1 Favorites (migration #12) and viewing appointments (#14, with `booking_id`). **T:** IDOR, overlap check, scenario 3.
 - [ ] 5.2 Database notifications (#17 `notifications`) for booking/rental/payment events. **T:** dispatch after commit.
 - [ ] 5.3 `bookings` (#13) + `BookingService`: create (lock listing, Available check, student profile rule, duplicate guard 409), accept/reject/cancel by owner/student/admin, expiry job (`cancelled` + `expired`). **AC:** state machine `§4.2`; D8 holds at accept. **T:** concurrent duplicate booking, transitions, expiry, scenarios 2, 3, 11, 14.

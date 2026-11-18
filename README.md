@@ -17,12 +17,12 @@ A student housing marketplace where **Owners** publish properties (whole units, 
 | Phase 3a – reference data (locations, types, amenities, currencies) | Done (API + tests) |
 | Phase 3b – properties and units (landlord CRUD, ownership, admin read view) | Done (API + tests) |
 | Phase 3c – property images (secure upload, ordering, cover) | Done (API + tests) |
-| Re-plan to student housing (gap analysis, new modules, decisions) | Docs updated; **awaiting approval before any implementation** |
-| Batch C – compatibility batch (rooms/beds, rental mode, approval status, user statuses, admin property permissions) | Planned |
+| Re-plan to student housing (gap analysis, new modules, decisions) | Corrected docs approved; implementation of Batch C has started |
+| Batch C – compatibility batch (rooms/beds, rental mode, approval status, user statuses, admin property permissions) | In progress; implementation started after approval of the corrected docs |
 | Phases 3d, 3e, 4–9 | Planned (`docs/IMPLEMENTATION_PLAN.md`) |
-| Automated tests | Pest: 101 passing (run with `php artisan test`). Vitest: 23 passing. |
+| Automated tests | Baseline: Pest **102 passing** on SQLite and MySQL 8.0; Vitest **23 passing**; ESLint, `tsc --noEmit`, Pint passed. Verified 2026-11-14 (see `docs/GAP_ANALYSIS.md` §4); the updated `PropertyAuthorizationTest` passes, other Batch C tests remain to be run. |
 
-Next step (after approval): the small **compatibility batch C**, then **Phase 3d – listings workflow and public listing query**, in `docs/IMPLEMENTATION_PLAN.md`. Status of phases 1–3c is as reported in the docs; confirm against the code first (`docs/GAP_ANALYSIS.md` §4).
+Current step: **compatibility batch C** is in progress, then **Phase 3d – listings workflow and public listing query**, in `docs/IMPLEMENTATION_PLAN.md`. Status of phases 1–3c was **verified against the code** on 2026-11-14 (`docs/GAP_ANALYSIS.md` §4). Decided: Arabic + English with RTL at launch (D54); private files use a named `private` disk (D55).
 
 ## Objectives
 

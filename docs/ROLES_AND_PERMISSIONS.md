@@ -20,7 +20,7 @@ MVP: a user holds one primary role (Spatie permits more; Q13). Staff are users h
 
 ## 2. Permissions (names)
 
-Existing names (implemented, unchanged): `dashboard.view`, `users.view`, `users.manage` (activate/suspend), `listings.view_all`, `listings.moderate`, `properties.view_all`, `requests.view_all`, `reports.view`, `reports.handle` (abuse reports), `locations.manage`, `property_types.manage`, `amenities.manage`, `settings.manage`, `audit_logs.view`, `roles.manage`.
+Existing names (implemented, unchanged; **verified**: `RoleAndPermissionSeeder` seeds exactly these 15, and only the roles `platform_owner`, `landlord`, `tenant`; `platform_owner` is synced to all permissions): `dashboard.view`, `users.view`, `users.manage` (activate/suspend), `listings.view_all`, `listings.moderate`, `properties.view_all`, `requests.view_all`, `reports.view`, `reports.handle` (abuse reports), `locations.manage`, `property_types.manage`, `amenities.manage`, `settings.manage`, `audit_logs.view`, `roles.manage`.
 New names are additive. `requests.view_all` stays seeded as a deprecated alias that is granted together with `bookings.view_all` (removed in a later cleanup migration).
 
 | Module | New permissions |
@@ -61,7 +61,7 @@ Rules:
 These subsets are seed data, not business facts; the client can change them with `roles.manage`.
 
 ## 4. Ownership rules
-- **Property/unit/room/bed/listing/image:** manageable iff `property.landlord_id == user.id` **or** the user holds `properties.manage` (rooms/beds/units: `units.manage`). This is `PropertyPolicy::manage`, the single place to extend for co-owners/agencies (D31). Landlord routes also require role `landlord` and ownership-scoped binding (not-yours = 404); admin routes use unscoped binding plus the same policy.
+- **Property/unit/room/bed/listing/image:** manageable iff (the user has role `landlord` **and** `property.landlord_id == user.id`) or a non-tenant staff account holds `properties.manage` (units/rooms/beds may also use `units.manage`). Batch C implements these policy branches for property, unit, room, and bed models. Landlord routes retain role `landlord` and ownership-scoped binding (not-yours = 404); implemented admin property routes use unscoped binding plus permissions.
 - **Booking:** visible to its student and to the owner of the listing's property; staff with `bookings.view_all`. Mutable per state machine and role.
 - **Rental, rent payment, commission, refund:** visible to the rental's student and owner (`student_id`/`owner_id`), plus staff with the matching `*.view` permission. A commission is visible only to its payer (and staff).
 - **Contracts:** visible/downloadable by the rental's student and owner and by staff with `contracts.view`; admin downloads are audited.

@@ -4,7 +4,7 @@ import { DashboardFallback, DashboardShell } from '@/features/auth/components/Da
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <Suspense fallback={<DashboardFallback />}>
-      <DashboardShell role="tenant" title="Tenant dashboard">
+      <DashboardShell role="tenant" title="Student dashboard">
         {children}
       </DashboardShell>
     </Suspense>

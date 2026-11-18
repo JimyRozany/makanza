@@ -44,7 +44,7 @@ CORS_ALLOWED_ORIGINS=http://localhost:3000
 
 FILESYSTEM_DISK=local
 MEDIA_DISK=public
-PRIVATE_DISK=private        # contracts, documents, exports; never web-accessible
+PRIVATE_DISK=private        # contracts, documents, exports; never web-accessible. NOT configured yet (verified: no `private` disk in config/filesystems.php, no variable in .env.example); added in Phase 5.0 (D55)
 QUEUE_CONNECTION=sync       # use `database` from Phase 5 (exports, notifications, jobs)
 MAIL_MAILER=log
 LOG_CHANNEL=stack
