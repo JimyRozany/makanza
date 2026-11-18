@@ -7,13 +7,14 @@ use App\Models\User;
 
 /**
  * The single place that decides who may manage a property (and, through it, its units,
- * images and listings). MVP rule: the primary landlord. To support co-owners or agencies
- * later, extend ONLY this method (see docs/ROLES_AND_PERMISSIONS.md §7).
+ * images and listings). Owners and permissioned staff are decided here so the rule stays
+ * consistent across the property hierarchy.
  */
 class PropertyPolicy
 {
     public function manage(User $user, Property $property): bool
     {
-        return $user->hasRole('landlord') && $property->landlord_id === $user->id;
+        return ($user->hasRole('landlord') && $property->landlord_id === $user->id)
+            || (! $user->hasRole('tenant') && ($user->can('properties.manage') || $user->can('units.manage')));
     }
 }

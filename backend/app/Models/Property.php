@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PropertyApprovalStatus;
 use App\Enums\RecordStatus;
 use Database\Factories\PropertyFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -25,7 +26,14 @@ class Property extends Model
 
     protected function casts(): array
     {
-        return ['status' => RecordStatus::class, 'hide_exact_address' => 'boolean'];
+        return [
+            'status' => RecordStatus::class,
+            'approval_status' => PropertyApprovalStatus::class,
+            'hide_exact_address' => 'boolean',
+            'is_featured' => 'boolean',
+            'approval_reviewed_at' => 'datetime',
+            'featured_at' => 'datetime',
+        ];
     }
 
     public function landlord(): BelongsTo
@@ -66,5 +74,20 @@ class Property extends Model
     public function isArchived(): bool
     {
         return $this->status === RecordStatus::Archived;
+    }
+
+    public function getDisplayStatusAttribute(): string
+    {
+        if ($this->isArchived()) {
+            return 'inactive';
+        }
+        if ($this->approval_status === PropertyApprovalStatus::Pending) {
+            return 'pending';
+        }
+        if ($this->approval_status === PropertyApprovalStatus::Rejected) {
+            return 'rejected';
+        }
+
+        return 'rented';
     }
 }

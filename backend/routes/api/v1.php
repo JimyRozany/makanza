@@ -15,8 +15,14 @@ use App\Http\Controllers\Api\V1\Catalog\AmenityController;
 use App\Http\Controllers\Api\V1\Catalog\CurrencyController;
 use App\Http\Controllers\Api\V1\Catalog\LocationController;
 use App\Http\Controllers\Api\V1\Catalog\PropertyTypeController;
+use App\Http\Controllers\Api\V1\Landlord\BedController as AdminBedController;
+use App\Http\Controllers\Api\V1\Landlord\BedController as LandlordBedController;
 use App\Http\Controllers\Api\V1\Landlord\PropertyController as LandlordPropertyController;
+use App\Http\Controllers\Api\V1\Landlord\PropertyImageController as AdminPropertyImageController;
 use App\Http\Controllers\Api\V1\Landlord\PropertyImageController as LandlordPropertyImageController;
+use App\Http\Controllers\Api\V1\Landlord\RoomController as AdminRoomController;
+use App\Http\Controllers\Api\V1\Landlord\RoomController as LandlordRoomController;
+use App\Http\Controllers\Api\V1\Landlord\UnitController as AdminUnitController;
 use App\Http\Controllers\Api\V1\Landlord\UnitController as LandlordUnitController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -102,6 +108,55 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('properties', [AdminPropertyController::class, 'index']);
             Route::get('properties/{property}', [AdminPropertyController::class, 'show'])->whereNumber('property');
         });
+        Route::middleware('permission:properties.manage')->group(function () {
+            Route::post('properties', [AdminPropertyController::class, 'store']);
+            Route::match(['put', 'patch'], 'properties/{property}', [AdminPropertyController::class, 'update'])->whereNumber('property');
+            Route::delete('properties/{property}', [AdminPropertyController::class, 'destroy'])->whereNumber('property');
+            Route::post('properties/{property}/restore', [AdminPropertyController::class, 'restore'])->whereNumber('property');
+        });
+        Route::middleware('permission:properties.approve')->group(function () {
+            Route::post('properties/{property}/approve', [AdminPropertyController::class, 'approve'])->whereNumber('property');
+            Route::post('properties/{property}/reject', [AdminPropertyController::class, 'reject'])->whereNumber('property');
+            Route::post('properties/{property}/revoke', [AdminPropertyController::class, 'revoke'])->whereNumber('property');
+        });
+        Route::middleware('permission:properties.feature')->group(function () {
+            Route::post('properties/{property}/feature', [AdminPropertyController::class, 'feature'])->whereNumber('property');
+            Route::post('properties/{property}/unfeature', [AdminPropertyController::class, 'unfeature'])->whereNumber('property');
+        });
+        Route::prefix('properties/{landlordProperty}')->middleware(['permission:units.manage', 'throttle:writes'])->group(function () {
+            Route::get('units', [AdminUnitController::class, 'index']);
+            Route::post('units', [AdminUnitController::class, 'store']);
+        });
+        Route::prefix('units/{landlordUnit}')->middleware(['permission:units.manage', 'throttle:writes'])->group(function () {
+            Route::get('/', [AdminUnitController::class, 'show']);
+            Route::match(['put', 'patch'], '/', [AdminUnitController::class, 'update']);
+            Route::delete('/', [AdminUnitController::class, 'destroy']);
+            Route::post('restore', [AdminUnitController::class, 'restore']);
+            Route::get('rooms', [AdminRoomController::class, 'index']);
+            Route::post('rooms', [AdminRoomController::class, 'store']);
+        });
+        Route::prefix('rooms/{landlordRoom}')->middleware(['permission:units.manage', 'throttle:writes'])->group(function () {
+            Route::get('/', [AdminRoomController::class, 'show']);
+            Route::match(['put', 'patch'], '/', [AdminRoomController::class, 'update']);
+            Route::delete('/', [AdminRoomController::class, 'destroy']);
+            Route::post('restore', [AdminRoomController::class, 'restore']);
+            Route::get('beds', [AdminBedController::class, 'index']);
+            Route::post('beds', [AdminBedController::class, 'store']);
+        });
+        Route::prefix('beds/{landlordBed}')->middleware(['permission:units.manage', 'throttle:writes'])->group(function () {
+            Route::get('/', [AdminBedController::class, 'show']);
+            Route::match(['put', 'patch'], '/', [AdminBedController::class, 'update']);
+            Route::delete('/', [AdminBedController::class, 'destroy']);
+            Route::post('restore', [AdminBedController::class, 'restore']);
+        });
+        Route::prefix('properties/{landlordProperty}/images')->middleware(['permission:properties.manage', 'throttle:writes'])->group(function () {
+            Route::get('/', [AdminPropertyImageController::class, 'index']);
+            Route::post('/', [AdminPropertyImageController::class, 'store'])->middleware('throttle:uploads');
+            Route::put('order', [AdminPropertyImageController::class, 'reorder']);
+            Route::patch('{image}', [AdminPropertyImageController::class, 'update'])->whereNumber('image');
+            Route::post('{image}/cover', [AdminPropertyImageController::class, 'cover'])->whereNumber('image');
+            Route::delete('{image}', [AdminPropertyImageController::class, 'destroy'])->whereNumber('image');
+        });
         Route::middleware('permission:settings.manage')->group(function () {
             Route::apiResource('currencies', AdminCurrencyController::class)->except('destroy');
         });
@@ -118,8 +173,21 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::apiResource('properties', LandlordPropertyController::class)
             ->parameters(['properties' => 'landlordProperty']);
         Route::post('properties/{landlordProperty}/restore', [LandlordPropertyController::class, 'restore']);
+        Route::post('properties/{landlordProperty}/resubmit', [LandlordPropertyController::class, 'resubmit']);
         Route::get('properties/{landlordProperty}/units', [LandlordUnitController::class, 'index']);
         Route::post('properties/{landlordProperty}/units', [LandlordUnitController::class, 'store']);
+        Route::get('units/{landlordUnit}/rooms', [LandlordRoomController::class, 'index']);
+        Route::post('units/{landlordUnit}/rooms', [LandlordRoomController::class, 'store']);
+        Route::get('rooms/{landlordRoom}', [LandlordRoomController::class, 'show']);
+        Route::match(['put', 'patch'], 'rooms/{landlordRoom}', [LandlordRoomController::class, 'update']);
+        Route::delete('rooms/{landlordRoom}', [LandlordRoomController::class, 'destroy']);
+        Route::post('rooms/{landlordRoom}/restore', [LandlordRoomController::class, 'restore']);
+        Route::get('rooms/{landlordRoom}/beds', [LandlordBedController::class, 'index']);
+        Route::post('rooms/{landlordRoom}/beds', [LandlordBedController::class, 'store']);
+        Route::get('beds/{landlordBed}', [LandlordBedController::class, 'show']);
+        Route::match(['put', 'patch'], 'beds/{landlordBed}', [LandlordBedController::class, 'update']);
+        Route::delete('beds/{landlordBed}', [LandlordBedController::class, 'destroy']);
+        Route::post('beds/{landlordBed}/restore', [LandlordBedController::class, 'restore']);
 
         Route::get('properties/{landlordProperty}/images', [LandlordPropertyImageController::class, 'index']);
         Route::post('properties/{landlordProperty}/images', [LandlordPropertyImageController::class, 'store'])

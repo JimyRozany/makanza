@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\RecordStatus;
+use Database\Factories\BedFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class Bed extends Model
+{
+    /** @use HasFactory<BedFactory> */
+    use HasFactory, SoftDeletes;
+
+    protected $fillable = ['label'];
+
+    protected function casts(): array
+    {
+        return ['status' => RecordStatus::class];
+    }
+
+    public function room(): BelongsTo
+    {
+        return $this->belongsTo(Room::class);
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->status === RecordStatus::Archived;
+    }
+}

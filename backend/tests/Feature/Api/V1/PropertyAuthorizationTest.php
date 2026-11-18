@@ -106,7 +106,7 @@ test('guests get 401 and tenants and platform owners get 403 on landlord endpoin
     expect($this->propertyA->fresh()->status)->toBe(RecordStatus::Active);
 });
 
-test('the policy is the single ownership rule: owner landlord only', function () {
+test('the property policy allows owner landlords and permissioned staff but denies other owners', function () {
     expect(Gate::forUser($this->landlordA)->allows('manage', $this->propertyA))->toBeTrue()
         ->and(Gate::forUser($this->landlordA)->allows('manage', $this->unitA))->toBeTrue()
         ->and(Gate::forUser($this->landlordB)->denies('manage', $this->propertyA))->toBeTrue()
@@ -114,12 +114,16 @@ test('the policy is the single ownership rule: owner landlord only', function ()
         // owning a row is not enough without the landlord role
         ->and(Gate::forUser(userWithRole('tenant'))->denies('manage', $this->propertyA))->toBeTrue();
 
+    $propertyManager = staffWithPermissions(['properties.manage']);
+    expect(Gate::forUser($propertyManager)->allows('manage', $this->propertyA))->toBeTrue()
+        ->and(Gate::forUser($propertyManager)->allows('manage', $this->unitA))->toBeTrue();
+
     $tenantOwner = userWithRole('tenant');
     $odd = Property::factory()->ownedBy($tenantOwner)->create();
     expect(Gate::forUser($tenantOwner)->denies('manage', $odd))->toBeTrue();
 });
 
-test('admin read access to properties is permission gated and read-only', function () {
+test('admin property access is permission gated for reads and writes', function () {
     $otherProperty = Property::factory()->ownedBy($this->landlordB)->create(['title' => 'B property']);
 
     $this->getJson('/api/v1/admin/properties')->assertStatus(401);
@@ -141,8 +145,25 @@ test('admin read access to properties is permission gated and read-only', functi
         $this->getJson('/api/v1/admin/properties?filter[status]=archived')->assertJsonCount(0, 'data');
     }
 
-    // no write endpoints for admins on properties
-    $this->postJson('/api/v1/admin/properties', ['title' => 'x'])->assertStatus(405);
-    $this->deleteJson("/api/v1/admin/properties/{$this->propertyA->id}")->assertStatus(405);
+    // Read-only staff do not gain write access from properties.view_all.
+    $this->postJson('/api/v1/admin/properties', ['title' => 'x'])->assertForbidden();
+    $this->deleteJson("/api/v1/admin/properties/{$this->propertyA->id}")->assertForbidden();
     expect($this->propertyA->fresh()->title)->toBe('A property');
+
+    // A staff account with only properties.manage can write properties, but has no read-all permission.
+    $manager = staffWithPermissions(['properties.manage']);
+    Sanctum::actingAs($manager);
+    $this->patchJson("/api/v1/admin/properties/{$this->propertyA->id}", ['title' => 'Admin updated'])
+        ->assertOk()->assertJsonPath('data.title', 'Admin updated');
+
+    $this->postJson('/api/v1/admin/properties', [
+        'landlord_id' => $this->landlordA->id,
+        'property_type_id' => $this->propertyA->property_type_id,
+        'location_id' => $this->propertyA->location_id,
+        'title' => 'Admin created',
+        'address_line' => '2 Admin Street',
+    ])->assertCreated()->assertJsonPath('data.approval_status', 'approved');
+
+    $this->deleteJson("/api/v1/admin/properties/{$this->propertyA->id}")->assertNoContent();
+    expect($this->propertyA->fresh()->status)->toBe(RecordStatus::Archived);
 });

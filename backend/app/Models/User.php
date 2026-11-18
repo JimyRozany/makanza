@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -50,6 +52,25 @@ class User extends Authenticatable implements MustVerifyEmail
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::updated(function (User $user): void {
+            if (! $user->wasChanged('status') || ! Schema::hasTable('status_histories')) {
+                return;
+            }
+
+            $previousStatus = $user->getPrevious()['status'] ?? null;
+            $currentStatus = $user->status;
+            StatusHistory::query()->create([
+                'subject_type' => 'user',
+                'subject_id' => $user->id,
+                'from_status' => $previousStatus instanceof UserStatus ? $previousStatus->value : $previousStatus,
+                'to_status' => $currentStatus instanceof UserStatus ? $currentStatus->value : (string) $currentStatus,
+                'actor_id' => Auth::id(),
+            ]);
+        });
+    }
+
     public function landlordProfile(): HasOne
     {
         return $this->hasOne(LandlordProfile::class);
@@ -69,5 +90,15 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isSuspended(): bool
     {
         return $this->status === UserStatus::Suspended;
+    }
+
+    public function isPending(): bool
+    {
+        return $this->status === UserStatus::Pending;
+    }
+
+    public function isBlocked(): bool
+    {
+        return $this->status === UserStatus::Blocked;
     }
 }

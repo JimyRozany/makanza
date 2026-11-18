@@ -32,10 +32,11 @@ class LoginController extends Controller
             ]);
         }
 
-        if ($user->status !== UserStatus::Active) {
+        if (in_array($user->status, [UserStatus::Suspended, UserStatus::Deactivated, UserStatus::Blocked], true)) {
+            $blocked = $user->status === UserStatus::Blocked;
             throw new ApiException(
-                'account_suspended',
-                'Your account has been suspended or deactivated. Please contact support.',
+                $blocked ? 'account_blocked' : 'account_suspended',
+                $blocked ? 'Your account has been blocked. Please contact support.' : 'Your account has been suspended or deactivated. Please contact support.',
                 403
             );
         }

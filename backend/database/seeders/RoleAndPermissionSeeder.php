@@ -33,6 +33,19 @@ class RoleAndPermissionSeeder extends Seeder
             'settings.manage',
             'audit_logs.view',
             'roles.manage',
+            'properties.manage',
+            'properties.approve',
+            'properties.feature',
+            'properties.verify',
+            'units.manage',
+            'occupancy.view',
+            'users.create',
+            'users.update',
+            'users.delete',
+            'users.block',
+            'users.verify',
+            'users.view_activity',
+            'users.view_sensitive',
         ];
 
         foreach ($permissions as $permission) {
@@ -43,6 +56,17 @@ class RoleAndPermissionSeeder extends Seeder
         $platformOwnerRole = Role::firstOrCreate(['name' => 'platform_owner', 'guard_name' => 'web']);
         Role::firstOrCreate(['name' => 'landlord', 'guard_name' => 'web']);
         Role::firstOrCreate(['name' => 'tenant', 'guard_name' => 'web']);
+
+        $staffPermissions = [
+            'support_agent' => ['dashboard.view', 'users.view', 'occupancy.view'],
+            'moderator' => ['dashboard.view', 'users.view', 'properties.view_all', 'properties.approve', 'properties.verify', 'users.verify'],
+            'finance' => ['dashboard.view'],
+            'content_manager' => [],
+        ];
+        foreach ($staffPermissions as $roleName => $rolePermissions) {
+            $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+            $role->syncPermissions($rolePermissions);
+        }
 
         // Platform owner gets all permissions
         $platformOwnerRole->syncPermissions(Permission::all());

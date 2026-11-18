@@ -25,6 +25,7 @@ class PropertyUnitResource extends JsonResource
             'max_occupants' => $u->max_occupants,
             'description' => $u->description,
             'status' => $u->status->value,
+            'rental_mode' => $u->rental_mode?->value ?? 'whole_unit',
             'amenities' => AmenityResource::collection($this->whenLoaded('amenities')),
             'created_at' => $u->created_at?->toIso8601String(),
             'updated_at' => $u->updated_at?->toIso8601String(),

@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Api\V1\Landlord;
 
+use App\Enums\PropertyApprovalStatus;
 use App\Enums\RecordStatus;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Landlord\SavePropertyRequest;
 use App\Http\Resources\PropertyResource;
 use App\Models\Property;
+use App\Services\PropertyApprovalService;
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
@@ -61,6 +63,7 @@ class PropertyController extends Controller
             $property = new Property($data);
             $property->landlord_id = $request->user()->id;
             $property->status = RecordStatus::Active;
+            $property->approval_status = PropertyApprovalStatus::Pending;
             $property->save();
             $property->refresh(); // pick up database defaults (e.g. hide_exact_address)
             $property->amenities()->sync($amenityIds);
@@ -120,6 +123,16 @@ class PropertyController extends Controller
         }
 
         return new PropertyResource($this->loaded($landlordProperty));
+    }
+
+    public function resubmit(Property $landlordProperty, PropertyApprovalService $approval, Request $request): PropertyResource
+    {
+        $this->authorize('manage', $landlordProperty);
+        if ($landlordProperty->isArchived()) {
+            throw new ApiException('property_archived', 'Restore the property before resubmitting it.', 422);
+        }
+
+        return new PropertyResource($this->loaded($approval->resubmit($landlordProperty, $request->user())));
     }
 
     private function loaded(Property $property): Property

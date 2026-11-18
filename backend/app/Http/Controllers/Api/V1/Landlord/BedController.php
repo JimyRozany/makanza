@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Landlord;
+
+use App\Enums\RecordStatus;
+use App\Exceptions\ApiException;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Landlord\SaveBedRequest;
+use App\Http\Resources\BedResource;
+use App\Models\Bed;
+use App\Models\Room;
+use App\Support\ApiResponse;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
+
+class BedController extends Controller
+{
+    use AuthorizesRequests;
+
+    public function index(Request $request, Room $landlordRoom): JsonResponse
+    {
+        $this->authorize('manage', $landlordRoom);
+        $request->validate(['filter.status' => ['nullable', Rule::enum(RecordStatus::class)]]);
+        $filter = (array) $request->query('filter', []);
+        $beds = $landlordRoom->beds()
+            ->when($filter['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
+            ->orderBy('label')->orderBy('id')->paginate(ApiResponse::perPage($request));
+
+        return ApiResponse::paginated($beds, BedResource::class, $request);
+    }
+
+    public function store(SaveBedRequest $request, Room $landlordRoom): JsonResponse
+    {
+        $this->authorize('manage', $landlordRoom);
+        $this->ensureWritableRoom($landlordRoom);
+        $bed = $landlordRoom->beds()->create($request->validated() + ['status' => RecordStatus::Active]);
+
+        return (new BedResource($bed->refresh()))->response()->setStatusCode(201);
+    }
+
+    public function show(Bed $landlordBed): BedResource
+    {
+        $this->authorize('manage', $landlordBed);
+
+        return new BedResource($landlordBed);
+    }
+
+    public function update(SaveBedRequest $request, Bed $landlordBed): BedResource
+    {
+        $this->authorize('manage', $landlordBed);
+        $this->ensureWritableRoom($landlordBed->room);
+        if ($landlordBed->isArchived()) {
+            throw new ApiException('bed_archived', 'This bed is archived. Restore it before changing it.', 422);
+        }
+        $landlordBed->update($request->validated());
+
+        return new BedResource($landlordBed->refresh());
+    }
+
+    public function destroy(Bed $landlordBed): Response
+    {
+        $this->authorize('manage', $landlordBed);
+        if ($landlordBed->status !== RecordStatus::Archived) {
+            $landlordBed->status = RecordStatus::Archived;
+            $landlordBed->save();
+        }
+
+        return response()->noContent();
+    }
+
+    public function restore(Bed $landlordBed): BedResource
+    {
+        $this->authorize('manage', $landlordBed);
+        $this->ensureWritableRoom($landlordBed->room);
+        if ($landlordBed->status === RecordStatus::Archived) {
+            $landlordBed->status = RecordStatus::Active;
+            $landlordBed->save();
+        }
+
+        return new BedResource($landlordBed->refresh());
+    }
+
+    private function ensureWritableRoom(Room $room): void
+    {
+        if ($room->isArchived()) {
+            throw new ApiException('room_archived', 'This room is archived.', 422);
+        }
+        if ($room->unit->isArchived()) {
+            throw new ApiException('unit_archived', 'This unit is archived.', 422);
+        }
+        if ($room->unit->property->isArchived()) {
+            throw new ApiException('property_archived', 'This property is archived.', 422);
+        }
+    }
+}

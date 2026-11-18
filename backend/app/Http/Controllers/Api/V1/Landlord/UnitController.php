@@ -15,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 /**
@@ -86,10 +87,16 @@ class UnitController extends Controller
         $amenityIds = $data['amenity_ids'] ?? null;
         unset($data['amenity_ids']);
 
-        DB::transaction(function () use ($landlordUnit, $data, $amenityIds) {
-            $landlordUnit->update($data);
+        DB::transaction(function () use ($landlordUnit, $data, $amenityIds): void {
+            $unit = PropertyUnit::query()->lockForUpdate()->findOrFail($landlordUnit->id);
+            $requestedMode = $data['rental_mode'] ?? null;
+            if ($requestedMode !== null && $requestedMode !== $unit->rental_mode?->value && $this->hasNonTerminalRentalActivity($unit)) {
+                throw new ApiException('rental_mode_conflict', 'Rental mode cannot change while this unit has active listings, bookings, or rentals.', 422);
+            }
+
+            $unit->update($data);
             if ($amenityIds !== null) {
-                $landlordUnit->amenities()->sync($amenityIds);
+                $unit->amenities()->sync($amenityIds);
             }
         });
 
@@ -122,5 +129,28 @@ class UnitController extends Controller
         }
 
         return new PropertyUnitResource($landlordUnit->load('amenities'));
+    }
+
+    private function hasNonTerminalRentalActivity(PropertyUnit $unit): bool
+    {
+        if (Schema::hasTable('rental_listings') && DB::table('rental_listings')->where('unit_id', $unit->id)->where('status', '!=', 'archived')->exists()) {
+            return true;
+        }
+
+        if (Schema::hasTable('bookings') && Schema::hasTable('rental_listings')) {
+            $hasActiveBooking = DB::table('bookings')
+                ->join('rental_listings', 'rental_listings.id', '=', 'bookings.rental_listing_id')
+                ->where('rental_listings.unit_id', $unit->id)
+                ->whereIn('bookings.status', ['pending', 'accepted'])
+                ->exists();
+            if ($hasActiveBooking) {
+                return true;
+            }
+        }
+
+        return Schema::hasTable('rentals') && DB::table('rentals')
+            ->where('unit_id', $unit->id)
+            ->whereIn('status', ['upcoming', 'active'])
+            ->exists();
     }
 }

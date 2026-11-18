@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\Bed;
+use App\Models\Property;
 use App\Models\PropertyUnit;
+use App\Models\Room;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -56,13 +59,20 @@ class AppServiceProvider extends ServiceProvider
             ]);
         });
 
-        // Ownership-scoped route bindings: a landlord can only resolve their own records,
-        // anything else is a 404 (never reveals that another landlord's record exists).
-        Route::bind('landlordProperty', fn (string $value) => request()->user()
-            ->properties()->findOrFail($value));
-        Route::bind('landlordUnit', fn (string $value) => PropertyUnit::query()
-            ->whereHas('property', fn ($q) => $q->where('landlord_id', request()->user()->id))
-            ->findOrFail($value));
+        // Admin routes intentionally resolve unscoped models; permission middleware and
+        // policies authorize them. Every landlord route remains ownership-scoped (404).
+        Route::bind('landlordProperty', fn (string $value) => request()->is('api/v1/admin/*')
+            ? Property::query()->findOrFail($value)
+            : request()->user()->properties()->findOrFail($value));
+        Route::bind('landlordUnit', fn (string $value) => request()->is('api/v1/admin/*')
+            ? PropertyUnit::query()->findOrFail($value)
+            : PropertyUnit::query()->whereHas('property', fn ($q) => $q->where('landlord_id', request()->user()->id))->findOrFail($value));
+        Route::bind('landlordRoom', fn (string $value) => request()->is('api/v1/admin/*')
+            ? Room::query()->findOrFail($value)
+            : Room::query()->whereHas('unit.property', fn ($q) => $q->where('landlord_id', request()->user()->id))->findOrFail($value));
+        Route::bind('landlordBed', fn (string $value) => request()->is('api/v1/admin/*')
+            ? Bed::query()->findOrFail($value)
+            : Bed::query()->whereHas('room.unit.property', fn ($q) => $q->where('landlord_id', request()->user()->id))->findOrFail($value));
 
         // Writes: 30/min per user (docs/API_SPECIFICATION.md); reads are not limited here.
         RateLimiter::for('writes', fn (Request $request) => $request->isMethodSafe()

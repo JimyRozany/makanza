@@ -19,6 +19,20 @@ class EnsureUserIsActive
     {
         $user = $request->user();
 
+        if ($user?->status === UserStatus::Pending) {
+            $path = $request->path();
+            $profileOrVerificationRoute = $path === 'api/v1/me'
+                || str_starts_with($path, 'api/v1/me/')
+                || str_starts_with($path, 'api/v1/email/')
+                || $path === 'api/v1/logout';
+
+            if ($profileOrVerificationRoute) {
+                return $next($request);
+            }
+
+            throw new ApiException('account_pending', 'Your account is awaiting approval.', 403);
+        }
+
         if ($user && $user->status !== UserStatus::Active) {
             // Revoke current personal access token if present
             if ($user->currentAccessToken()) {
@@ -31,9 +45,10 @@ class EnsureUserIsActive
                 $request->session()->regenerateToken();
             }
 
+            $blocked = $user->status === UserStatus::Blocked;
             throw new ApiException(
-                'account_suspended',
-                'Your account has been suspended or deactivated. Please contact support.',
+                $blocked ? 'account_blocked' : 'account_suspended',
+                $blocked ? 'Your account has been blocked. Please contact support.' : 'Your account has been suspended or deactivated. Please contact support.',
                 403
             );
         }

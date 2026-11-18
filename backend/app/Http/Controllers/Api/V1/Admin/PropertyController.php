@@ -2,18 +2,54 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Enums\PropertyApprovalStatus;
 use App\Enums\RecordStatus;
+use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\RejectPropertyRequest;
+use App\Http\Requests\Landlord\SavePropertyRequest;
 use App\Http\Resources\PropertyResource;
 use App\Models\Property;
+use App\Models\User;
+use App\Services\PropertyApprovalService;
 use App\Support\ApiResponse;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-/** Read-only platform view of all properties. Permission `properties.view_all` (route middleware). */
+/** Platform property operations are permission-gated by their routes. */
 class PropertyController extends Controller
 {
+    use AuthorizesRequests;
+
+    public function approve(Property $property, PropertyApprovalService $approval): PropertyResource
+    {
+        return new PropertyResource($approval->approve($property, request()->user())->load(['propertyType', 'location', 'landlord']));
+    }
+
+    public function reject(RejectPropertyRequest $request, Property $property, PropertyApprovalService $approval): PropertyResource
+    {
+        return new PropertyResource($approval->reject($property, $request->user(), $request->validated('reason')));
+    }
+
+    public function revoke(RejectPropertyRequest $request, Property $property, PropertyApprovalService $approval): PropertyResource
+    {
+        return new PropertyResource($approval->revoke($property, $request->user(), $request->validated('reason')));
+    }
+
+    public function feature(Property $property, PropertyApprovalService $approval): PropertyResource
+    {
+        return new PropertyResource($approval->setFeatured($property, true));
+    }
+
+    public function unfeature(Property $property, PropertyApprovalService $approval): PropertyResource
+    {
+        return new PropertyResource($approval->setFeatured($property, false));
+    }
+
     public function index(Request $request): JsonResponse
     {
         $request->validate([
@@ -21,6 +57,9 @@ class PropertyController extends Controller
             'filter.landlord_id' => ['nullable', 'integer'],
             'filter.location_id' => ['nullable', 'integer'],
             'filter.q' => ['nullable', 'string', 'max:100'],
+            'filter.approval_status' => ['nullable', 'in:pending,approved,rejected'],
+            'filter.is_featured' => ['nullable', 'boolean'],
+            'filter.display_status' => ['nullable', 'in:pending,approved,rejected,available,rented,inactive'],
         ]);
         $filter = (array) $request->query('filter', []);
 
@@ -31,6 +70,19 @@ class PropertyController extends Controller
             ->when($filter['landlord_id'] ?? null, fn ($q, $v) => $q->where('landlord_id', (int) $v))
             ->when($filter['location_id'] ?? null, fn ($q, $v) => $q->where('location_id', (int) $v))
             ->when($filter['q'] ?? null, fn ($q, $v) => $q->where('title', 'like', '%'.addcslashes($v, '%_\\').'%'))
+            ->when($filter['approval_status'] ?? null, fn ($q, $v) => $q->where('approval_status', $v))
+            ->when(isset($filter['is_featured']), fn ($q) => $q->where('is_featured', filter_var($filter['is_featured'], FILTER_VALIDATE_BOOLEAN)))
+            ->when($filter['display_status'] ?? null, function ($query, string $displayStatus): void {
+                if ($displayStatus === 'inactive') {
+                    $query->where('status', RecordStatus::Archived);
+                } elseif (in_array($displayStatus, ['pending', 'rejected'], true)) {
+                    $query->where('approval_status', $displayStatus);
+                } elseif ($displayStatus === 'available') {
+                    $query->whereRaw('1 = 0');
+                } else {
+                    $query->where('status', RecordStatus::Active)->where('approval_status', PropertyApprovalStatus::Approved);
+                }
+            })
             ->orderByDesc('created_at')->orderByDesc('id')
             ->paginate(ApiResponse::perPage($request));
 
@@ -40,5 +92,63 @@ class PropertyController extends Controller
     public function show(Property $property): PropertyResource
     {
         return new PropertyResource($property->load(['propertyType', 'location', 'landlord', 'amenities', 'units.amenities', 'images']));
+    }
+
+    public function store(SavePropertyRequest $request): JsonResponse
+    {
+        $owner = $request->validate(['landlord_id' => ['required', 'integer', 'exists:users,id']]);
+        $landlord = User::query()->findOrFail($owner['landlord_id']);
+        if (! $landlord->hasRole('landlord')) {
+            throw new ApiException('invalid_owner', 'The selected user is not an owner.', 422);
+        }
+        $data = $request->validated();
+        $amenityIds = $data['amenity_ids'] ?? [];
+        unset($data['amenity_ids']);
+        $property = DB::transaction(function () use ($owner, $data, $amenityIds): Property {
+            $property = new Property($data);
+            $property->landlord_id = $owner['landlord_id'];
+            $property->status = RecordStatus::Active;
+            $property->approval_status = PropertyApprovalStatus::Approved;
+            $property->save();
+            $property->amenities()->sync($amenityIds);
+
+            return $property;
+        });
+
+        return (new PropertyResource($property->load(['propertyType', 'location', 'amenities'])))->response()->setStatusCode(201);
+    }
+
+    public function update(SavePropertyRequest $request, Property $property): PropertyResource
+    {
+        $this->authorize('manage', $property);
+        $data = $request->validated();
+        $amenityIds = $data['amenity_ids'] ?? null;
+        unset($data['amenity_ids']);
+        DB::transaction(function () use ($property, $data, $amenityIds): void {
+            $property->update($data);
+            if ($amenityIds !== null) {
+                $property->amenities()->sync($amenityIds);
+            }
+        });
+
+        return new PropertyResource($property->refresh()->load(['propertyType', 'location', 'amenities']));
+    }
+
+    public function destroy(Property $property): Response
+    {
+        $this->authorize('manage', $property);
+        $property->status = RecordStatus::Archived;
+        $property->save();
+
+        return response()->noContent();
+    }
+
+    public function restore(Property $property): PropertyResource
+    {
+        $this->authorize('manage', $property);
+        $property->status = RecordStatus::Active;
+        $property->save();
+
+        return new PropertyResource($property->refresh()->load(['propertyType', 'location', 'amenities']));
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Landlord;
 
 use App\Enums\Furnishing;
+use App\Enums\RentalMode;
 use App\Models\Amenity;
 use App\Models\Property;
 use App\Models\PropertyUnit;
@@ -39,6 +40,7 @@ class SaveUnitRequest extends FormRequest
             'furnishing' => ['nullable', Rule::enum(Furnishing::class)],
             'max_occupants' => ['nullable', 'integer', 'between:1,50'],
             'description' => ['nullable', 'string', 'max:5000'],
+            'rental_mode' => ['sometimes', Rule::enum(RentalMode::class)],
             'amenity_ids' => ['sometimes', 'array', 'max:50'],
             'amenity_ids.*' => ['integer', 'distinct', function (string $attribute, mixed $value, Closure $fail) use ($currentAmenityIds): void {
                 $amenity = Amenity::query()->find($value);

@@ -15,13 +15,16 @@ class UpdateImageRequest extends FormRequest
 
     public function rules(): array
     {
-        /** @var Property $property */
+        /** @var Property|null $property */
         $property = $this->route('landlordProperty');
+        $unitExists = Rule::exists('property_units', 'id')->whereNull('deleted_at');
+        if ($property !== null) {
+            $unitExists->where('property_id', $property->id);
+        }
 
         return [
             'alt_text' => ['sometimes', 'nullable', 'string', 'max:190'],
-            'unit_id' => ['sometimes', 'nullable', 'integer', Rule::exists('property_units', 'id')
-                ->where('property_id', $property->id)->whereNull('deleted_at')],
+            'unit_id' => ['sometimes', 'nullable', 'integer', $unitExists],
         ];
     }
 }
