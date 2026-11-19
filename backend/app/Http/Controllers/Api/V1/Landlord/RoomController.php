@@ -9,11 +9,13 @@ use App\Http\Requests\Landlord\SaveRoomRequest;
 use App\Http\Resources\RoomResource;
 use App\Models\PropertyUnit;
 use App\Models\Room;
+use App\Services\ListingWorkflowService;
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class RoomController extends Controller
@@ -60,13 +62,18 @@ class RoomController extends Controller
         return new RoomResource($landlordRoom->refresh());
     }
 
-    public function destroy(Room $landlordRoom): Response
+    public function destroy(Room $landlordRoom, ListingWorkflowService $workflow): Response
     {
         $this->authorize('manage', $landlordRoom);
-        if ($landlordRoom->status !== RecordStatus::Archived) {
-            $landlordRoom->status = RecordStatus::Archived;
-            $landlordRoom->save();
-        }
+        DB::transaction(function () use ($landlordRoom, $workflow): void {
+            $room = Room::query()->lockForUpdate()->findOrFail($landlordRoom->id);
+            if ($room->status === RecordStatus::Archived) {
+                return;
+            }
+            $workflow->assertCanArchiveRoom($room);
+            $room->status = RecordStatus::Archived;
+            $room->save();
+        });
 
         return response()->noContent();
     }

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\RecordStatus;
+use App\Models\Concerns\HasStatusHistory;
 use Database\Factories\BedFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Bed extends Model
 {
     /** @use HasFactory<BedFactory> */
-    use HasFactory, SoftDeletes;
+    use HasFactory, HasStatusHistory, SoftDeletes;
 
     protected $fillable = ['label'];
 

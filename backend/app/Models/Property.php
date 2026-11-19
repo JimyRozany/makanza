@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PropertyApprovalStatus;
 use App\Enums\RecordStatus;
+use App\Models\Concerns\HasStatusHistory;
 use Database\Factories\PropertyFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Property extends Model
 {
     /** @use HasFactory<PropertyFactory> */
-    use HasFactory, SoftDeletes;
+    use HasFactory, HasStatusHistory, SoftDeletes;
 
     /** landlord_id and status are never mass-assignable: they are set by the application. */
     protected $fillable = [
@@ -69,6 +70,12 @@ class Property extends Model
     public function amenities(): BelongsToMany
     {
         return $this->belongsToMany(Amenity::class, 'property_amenities');
+    }
+
+    public function nearbyPlaces(): BelongsToMany
+    {
+        return $this->belongsToMany(NearbyPlace::class, 'property_nearby_places')
+            ->withPivot(['distance_m', 'walking_minutes']);
     }
 
     public function isArchived(): bool

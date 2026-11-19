@@ -56,27 +56,28 @@ Example `GET /me`:
 ```
 (verified shape; `landlord_profile {display_name, bio, contact_phone, contact_email, verification_status}` is added for owners. `login`, `register` (201) and `/me` return the same resource; `/auth/token` returns it under `data.user`.)
 
-**Additions (compatibility batch):** `GET /me` **already returns** `status`, `role` and `roles` (verified); it gains `student_profile` (students) in 3e. `POST /register` is unchanged and still creates an `active` account (`pending` only when setting `registration.requires_approval` is on). Login/token for `blocked` → `403 account_blocked`; `suspended`/`deactivated` → `403 account_suspended`; `pending` users reach only `/me`, profile and verification endpoints (`403 account_pending` elsewhere). **Today** `EnsureUserIsActive`, `LoginController` and `TokenController` each reject every non-`active` status with `account_suspended`; C.1 changes all three.
+**Additions (compatibility batch):** `GET /me` returns `status`, `role`, `roles` and, for students, their private `student_profile` (implemented 3e.2). `POST /register` is unchanged and still creates an `active` account (`pending` only when setting `registration.requires_approval` is on). Login/token for `blocked` → `403 account_blocked`; `suspended`/`deactivated` → `403 account_suspended`; `pending` users reach only `/me`, profile and verification endpoints (`403 account_pending` elsewhere).
 ## 3. Public endpoints
 
 ### GET /listings
-Published, eligible listings only (property approved/active, rentable Available). Auth: none.
-Query: `filter[rentable_type]` (`unit|room|bed`), `filter[university_id]` + `filter[max_distance_km]` (distance from the university by coordinates, D52), `filter[featured]`, `filter[location_id]` (includes descendants), `filter[property_type_id]`, `filter[price_min]`, `filter[price_max]`, `filter[currency]`, `filter[rental_period]`, `filter[bedrooms_min]`, `filter[bathrooms_min]`, `filter[amenities]=1,2` (all must match), `filter[available_on]=YYYY-MM-DD`, `filter[q]` (title/description keyword), `sort` ∈ `price, -price, published_at, -published_at` (default `-published_at`; on the default sort featured properties come first, D49), `page`, `per_page`.
+Implemented in 3d.6. Auth: none. Returns published listings whose property is active and approved, rentable/unit are active, owner is active, and property has at least one image. Rental availability filtering activates with Phase 5.
+Query: `filter[rentable_type]` (`unit|room|bed`), exact `filter[location_id]`, active `filter[property_type_id]`, `filter[university_id]` with required `filter[max_distance_km]` (0.1–500 km), minimum `filter[bedrooms]` and `filter[bathrooms]`, `filter[currency_code]`, `filter[rental_period]`, `filter[min_price]`, `filter[max_price]`, `filter[featured]`, `filter[q]` (listing or property title), `sort` ∈ `featured|newest|price_asc|price_desc` (default `featured`), `page`, `per_page`. University must be active and have coordinates; hidden property addresses use location coordinates for distance checks. Invalid filters return `422`.
 ```json
 { "data": [ {
   "id": 301, "slug": "sunny-2br-maadi", "title": "Sunny 2BR in Maadi",
   "price": {"amount": "12000.000", "currency": "EGP"}, "rental_period": "monthly",
-  "rentable": {"type": "room", "id": 12, "name": "Room B"}, "bedrooms": 2, "bathrooms": "1.0", "area_sqm": "95.00",
-  "property_type": {"id": 1, "name": "Apartment"},
-  "location": {"id": 44, "name": "Maadi", "path": ["Egypt","Cairo","Maadi"]},
-  "cover_image": {"url": "https://…/img.jpg", "alt": "Living room"},
-  "available_from": "2026-12-01", "is_favorite": false } ],
+  "rentable": {"type": "unit", "id": 12, "name": "Apartment 3", "capacity": null},
+  "property": {"title": "Student residence", "location": {"id": 44, "name": "Maadi"},
+    "address_line": null, "hide_exact_address": true,
+    "cover_image": {"url": "https://…/img.jpg", "alt_text": "Living room", "width": 1200, "height": 800}},
+  "unit": {"bedrooms": 2, "bathrooms": "1.0", "area_sqm": "95.00", "furnishing": "furnished"},
+  "available_from": "2026-12-01" } ],
   "meta": {…}, "links": {…} }
 ```
 `is_favorite` is present only when authenticated. Errors: `422` for bad filters.
 
 ### GET /listings/{slug}
-Adds: `description`, full `images[]` (ordered), `amenities[]` (property + unit merged), `unit` details, `property` (public location; approximate coordinates when `hide_exact_address`), `landlord: { display_name, verified }` (no contact info unless opted in), `available_until`, `deposit`. `404` if not published.
+Returns the same public resource as the search result. The address line is omitted when `hide_exact_address` is set. `404` if the listing or any of its containing records is not eligible for public display.
 
 ### Reference data: GET /locations, /locations/{id}, /amenities, /property-types, /currencies
 **Implemented (Phase 3a).** Active records only, no auth, rate limited (`throttle:api`). Paginated with the standard shape; `per_page` default 100, max 200. Names are localized from `Accept-Language` (`en` default, `ar` supported) and fall back to the default name when no translation exists.
@@ -97,13 +98,13 @@ Adds: `description`, full `images[]` (ordered), `amenities[]` (property + unit m
 ### Additional public endpoints (planned)
 | Endpoint | Phase | Notes |
 |---|---|---|
-| `GET /universities`, `GET /universities/{id}` | 3e | active only; localized; `filter[location_id]`, `filter[q]`; paginated |
-| `GET /faculties` | 3e | `filter[university_id]` (required) |
-| `GET /nearby-places` | 3e | `filter[location_id]`, `filter[category]`; active only |
+| `GET /universities`, `GET /universities/{id}` | Implemented 3e.1 | active only; localized; `filter[location_id]`, `filter[q]`; paginated; detail includes active faculties |
+| `GET /faculties` | Implemented 3e.1 | `filter[university_id]` required; active faculties of active university only; localized and paginated |
+| `GET /nearby-places` | Implemented 3e.3 | `filter[location_id]`, `filter[category]`, `filter[q]`; active only; localized and paginated |
 | `GET /listings/{slug}/reviews` | 6 | `filter[subject]=property\|owner`; published only; paginated; no author contact data |
 | `GET /cms/pages/{key}` | 8 | `about\|contact\|privacy\|terms\|custom slug`; published only; localized; body is Markdown |
 | `GET /faqs`, `GET /banners` | 8 | active/scheduled only; `filter[category]`, `filter[placement]` |
-| `GET /settings/public` | 3d | whitelisted keys (platform name, support contacts, enabled locales, default currency) |
+| `GET /settings/public` | 3d (**Implemented 3d.3**) | public whitelist: platform name, support contacts, enabled locales, default currency; returns registry fallbacks when unset |
 | `POST /contact-messages` | 8 | `name, email, subject?, message`; throttled; honeypot; `201` |
 
 `GET /listings/{slug}` also returns `rentable {type,id,name}`, `rentables_summary` for per-room/per-bed units (available counts only), `nearby_places[]`, `rating {average,count}` (property and owner) and `owner {display_name, verified}`.
@@ -114,7 +115,7 @@ All scoped to the authenticated student; not-yours = `404`.
 
 | Endpoint | Phase | Purpose / rules |
 |---|---|---|
-| `GET/PUT /tenant/student-profile` | 3e | `university_id, faculty_id, student_number, year_of_study`; faculty must belong to the university |
+| `GET/PUT /tenant/student-profile` | Implemented 3e.2 | `university_id, faculty_id, student_number, year_of_study`; faculty must belong to the university; `verification_status` is read-only; `is_complete` follows `student_profile.required_fields`; student number is private to the student |
 | `GET/POST /tenant/verification-requests` | 7 | multipart documents (private disk); `GET` own only |
 | `GET /tenant/favorites` | 5 | paginated listing summaries (unavailable ones flagged `available:false`) |
 | `POST /tenant/favorites` `{listing_id}` | 5 | idempotent; `422` if listing not published |
@@ -182,12 +183,16 @@ All image writes on an archived property → `422 property_archived`. An image a
 `rental_mode` changes lock the unit and return `422 rental_mode_conflict` when non-terminal listings, bookings, or rentals exist for that unit. The booking/rental checks activate as those tables are added in later phases.
 
 ### 5.2 Listings (3d)
+Implemented in Phase 3d.4 for owner draft creation, listing management, submission, pause, resume, and archive. Admin moderation routes are tracked separately in 3d.5.
 | Endpoint | Notes |
 |---|---|
-| `POST /landlord/listings` | create draft: `rentable_type (unit\|room\|bed), rentable_id, title, description?, price_amount, currency_code, rental_period, deposit_amount?, available_from?, available_until?` (replaces the earlier `POST /landlord/units/{id}/listings`; nothing was built). `422 rental_mode_conflict` if the type does not match the unit's mode; `409` if the rentable already has a non-terminal listing |
+| `GET /listings`, `GET /listings/{slug}` | Implemented in 3d.6; published and eligible inventory only; filters `filter[rentable_type]`, `filter[location_id]`, `filter[property_type_id]`, `filter[university_id]` + `filter[max_distance_km]`, `filter[bedrooms]`, `filter[bathrooms]`, `filter[currency_code]`, `filter[rental_period]`, `filter[min_price]`, `filter[max_price]`, `filter[featured]`, `filter[q]`; `sort=featured|newest|price_asc|price_desc`; exact address is hidden when configured |
+| `POST /landlord/listings` | Implemented: create draft with `rentable_type (unit\|room\|bed), rentable_id, title, description?, price_amount, currency_code, rental_period, deposit_amount?, available_from?, available_until?`. `422 rental_mode_conflict` if the type does not match the unit's mode; `409` if the rentable already has a non-terminal listing |
 | `GET /landlord/listings`, `GET/PUT /landlord/listings/{id}` | `filter[status]`, `filter[rentable_type]` |
 | `POST /landlord/listings/{id}/submit` | `draft|rejected→pending_review`; needs ≥1 image, required fields and an **approved** property (`422 property_not_approved`) |
 | `POST /landlord/listings/{id}/pause`, `/resume`, `/archive` | transitions per state machine; resume refused while the rentable is Reserved/Occupied (`422 rentable_unavailable`) |
+| `GET /admin/listings`, `GET /admin/listings/{id}` | Implemented in 3d.5; requires `listings.view_all`; optional `filter[status]`, `filter[rentable_type]`, `filter[q]`; pending review is ordered first |
+| `POST /admin/listings/{id}/approve`, `/reject` `{reason}`, `/suspend` `{reason}`, `/restore` | Implemented in 3d.5; requires `listings.moderate`; reject and suspend require a reason; each status change records history and an audit event |
 
 ### 5.3 Bookings, rentals, payments, maintenance
 | Endpoint | Phase | Notes |
@@ -301,9 +306,10 @@ All admin mutations write `audit_logs` + `status_histories`. Lists are paginated
 | `GET/POST /admin/property-types`, `GET/PUT/PATCH /admin/property-types/{id}` | `property_types.manage` (**Implemented 3a**; UI "Categories") |
 | `GET/POST /admin/amenities`, `GET/PUT/PATCH /admin/amenities/{id}` | `amenities.manage` (**Implemented 3a**) |
 | `GET/POST /admin/currencies`, `GET/PUT/PATCH /admin/currencies/{code}` | `settings.manage` (**Implemented 3a**) |
-| `GET/POST /admin/universities`, `GET/PUT/PATCH /admin/universities/{id}` | `universities.manage` (3e) |
-| `GET/POST /admin/universities/{id}/faculties`, `GET/PUT/PATCH /admin/faculties/{id}` | `universities.manage` (3e) |
-| `GET/POST /admin/nearby-places`, `GET/PUT/PATCH /admin/nearby-places/{id}`; `PUT /admin/properties/{id}/nearby-places` | `nearby_places.manage` (3e) |
+| `GET/POST /admin/universities`, `GET/PUT/PATCH /admin/universities/{id}` | `universities.manage` (**Implemented 3e.1**) |
+| `GET/POST /admin/universities/{id}/faculties`, `GET/PUT/PATCH /admin/faculties/{id}` | `universities.manage` (**Implemented 3e.1**) |
+| `GET/POST /admin/nearby-places`, `GET/PUT/PATCH /admin/nearby-places/{id}` | `nearby_places.manage` (**Implemented 3e.3**); `DELETE` is unavailable; deactivate with `is_active=false` |
+| `GET/PUT /admin/properties/{id}/nearby-places` | `nearby_places.manage` (**Implemented 3e.3**); PUT replaces associations using `nearby_places: [{id, distance_m?, walking_minutes?}]`; only active places may be associated |
 
 Reference data is **never deleted** (`DELETE` → `405`): deactivate with `is_active=false`, which hides it from public endpoints while keeping history intact. Admin lists accept `filter[is_active]` and `filter[q]` (locations also `filter[type]`, `filter[parent_id]`); admin responses add `name_translations`, `sort_order` (where applicable), `is_active`, timestamps. Rules: `key` (property types, amenities) and `code` (currencies) are set on create and immutable; `name_translations` accepts only supported locales (`en`, `ar`); location `slug` is auto-generated from `name` when omitted (Arabic names are transliterated), must be unique among siblings, a child's type must be deeper than its parent's (`country < region < city < district < neighborhood`, levels may be skipped), and `latitude`/`longitude` must be given together.
 
@@ -333,10 +339,10 @@ Same rules for universities, faculties and nearby places: deactivate, never dele
 ### 6.9 Settings, audit, files
 | Endpoint | Permission | Notes |
 |---|---|---|
-| `GET /admin/settings?group=`, `PUT /admin/settings` | `settings.manage` | registry-validated; groups general, booking, rental, payment, notification, files, retention |
-| `GET/PUT /admin/settings/commission` | `settings.commission.manage` | |
-| `GET/PUT /admin/settings/security` | `settings.security.manage` | runtime subset only (Q27); the rest is shown read-only |
-| `GET /admin/audit-logs` | `audit_logs.view` | `filter[actor_id]`, `filter[action]`, `filter[auditable_type]`, dates |
+| `GET /admin/settings?group=`, `PUT /admin/settings` | `settings.manage` (**Implemented 3d.3**) | `{settings: {"general.platform_name": "…"}}`; registry-validated groups general, booking, rental, payment, notification, files, retention, maintenance, support, registration, property, listing, student_profile; send `null` to unset/reset; unset values return `default` and `is_set: false` |
+| `GET/PUT /admin/settings/commission` | `settings.commission.manage` (**Implemented 3d.3**) | Same `settings` object; unset commission values remain null and no commission is generated |
+| `GET/PUT /admin/settings/security` | `settings.security.manage` (**Implemented 3d.3**) | Runtime subset only (Q27); session and token expiry remain environment config |
+| `GET /admin/audit-logs` | `audit_logs.view` (**Implemented 3d.2**) | `filter[actor_id]`, `filter[action]`, `filter[auditable_type]`, `filter[auditable_id]`, `filter[from]`, `filter[to]`; paginated newest first |
 | `GET /admin/files` | `files.view` | catalog over images and documents: `filter[kind]` (`property_image|contract|verification|maintenance|support|export`), size, owner; never returns private URLs |
 | `DELETE /admin/files/{kind}/{id}` | `files.delete` | allowed kinds only (images, expired exports, orphan files); contracts and verification documents are never deleted by hand (retention job only) |
 

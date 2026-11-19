@@ -20,7 +20,7 @@ MVP: a user holds one primary role (Spatie permits more; Q13). Staff are users h
 
 ## 2. Permissions (names)
 
-Existing names (implemented, unchanged; **verified**: `RoleAndPermissionSeeder` seeds exactly these 15, and only the roles `platform_owner`, `landlord`, `tenant`; `platform_owner` is synced to all permissions): `dashboard.view`, `users.view`, `users.manage` (activate/suspend), `listings.view_all`, `listings.moderate`, `properties.view_all`, `requests.view_all`, `reports.view`, `reports.handle` (abuse reports), `locations.manage`, `property_types.manage`, `amenities.manage`, `settings.manage`, `audit_logs.view`, `roles.manage`.
+Existing names (implemented; roles include `platform_owner`, `landlord`, `tenant` and seeded staff roles; `platform_owner` is synced to all permissions): `dashboard.view`, `users.view`, `users.manage` (activate/suspend), `listings.view_all`, `listings.moderate`, `properties.view_all`, `requests.view_all`, `reports.view`, `reports.handle` (abuse reports), `locations.manage`, `property_types.manage`, `amenities.manage`, `settings.manage`, `settings.commission.manage`, `settings.security.manage`, `audit_logs.view`, `roles.manage`.
 New names are additive. `requests.view_all` stays seeded as a deprecated alias that is granted together with `bookings.view_all` (removed in a later cleanup migration).
 
 | Module | New permissions |
@@ -44,7 +44,7 @@ New names are additive. `requests.view_all` stays seeded as a deprecated alias t
 
 Rules:
 - Admin routes are guarded by **permissions only**, never by role, so a staff role holding just `locations.manage` can manage locations and nothing else (tested). Currencies keep `settings.manage`.
-- `settings.manage` covers general, booking, rental, notification and file settings; commission and security settings need their own permissions.
+- `settings.manage` covers the general registry groups; commission and security settings use `settings.commission.manage` and `settings.security.manage` respectively.
 - **Anti-escalation (D50):** a staff member may grant or assign only permissions/roles they hold; `platform_owner` cannot be edited, assigned by anyone but the CLI, or removed if it is the last one; changing one's own roles is refused.
 - Owner/student capabilities are ownership-based (role + policy), not granular permissions.
 

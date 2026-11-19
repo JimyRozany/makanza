@@ -28,9 +28,13 @@ class RoleAndPermissionSeeder extends Seeder
             'reports.view',
             'reports.handle',
             'locations.manage',
+            'universities.manage',
+            'nearby_places.manage',
             'property_types.manage',
             'amenities.manage',
             'settings.manage',
+            'settings.commission.manage',
+            'settings.security.manage',
             'audit_logs.view',
             'roles.manage',
             'properties.manage',
@@ -59,9 +63,9 @@ class RoleAndPermissionSeeder extends Seeder
 
         $staffPermissions = [
             'support_agent' => ['dashboard.view', 'users.view', 'occupancy.view'],
-            'moderator' => ['dashboard.view', 'users.view', 'properties.view_all', 'properties.approve', 'properties.verify', 'users.verify'],
+            'moderator' => ['dashboard.view', 'users.view', 'properties.view_all', 'properties.approve', 'properties.verify', 'users.verify', 'listings.view_all', 'listings.moderate'],
             'finance' => ['dashboard.view'],
-            'content_manager' => [],
+            'content_manager' => ['universities.manage', 'nearby_places.manage'],
         ];
         foreach ($staffPermissions as $roleName => $rolePermissions) {
             $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);

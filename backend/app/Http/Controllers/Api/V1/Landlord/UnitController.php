@@ -9,6 +9,7 @@ use App\Http\Requests\Landlord\SaveUnitRequest;
 use App\Http\Resources\PropertyUnitResource;
 use App\Models\Property;
 use App\Models\PropertyUnit;
+use App\Services\ListingWorkflowService;
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
@@ -104,14 +105,19 @@ class UnitController extends Controller
     }
 
     /** DELETE archives the unit. Idempotent. (Phase 3d: also blocked while it has an active listing.) */
-    public function destroy(PropertyUnit $landlordUnit): Response
+    public function destroy(PropertyUnit $landlordUnit, ListingWorkflowService $workflow): Response
     {
         $this->authorize('manage', $landlordUnit);
 
-        if (! $landlordUnit->isArchived()) {
-            $landlordUnit->status = RecordStatus::Archived;
-            $landlordUnit->save();
-        }
+        DB::transaction(function () use ($landlordUnit, $workflow): void {
+            $unit = PropertyUnit::query()->lockForUpdate()->findOrFail($landlordUnit->id);
+            if ($unit->isArchived()) {
+                return;
+            }
+            $workflow->assertCanArchiveUnit($unit);
+            $unit->status = RecordStatus::Archived;
+            $unit->save();
+        });
 
         return response()->noContent();
     }

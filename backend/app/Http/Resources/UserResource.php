@@ -40,6 +40,9 @@ class UserResource extends JsonResource
                         : $this->landlordProfile->verification_status,
                 ] : null;
             }),
+            'student_profile' => $this->when($this->hasRole('tenant') && $this->relationLoaded('studentProfile'), fn () => $this->studentProfile
+                ? (new StudentProfileResource($this->studentProfile))->resolve($request)
+                : null),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

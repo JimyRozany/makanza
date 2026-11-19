@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveAmenityRequest;
 use App\Http\Resources\Admin\AmenityResource;
 use App\Models\Amenity;
+use App\Services\AuditLogger;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,16 +36,19 @@ class AmenityController extends Controller
         return new AmenityResource($amenity);
     }
 
-    public function store(SaveAmenityRequest $request): JsonResponse
+    public function store(SaveAmenityRequest $request, AuditLogger $auditLogger): JsonResponse
     {
         $item = Amenity::create($request->validated());
+        $auditLogger->recordCreated('amenity.created', $item, $request->user());
 
         return (new AmenityResource($item->refresh()))->response()->setStatusCode(201);
     }
 
-    public function update(SaveAmenityRequest $request, Amenity $amenity): AmenityResource
+    public function update(SaveAmenityRequest $request, Amenity $amenity, AuditLogger $auditLogger): AmenityResource
     {
+        $oldAttributes = $amenity->attributesToArray();
         $amenity->update($request->validated());
+        $auditLogger->recordUpdated('amenity.updated', $amenity, $oldAttributes, $request->user());
 
         return new AmenityResource($amenity->refresh());
     }

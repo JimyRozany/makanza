@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveLocationRequest;
 use App\Http\Resources\Admin\LocationResource;
 use App\Models\Location;
+use App\Services\AuditLogger;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,16 +42,19 @@ class LocationController extends Controller
         return new LocationResource($location);
     }
 
-    public function store(SaveLocationRequest $request): JsonResponse
+    public function store(SaveLocationRequest $request, AuditLogger $auditLogger): JsonResponse
     {
         $location = Location::create($request->validated());
+        $auditLogger->recordCreated('location.created', $location, $request->user());
 
         return (new LocationResource($location->refresh()))->response()->setStatusCode(201);
     }
 
-    public function update(SaveLocationRequest $request, Location $location): LocationResource
+    public function update(SaveLocationRequest $request, Location $location, AuditLogger $auditLogger): LocationResource
     {
+        $oldAttributes = $location->attributesToArray();
         $location->update($request->validated());
+        $auditLogger->recordUpdated('location.updated', $location, $oldAttributes, $request->user());
 
         return new LocationResource($location->refresh());
     }

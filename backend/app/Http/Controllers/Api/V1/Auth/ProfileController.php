@@ -17,7 +17,7 @@ class ProfileController extends Controller
      */
     public function show(Request $request): JsonResponse
     {
-        return (new UserResource($request->user()->load('landlordProfile')))
+        return (new UserResource($request->user()->load(['landlordProfile', 'studentProfile.university', 'studentProfile.faculty'])))
             ->response()
             ->setStatusCode(200);
     }
@@ -32,7 +32,7 @@ class ProfileController extends Controller
 
         $user->fill($validated)->save();
 
-        return (new UserResource($user->load('landlordProfile')))
+        return (new UserResource($user->load(['landlordProfile', 'studentProfile.university', 'studentProfile.faculty'])))
             ->response()
             ->setStatusCode(200);
     }

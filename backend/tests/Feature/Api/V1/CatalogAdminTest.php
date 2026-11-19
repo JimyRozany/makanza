@@ -2,6 +2,7 @@
 
 use App\Enums\LocationType;
 use App\Models\Amenity;
+use App\Models\AuditLog;
 use App\Models\Currency;
 use App\Models\Location;
 use App\Models\PropertyType;
@@ -36,6 +37,21 @@ test('platform owner can create every catalog resource', function (string $url, 
 
     $this->postJson($url, $payload)->assertCreated()->assertJsonStructure(['data' => ['is_active', 'created_at']]);
 })->with('admin catalog endpoints');
+
+test('creation of every catalog resource writes an audit entry', function () {
+    Sanctum::actingAs(userWithRole('platform_owner'));
+
+    $this->postJson('/api/v1/admin/locations', ['type' => 'country', 'name' => 'Egypt'])->assertCreated();
+    $this->postJson('/api/v1/admin/property-types', ['key' => 'loft', 'name' => 'Loft'])->assertCreated();
+    $this->postJson('/api/v1/admin/amenities', ['key' => 'sauna', 'name' => 'Sauna'])->assertCreated();
+    $this->postJson('/api/v1/admin/currencies', [
+        'code' => 'KWD', 'name' => 'Kuwaiti Dinar', 'symbol' => 'KD', 'minor_unit' => 3,
+    ])->assertCreated();
+
+    expect(AuditLog::query()->orderBy('action')->pluck('action')->all())->toBe([
+        'amenity.created', 'currency.created', 'location.created', 'property_type.created',
+    ]);
+});
 
 test('a role with only one catalog permission cannot manage the others', function () {
     Sanctum::actingAs(staffWithPermissions(['locations.manage']));
@@ -189,12 +205,12 @@ test('reference seeder is idempotent and never overwrites admin edits', function
     $this->seed(ReferenceDataSeeder::class);
     $counts = [Currency::count(), PropertyType::count(), Amenity::count()];
 
-    PropertyType::where('key', 'villa')->update(['name' => 'Renamed by admin', 'is_active' => false]);
+    PropertyType::where('key', 'studio')->update(['name' => 'Renamed by admin', 'is_active' => false]);
     Currency::where('code', 'USD')->update(['is_active' => true]);
 
     $this->seed(ReferenceDataSeeder::class);
 
     expect([Currency::count(), PropertyType::count(), Amenity::count()])->toBe($counts);
-    expect(PropertyType::where('key', 'villa')->first())->name->toBe('Renamed by admin')->is_active->toBeFalse();
+    expect(PropertyType::where('key', 'studio')->first())->name->toBe('Renamed by admin')->is_active->toBeFalse();
     expect(Currency::find('USD')->is_active)->toBeTrue();
 });

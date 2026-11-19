@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SavePropertyTypeRequest;
 use App\Http\Resources\Admin\PropertyTypeResource;
 use App\Models\PropertyType;
+use App\Services\AuditLogger;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,16 +36,19 @@ class PropertyTypeController extends Controller
         return new PropertyTypeResource($propertyType);
     }
 
-    public function store(SavePropertyTypeRequest $request): JsonResponse
+    public function store(SavePropertyTypeRequest $request, AuditLogger $auditLogger): JsonResponse
     {
         $item = PropertyType::create($request->validated());
+        $auditLogger->recordCreated('property_type.created', $item, $request->user());
 
         return (new PropertyTypeResource($item->refresh()))->response()->setStatusCode(201);
     }
 
-    public function update(SavePropertyTypeRequest $request, PropertyType $propertyType): PropertyTypeResource
+    public function update(SavePropertyTypeRequest $request, PropertyType $propertyType, AuditLogger $auditLogger): PropertyTypeResource
     {
+        $oldAttributes = $propertyType->attributesToArray();
         $propertyType->update($request->validated());
+        $auditLogger->recordUpdated('property_type.updated', $propertyType, $oldAttributes, $request->user());
 
         return new PropertyTypeResource($propertyType->refresh());
     }

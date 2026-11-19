@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Furnishing;
 use App\Enums\RecordStatus;
 use App\Enums\RentalMode;
+use App\Models\Concerns\HasStatusHistory;
 use Database\Factories\PropertyUnitFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class PropertyUnit extends Model
 {
     /** @use HasFactory<PropertyUnitFactory> */
-    use HasFactory, SoftDeletes;
+    use HasFactory, HasStatusHistory, SoftDeletes;
 
     /** property_id and status are set by the application, never mass-assigned. */
     protected $fillable = [

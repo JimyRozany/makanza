@@ -1,7 +1,7 @@
 # Implementation Plan
 
 Status legend: `[ ]` not started · `[-]` in progress · `[x]` completed · `[!]` blocked.
-A task is `[x]` only when implementation, validation, authorization, tests, docs, and acceptance criteria are all addressed. Current state: **Phases 1, 2, 3a, 3b and 3c are implemented and verified against the code (2026-11-14); two Phase 2 follow-ups are open (owner profile endpoints, manual login → dashboard check); Batch C implementation and Scribe documentation are in place, while tests and MySQL/rollback verification remain open.** Re-planned for the student-housing product (see `GAP_ANALYSIS.md`, decisions D23–D56); no implemented item below was edited or un-checked.
+A task is `[x]` only when implementation, validation, authorization, tests, docs, and acceptance criteria are all addressed. Current state (2026-11-19): **Phase 3 (Batch C and 3a–3e) is implemented and feature-tested. The project owner reports the configured-environment migration/test/rollback commands succeeded. Phase 3e.5 uses the confirmed student-housing categories in D58; radius search applies a coordinate bounding box before Haversine distance. Two Phase 2 follow-ups remain open (owner profile endpoints, manual login → dashboard check).** Re-planned for the student-housing product (see `GAP_ANALYSIS.md`, decisions D23–D58).
 
 Phase order: P1 · P2 · P3a–c (done) → **C compatibility batch** → **3d** listings (+ settings, audit logs, status histories) → **3e** universities/faculties/nearby/categories → **4** public site → **5** bookings → rentals → payments/commissions → **6** notifications/messaging/reviews/support/maintenance → **7** full admin dashboard, reports/export, admin staff → **8** CMS + marketing → **9** hardening/launch.
 Every task below lists acceptance criteria (**AC**) and tests (**T**). Definition of done for every task: validation, authorization (policy + permission), mass-assignment guard, audit log for admin/sensitive actions, API spec + OpenAPI export + docs updated, migrations run and roll back on MySQL 8 **and** SQLite, mutation-checked security tests.
@@ -51,28 +51,28 @@ Depends on: P2. Delivered in batches: **3a** reference data (done) · **3b** pro
 - [x] Landlord CRUD for properties and units (archive/restore instead of delete), amenities sync, validation, write rate limit (30/min)
 - [x] Ownership: `PropertyPolicy::manage` (single rule) + ownership-scoped route binding (not-yours = 404); admin read-only view with `properties.view_all`
 - [x] Tests: scenario 1 (IDOR) on every property/unit operation, role/401/403 matrix, suspended user, mass assignment, defaults
-- [ ] Archiving a property must also pause/archive its active listings, and archiving a unit (and, new, a room or bed) must be blocked while it has a non-terminal listing or rental (**Phase 3d, task 3d.4**)
-- [ ] Public exposure of properties only through published listings (**Phase 3d, task 3d.7**)
+- [-] Archiving a property pauses its published listings; unit/room/bed archival is guarded against non-terminal listings (**Phase 3d.4**; rental guards activate with Phase 5)
+- [x] Public property details are exposed only through eligible listing resources (**Phase 3d.7**)
 
 **Batch 3a: reference data**
 - [x] Migrations: currencies, locations, property_types, amenities; models, `LocationType` enum, factories
 - [x] Public read endpoints with filters, pagination, `Accept-Language` localization
 - [x] Admin management endpoints (permission-gated; deactivate instead of delete); granular-permission tests
 - [x] Seeders: baseline currencies/property types/amenities (idempotent), demo locations (dev only)
-- [ ] Audit-log entries for admin catalog changes (waits for the `audit_logs` table, **now Phase 3d, task 3d.2**)
+- [x] Audit-log entries for admin catalog changes (completed in Phase 3d.2)
 - [x] Deactivating reference data never cascades; new property assignments must be active while existing references are kept (tested in 3b)
 
 **Batch C: compatibility batch (additive changes to 3b; small, run before 3d)**
 Depends on: 3b, 3c. Every change is a new migration; no existing migration is edited. Run the full Pest and Vitest suites after each task. The test lists below are **verified** against the code (2026-11-14); the failures observed remain the final authority.
-- [-] C.1 Migration #19, application/frontend status handling, and user status-history recording implemented; MySQL/rollback verification and required tests remain.
-- [-] C.2 Rental mode migration, enum, validation, resource field, and a lock-protected transition guard implemented; MySQL/rollback verification and tests remain.
-- [-] C.3 Rooms/beds migrations, models, factories, policies, owner/admin CRUD, and scoped/unscoped bindings implemented; security and validation tests remain.
-- [-] C.4 Approval fields, owner/admin creation defaults, resource fields, and factory states implemented; MySQL/rollback verification and tests remain.
-- [-] C.5 Approval service, state transitions, histories, and endpoints implemented; audit integration is deferred to 3d.2; tests remain.
-- [-] C.6 New property/unit/occupancy/user permissions and staff roles seeded; granular permission tests remain.
-- [-] C.7 Property policy, admin property CRUD/approval routes, unit/room/bed routes, image routes, display status resource field, and admin filters implemented; derived availability after 3d data and tests remain.
-- [-] C.8 Student/Owner frontend labels and pending account routing updated; tests remain.
-- [-] C.9 Scribe regenerated on a temporary SQLite database (42 documented paths, including Batch C); `GAP_ANALYSIS.md` §4 re-audit and tests remain after Batch C validation.
+- [x] C.1 Migration #19, application/frontend status handling, and user status-history recording; feature tests pass and owner reports migration/rollback success.
+- [x] C.2 Rental mode migration, enum, validation, resource field, and lock-protected transition guard; feature tests pass and owner reports migration/rollback success.
+- [x] C.3 Rooms/beds migrations, models, factories, policies, owner/admin CRUD, and scoped/unscoped bindings; security and validation tests pass.
+- [x] C.4 Approval fields, owner/admin creation defaults, resource fields, and factory states; feature tests pass and owner reports migration/rollback success.
+- [x] C.5 Approval service, state transitions, histories, and endpoints; audit integration completed in 3d.2 and feature tests pass.
+- [x] C.6 New property/unit/occupancy/user permissions and staff roles seeded; granular permission tests pass.
+- [x] C.7 Property policy, admin property CRUD/approval routes, unit/room/bed routes, image routes, display status resource field, derived listing status, and admin filters; feature tests pass.
+- [x] C.8 Student/Owner frontend labels and pending account routing updated; website Vitest suite passes.
+- [x] C.9 Scribe regenerated on a temporary SQLite database; `GAP_ANALYSIS.md` re-audit and backend/frontend test suites pass.
 
 Existing tests that change in batch C (**verified 2026-11-14**):
 | File › test | Why it changes |
@@ -88,27 +88,27 @@ Existing tests that change in batch C (**verified 2026-11-14**):
 
 **Batch 3d: listings workflow and public listing query (rentable-based)**
 Depends on: C. Foundations first (settings, audit and history are needed by the workflow and by later money rules).
-- [-] 3d.1 Migration #15 `status_histories` and `StatusHistory` model are in place (introduced early for property approval); generic recorder, morph aliases, append-only enforcement, and tests remain.
-- [ ] 3d.2 Migration #18b `audit_logs` + `AuditLogger`; wire existing admin catalog changes (closes the 3a open item) and the C.5 approval actions. **AC:** no passwords/tokens in values; `request_id` stored. **T:** audit entry on each admin mutation; viewer `GET /admin/audit-logs` (`audit_logs.view`).
-- [ ] 3d.3 Migration #18a `settings` + typed `SettingsRegistry` (keys in `DATABASE.md §3`), `GET/PUT /admin/settings`, `GET /settings/public`, commission/security groups behind their own permissions. **AC:** unknown key 422; unset values documented fallbacks; changes audited. **T:** validation per type, permission split, public whitelist.
-- [ ] 3d.4 Migration #10 `rental_listings` (rentable + three generated columns) + `ListingWorkflowService` (state machine `§4.1`), listing CRUD for owners (`POST /landlord/listings`…), submit rules (approved property, active rentable, matching mode, ≥1 image), property/unit/room/bed archive guards (the open 3b items), de-approval/archive pauses listings. **AC:** one non-terminal listing per rentable enforced by the database (test via raw insert); mode mismatch 422; checked on MySQL for error 1215 (no FK on generated-column base columns). **T:** state machine incl. illegal transitions; scenarios 12, 21, 22 (listing part); IDOR on listings; concurrency duplicate insert.
-- [ ] 3d.5 Admin moderation: pending queue, approve/reject/suspend/restore. **AC:** reason required on reject/suspend; histories + audit. **T:** scenarios 6, 12; permission gating.
-- [ ] 3d.6 `ListingSearch` query class and `GET /listings`, `GET /listings/{slug}` (filters incl. `rentable_type`, `featured`; featured first on default sort). **AC:** only eligible listings (property approved/active, unit/room/bed active, owner active, rentable Available once rentals exist); `404` otherwise. **T:** visibility matrix, filters/sort, scenario 8, EXPLAIN review of indexes.
-- [ ] 3d.7 Public exposure of properties only through published listings (open 3b item). **T:** property endpoints never public.
+- [x] 3d.1 Migration #15 `status_histories`, generic recorder, morph aliases for current status-bearing models, append-only model enforcement, and feature tests.
+- [x] 3d.2 Migration #18b `audit_logs`, `AuditLogger`, admin catalog and property approval/feature events, permission-gated paginated viewer, credential redaction, and feature tests. Owner-reported MySQL migration/test/rollback commands succeeded.
+- [x] 3d.3 Migration #18a `settings` + typed `SettingsRegistry`, `GET/PUT /admin/settings`, `GET /settings/public`, commission/security groups behind separate permissions, auditing, and feature tests. Owner-reported MySQL migration/test/rollback commands succeeded.
+- [x] 3d.4 Migration #10 `rental_listings` + owner draft CRUD, submit rules, archive guards, and property de-approval/archive pausing. Owner-reported MySQL migration/test/rollback commands succeeded. Rental occupancy guards activate with Phase 5.
+- [x] 3d.5 Admin queue and approve/reject/suspend/restore endpoints, permission-gated and audited with status histories; tests pass. Reject/suspend reasons required.
+- [x] 3d.6 `ListingSearch` and public listing endpoints with eligibility filtering, room/bed support, exact-address hiding, search/filter/sort, Scribe/OpenAPI export, and feature tests. University radius query applies bounded coordinate ranges before Haversine distance; MySQL-compatible expressions and coordinate/FK indexes reviewed. Rental availability filtering activates with Phase 5.
+- [x] 3d.7 Public property data is exposed through eligible listings only; feature tests confirm public property collection and detail routes are absent.
 Acceptance (3d): scenarios 1, 6, 8, 12, 21, 22 pass; OpenAPI shows these endpoints.
 
 **Batch 3e: universities, faculties, nearby places, categories**
 Depends on: 3d (public API) and C.
-- [ ] 3e.1 Migration #24 `universities`, `faculties`; admin CRUD (`universities.manage`, deactivate never delete, localized names); public `GET /universities`, `/faculties`. **AC:** D13 rules; faculty belongs to university. **T:** granular-permission tests, localization, filters.
-- [ ] 3e.2 Migration #25 `student_profiles`; `GET/PUT /tenant/student-profile`; `student_profile` in `/me`; completeness check driven by `student_profile.required_fields`. **AC:** student number never in public/owner responses; unique per university. **T:** IDOR, privacy of fields, validation.
-- [ ] 3e.3 Migration #26 `nearby_places`, `property_nearby_places`; admin CRUD + property association; listing detail shows them. **T:** permission and association tests.
-- [ ] 3e.4 `filter[university_id]` + `filter[max_distance_km]` in the listing search (coordinates, D52). **T:** distance filter, `hide_exact_address` not leaking coordinates.
-- [ ] 3e.5 Categories: seed student-housing `property_types` once Q5 is answered; label "Category" in UI. **T:** seeder idempotency.
+- [x] 3e.1 Migration #24 `universities`, `faculties`; permission-gated admin CRUD, deactivate-only behavior, localized public catalogs, and university/faculty filters. Owner-reported MySQL migration/test/rollback commands succeeded.
+- [x] 3e.2 Migration #25 `student_profiles`, tenant profile read/update, `/me` integration, completeness from the configured field list, privacy and university/faculty validation. Owner-reported MySQL migration/test/rollback commands succeeded.
+- [x] 3e.3 Migration #26 `nearby_places`, `property_nearby_places`, localized public catalog, permission-gated admin CRUD, configured category validation, property associations, and listing detail output. Owner-reported MySQL migration/test/rollback commands succeeded.
+- [x] 3e.4 Listing search filters by university radius using a coordinate bounding box plus Haversine distance; hidden addresses use location coordinates and never return property coordinates. SQLite feature tests pass; MySQL-supported expressions and indexes reviewed.
+- [x] 3e.5 D58 categories are seeded idempotently; obsolete baseline types are inactive but retained; active property types are exposed as the localized Category filter in listing search. Seeder idempotency and category filtering are feature-tested.
 
 ## Phase 4: Public website and search
-Depends on: 3d, 3e public endpoints. Q4 is **decided** (Arabic + English with RTL, D54); choose the i18n approach/library first (PD5). Decide Q33 (listing grouping) **at the start** of this phase (default: one card per listing).
-- [ ] Layout, homepage, search with filters/sort/pagination (URL-persisted): location, university distance, category, price, period, rentable type, amenities, availability. **AC:** bilingual routes/RTL per Q4 decision.
-- [ ] Listing detail (rentable info, rooms/beds availability summary, nearby places), SEO metadata, canonical, sitemap, robots, JSON-LD only for real fields.
+Depends on: 3d, 3e public endpoints. Q4 is **decided** (Arabic + English with RTL, D54); D57 selects framework-native locale segments and server-side messages without a new package. Q33 remains open; the reversible default is one card per listing.
+- [-] Locale routes `/en` and `/ar`, bilingual student-housing homepage, URL-backed search (keyword, property category, price range, rental period, bedrooms), server-rendered listing cards, and listing detail pages with rental facts and nearby places are implemented. Location/university/amenity/availability filters, sorting/pagination, and SEO metadata remain.
+- [-] Listing detail includes rentable and unit information, nearby places, SEO title, and an API-unavailable state. Rooms/beds availability summaries, canonical, sitemap, robots, and JSON-LD remain.
 - [ ] Location, university and category pages; static pages with **placeholder content** (CMS arrives in Phase 8); loading/empty/error/not-found states.
 - [ ] Responsive + accessibility pass (keyboard, contrast, labels).
 **T:** search query/filter/sort backend feature tests; component tests; E2E "search → detail". **AC:** pages render server-side with metadata; Lighthouse baseline recorded (not a promised number).

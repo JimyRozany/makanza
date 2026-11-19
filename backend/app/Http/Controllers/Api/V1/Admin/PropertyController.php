@@ -11,6 +11,7 @@ use App\Http\Requests\Landlord\SavePropertyRequest;
 use App\Http\Resources\PropertyResource;
 use App\Models\Property;
 use App\Models\User;
+use App\Services\ListingWorkflowService;
 use App\Services\PropertyApprovalService;
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -40,14 +41,14 @@ class PropertyController extends Controller
         return new PropertyResource($approval->revoke($property, $request->user(), $request->validated('reason')));
     }
 
-    public function feature(Property $property, PropertyApprovalService $approval): PropertyResource
+    public function feature(Request $request, Property $property, PropertyApprovalService $approval): PropertyResource
     {
-        return new PropertyResource($approval->setFeatured($property, true));
+        return new PropertyResource($approval->setFeatured($property, true, $request->user()));
     }
 
-    public function unfeature(Property $property, PropertyApprovalService $approval): PropertyResource
+    public function unfeature(Request $request, Property $property, PropertyApprovalService $approval): PropertyResource
     {
-        return new PropertyResource($approval->setFeatured($property, false));
+        return new PropertyResource($approval->setFeatured($property, false, $request->user()));
     }
 
     public function index(Request $request): JsonResponse
@@ -91,7 +92,7 @@ class PropertyController extends Controller
 
     public function show(Property $property): PropertyResource
     {
-        return new PropertyResource($property->load(['propertyType', 'location', 'landlord', 'amenities', 'units.amenities', 'images']));
+        return new PropertyResource($property->load(['propertyType', 'location', 'landlord', 'amenities', 'units.amenities', 'images', 'nearbyPlaces.location']));
     }
 
     public function store(SavePropertyRequest $request): JsonResponse
@@ -134,11 +135,18 @@ class PropertyController extends Controller
         return new PropertyResource($property->refresh()->load(['propertyType', 'location', 'amenities']));
     }
 
-    public function destroy(Property $property): Response
+    public function destroy(Property $property, ListingWorkflowService $workflow): Response
     {
         $this->authorize('manage', $property);
-        $property->status = RecordStatus::Archived;
-        $property->save();
+        DB::transaction(function () use ($property, $workflow): void {
+            $lockedProperty = Property::query()->lockForUpdate()->findOrFail($property->id);
+            if ($lockedProperty->isArchived()) {
+                return;
+            }
+            $lockedProperty->status = RecordStatus::Archived;
+            $lockedProperty->save();
+            $workflow->pausePublishedForProperty($lockedProperty, request()->user(), 'Property was archived by an administrator.');
+        });
 
         return response()->noContent();
     }

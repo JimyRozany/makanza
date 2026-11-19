@@ -34,6 +34,7 @@ class PropertyResource extends JsonResource
             'featured_at' => $p->featured_at?->toIso8601String(),
             'display_status' => $p->display_status,
             'amenities' => AmenityResource::collection($this->whenLoaded('amenities')),
+            'nearby_places' => NearbyPlaceResource::collection($this->whenLoaded('nearbyPlaces')),
             'cover_image' => $this->whenLoaded('coverImage', fn () => $p->coverImage ? new PropertyImageResource($p->coverImage) : null),
             'images' => PropertyImageResource::collection($this->whenLoaded('images')),
             'units_count' => $this->whenCounted('units'),

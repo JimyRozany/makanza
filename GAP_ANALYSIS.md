@@ -166,7 +166,7 @@ Notes on reading the table:
 | Cities & Areas | Implemented | `locations` hierarchy + admin CRUD (3a) | Nothing structural | — |
 | Locations Management | Implemented | `properties.location_id`, lat/lng (3b) | Nothing structural | — |
 | Nearby Places | Missing | none | `nearby_places` + `property_nearby_places` | 3e |
-| Categories Management | Implemented | `property_types` + admin CRUD (3a) | UI label "Category"; student-housing seed set (Q5) | 3e |
+| Categories Management | Implemented | `property_types` + admin CRUD (3a) | Seed set decided in D58; public search labels and filters by Category | 3e.5 |
 
 ### 12. Content Management – CMS
 
@@ -255,7 +255,7 @@ Tables not yet created (per the docs) are **not** affected because they can stil
 
 ### Phase 3a – Reference data (done)
 - **Tables:** none changed. `property_types` is reused as "property categories". `locations` is referenced by the new `universities.location_id`.
-- **Seeders (verified):** `RoleAndPermissionSeeder` seeds exactly 15 permissions and 3 roles; `ReferenceDataSeeder` seeds 5 currencies, 6 property types and 14 amenities; the dev seeders create 3 users and 8 locations and **no properties**. The baseline seed is extended with the student-housing category set once Q5 is answered. No test asserts exact seeded counts, so none changes.
+- **Seeders (verified):** `RoleAndPermissionSeeder` seeds exactly 15 permissions and 3 roles; `ReferenceDataSeeder` seeds 5 currencies, 5 active student-housing property types and 14 amenities; the dev seeders create 3 users and 8 locations and **no properties**. Q5's category set is recorded in D58. Legacy property-type rows are deactivated rather than deleted so existing property references remain valid.
 - **Endpoints / permissions:** unchanged. New permissions (`universities.manage`, `nearby_places.manage`) follow the same pattern; the granular-permission tests are extended, not rewritten.
 - **Open item closed later:** "Audit-log entries for admin catalog changes" is completed in 3d, when `audit_logs` exists.
 - **Change type:** additive.

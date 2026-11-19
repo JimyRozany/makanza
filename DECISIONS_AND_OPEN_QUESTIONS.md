@@ -64,9 +64,11 @@ Product identity: **student housing platform** (re-planned from a generic rental
 | D51 | **Global lock order** for transactions: property → unit → room → bed → listing → booking → rental → payment/commission. Always lock in this order to avoid deadlocks | |
 | D52 | "Near a university" search uses coordinates (bounding box + distance on `properties.latitude/longitude`), not a stored pivot | Revisit if profiling is slow |
 | D53 | Dashboards and analytics are computed live from indexed aggregate queries with a short cache; a snapshot table is added only when profiling shows the need | |
-| D54 | **Decided:** the product launches in **Arabic and English with RTL support** (website routes, translatable content, CMS and notification-template locales). The backend already accepts `Accept-Language: en\|ar` and stores `ar` translations for catalogs. The website has no i18n setup yet; the library/approach is chosen at the start of Phase 4 (PD5) | Answers Q4 |
+| D54 | **Decided:** the product launches in **Arabic and English with RTL support** (website routes, translatable content, CMS and notification-template locales). The backend accepts `Accept-Language: en\|ar` and stores `ar` translations for catalogs. Website routing/message implementation is selected in D57 | Answers Q4 |
 | D55 | **Decided:** private files (contracts, verification documents, maintenance and support attachments, exports) use a **named `private` disk**, created in Phase 5.0 (`PRIVATE_DISK`), not the existing `local` disk. Never served by URL (D29) | Builds on D20, D29 |
 | D56 | **Decided:** all data currently in any development database is test data, so the batch C migration backfills existing properties to `approval_status = approved`. If real data ever exists before the migration runs, backfill to `pending` instead and tell the project owner | Verified: no seeder creates properties |
+| D57 | **Phase 4 default:** use Next.js App Router locale segments (`/en`, `/ar`) and small server-loaded TypeScript message objects; no i18n package. Public search shows one card per listing until Q33 is answered | Framework-native routing and messages meet the current routes and avoid an added runtime dependency |
+| D58 | **Decided:** initial student-housing property types are apartment, studio, shared room, private room, and bed in a shared room. Legacy baseline types remain inactive to preserve existing property references | Answers Q5 |
 
 ## B. Open questions
 
@@ -77,8 +79,8 @@ Q1 is **answered**. Every other question has a default that the build follows un
 | Q1 | Revenue model | tables, permissions | — | **ANSWERED: commission-based** (D33). Other models (subscriptions, ads) stay out | No |
 | Q2 | Supported currencies | seed data, display rounding | single (e.g. EGP) vs multiple | EGP active, others inactive (D14) | No |
 | Q3 | Launch locations | seed `locations` | country/cities list | demo locations in dev only | Needed by P3e seed |
-| Q4 | Arabic + English with RTL at launch? | RTL, translatable columns, SEO routes (`/ar`), CMS/notification template locales | EN only; AR+EN | **ANSWERED: AR+EN with RTL** (D54); library choice at the start of P4 (PD5) | No |
-| Q5 | Initial property categories (reuse `property_types`) | seed | apartment, studio, shared room, … | current seed; student-housing set to be confirmed | No |
+| Q4 | Arabic + English with RTL at launch? | RTL, translatable columns, SEO routes (`/ar`), CMS/notification template locales | EN only; AR+EN | **ANSWERED: AR+EN with RTL** (D54); framework-native routes/messages (D57) | No |
+| Q5 | Initial property categories (reuse `property_types`) | seed | apartment, studio, shared room, … | **ANSWERED: apartment, studio, shared room, private room, bed in a shared room** (D58) | No |
 | Q6 | Rental periods | enum values | daily/weekly/monthly/yearly | current four, restricted by `rental.allowed_periods` | No |
 | Q7 | Verification requirements at launch | private storage, admin queue | none; student ID; owner ID; ownership docs | verification available, not required (`booking.require_verified_student` off) | No |
 | Q8 | File storage provider | media + private disks | local; S3-compatible | local first | No |
@@ -122,5 +124,5 @@ Nothing is added in this documentation task. These are *anticipated* needs; the 
 | PD2 | PDF export | Requirement 14 (PDF export) | an HTML-to-PDF library, summary reports only | start of Phase 7 |
 | PD3 | Safe Markdown rendering on the website | D48, CMS pages | a Markdown renderer with raw HTML disabled | start of Phase 8 (Phase 4 uses placeholder text) |
 | PD4 | Push provider SDK | D43 | none now (interface + `log` driver) | after Q28 |
-| PD5 | i18n for the website (Arabic + English, RTL) | D54 | framework-native routing/messages or a small i18n library; compare at Phase 4 start | start of Phase 4 |
+| PD5 | i18n for the website (Arabic + English, RTL) | D54 | **Decided D57:** framework-native locale segments and server-side message objects; no added package | Phase 4 |
 | — | CSV export, queues, scheduler, private disk, scheduled jobs | covered by Laravel | no dependency | — |

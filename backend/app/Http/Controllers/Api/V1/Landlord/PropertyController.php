@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Landlord\SavePropertyRequest;
 use App\Http\Resources\PropertyResource;
 use App\Models\Property;
+use App\Services\ListingWorkflowService;
 use App\Services\PropertyApprovalService;
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -101,14 +102,19 @@ class PropertyController extends Controller
     }
 
     /** DELETE archives the property (it is never hard-deleted). Idempotent. */
-    public function destroy(Property $landlordProperty): Response
+    public function destroy(Property $landlordProperty, ListingWorkflowService $workflow): Response
     {
         $this->authorize('manage', $landlordProperty);
 
-        if (! $landlordProperty->isArchived()) {
-            $landlordProperty->status = RecordStatus::Archived;
-            $landlordProperty->save();
-        }
+        DB::transaction(function () use ($landlordProperty, $workflow): void {
+            $property = Property::query()->lockForUpdate()->findOrFail($landlordProperty->id);
+            if ($property->isArchived()) {
+                return;
+            }
+            $property->status = RecordStatus::Archived;
+            $property->save();
+            $workflow->pausePublishedForProperty($property, request()->user(), 'Property was archived by its owner.');
+        });
 
         return response()->noContent();
     }

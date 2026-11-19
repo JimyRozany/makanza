@@ -9,11 +9,13 @@ use App\Http\Requests\Landlord\SaveBedRequest;
 use App\Http\Resources\BedResource;
 use App\Models\Bed;
 use App\Models\Room;
+use App\Services\ListingWorkflowService;
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class BedController extends Controller
@@ -60,13 +62,18 @@ class BedController extends Controller
         return new BedResource($landlordBed->refresh());
     }
 
-    public function destroy(Bed $landlordBed): Response
+    public function destroy(Bed $landlordBed, ListingWorkflowService $workflow): Response
     {
         $this->authorize('manage', $landlordBed);
-        if ($landlordBed->status !== RecordStatus::Archived) {
-            $landlordBed->status = RecordStatus::Archived;
-            $landlordBed->save();
-        }
+        DB::transaction(function () use ($landlordBed, $workflow): void {
+            $bed = Bed::query()->lockForUpdate()->findOrFail($landlordBed->id);
+            if ($bed->status === RecordStatus::Archived) {
+                return;
+            }
+            $workflow->assertCanArchiveBed($bed);
+            $bed->status = RecordStatus::Archived;
+            $bed->save();
+        });
 
         return response()->noContent();
     }

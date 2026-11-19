@@ -8,9 +8,8 @@ use App\Models\PropertyType;
 use Illuminate\Database\Seeder;
 
 /**
- * Baseline reference data for every environment. The final currency list, property
- * categories and amenities are open decisions (docs/DECISIONS_AND_OPEN_QUESTIONS.md Q2, Q5),
- * so these are editable defaults. Uses firstOrCreate: re-seeding never overwrites admin edits.
+ * Baseline reference data for every environment. Uses firstOrCreate: re-seeding never
+ * overwrites administrator edits. The student-housing category set was confirmed in Q5.
  */
 class ReferenceDataSeeder extends Seeder
 {
@@ -32,16 +31,18 @@ class ReferenceDataSeeder extends Seeder
 
         foreach ([
             ['apartment', 'Apartment', 'شقة'],
-            ['villa', 'Villa', 'فيلا'],
             ['studio', 'Studio', 'استوديو'],
-            ['room', 'Room', 'غرفة'],
-            ['house', 'House', 'منزل'],
-            ['duplex', 'Duplex', 'دوبلكس'],
+            ['shared_room', 'Shared room', 'غرفة مشتركة'],
+            ['private_room', 'Private room', 'غرفة خاصة'],
+            ['shared_bed', 'Bed in shared room', 'سرير في غرفة مشتركة'],
         ] as $i => [$key, $name, $ar]) {
             PropertyType::firstOrCreate(['key' => $key], [
                 'name' => $name, 'name_translations' => ['ar' => $ar], 'sort_order' => ($i + 1) * 10,
             ]);
         }
+
+        // Retain legacy rows (and property references) while removing obsolete seed types from catalogs.
+        PropertyType::query()->whereIn('key', ['villa', 'room', 'house', 'duplex'])->update(['is_active' => false]);
 
         foreach ([
             ['wifi', 'Wi-Fi', 'واي فاي', 'wifi', 'connectivity'],

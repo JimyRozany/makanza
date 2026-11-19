@@ -3,12 +3,16 @@
 namespace App\Providers;
 
 use App\Models\Bed;
+use App\Models\NearbyPlace;
 use App\Models\Property;
 use App\Models\PropertyUnit;
+use App\Models\RentalListing;
 use App\Models\Room;
+use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -30,6 +34,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Relation::morphMap([
+            'user' => User::class,
+            'property' => Property::class,
+            'property_approval' => Property::class,
+            'unit' => PropertyUnit::class,
+            'room' => Room::class,
+            'bed' => Bed::class,
+            'listing' => RentalListing::class,
+            'nearby_place' => NearbyPlace::class,
+        ]);
+
         // Email links must open the Next.js website, not the API.
         ResetPassword::createUrlUsing(function (object $notifiable, string $token): string {
             return rtrim(config('app.frontend_url'), '/').'/reset-password?'.http_build_query([
@@ -73,6 +88,8 @@ class AppServiceProvider extends ServiceProvider
         Route::bind('landlordBed', fn (string $value) => request()->is('api/v1/admin/*')
             ? Bed::query()->findOrFail($value)
             : Bed::query()->whereHas('room.unit.property', fn ($q) => $q->where('landlord_id', request()->user()->id))->findOrFail($value));
+        Route::bind('landlordListing', fn (string $value) => RentalListing::query()
+            ->where('created_by', request()->user()->id)->findOrFail($value));
 
         // Writes: 30/min per user (docs/API_SPECIFICATION.md); reads are not limited here.
         RateLimiter::for('writes', fn (Request $request) => $request->isMethodSafe()

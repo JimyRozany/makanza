@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveCurrencyRequest;
 use App\Http\Resources\Admin\CurrencyResource;
 use App\Models\Currency;
+use App\Services\AuditLogger;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,16 +36,19 @@ class CurrencyController extends Controller
         return new CurrencyResource($currency);
     }
 
-    public function store(SaveCurrencyRequest $request): JsonResponse
+    public function store(SaveCurrencyRequest $request, AuditLogger $auditLogger): JsonResponse
     {
         $item = Currency::create($request->validated());
+        $auditLogger->recordCreated('currency.created', $item, $request->user());
 
         return (new CurrencyResource($item->refresh()))->response()->setStatusCode(201);
     }
 
-    public function update(SaveCurrencyRequest $request, Currency $currency): CurrencyResource
+    public function update(SaveCurrencyRequest $request, Currency $currency, AuditLogger $auditLogger): CurrencyResource
     {
+        $oldAttributes = $currency->attributesToArray();
         $currency->update($request->validated());
+        $auditLogger->recordUpdated('currency.updated', $currency, $oldAttributes, $request->user());
 
         return new CurrencyResource($currency->refresh());
     }

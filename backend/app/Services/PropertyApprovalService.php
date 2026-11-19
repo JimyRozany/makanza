@@ -5,49 +5,68 @@ namespace App\Services;
 use App\Enums\PropertyApprovalStatus;
 use App\Exceptions\ApiException;
 use App\Models\Property;
-use App\Models\StatusHistory;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 class PropertyApprovalService
 {
+    public function __construct(
+        private StatusHistoryRecorder $historyRecorder,
+        private AuditLogger $auditLogger,
+        private ListingWorkflowService $listingWorkflow,
+    ) {}
+
     public function approve(Property $property, User $actor): Property
     {
-        return $this->transition($property, $actor, PropertyApprovalStatus::Approved, null, [PropertyApprovalStatus::Pending]);
+        return $this->transition($property, $actor, PropertyApprovalStatus::Approved, null, [PropertyApprovalStatus::Pending], 'property.approved');
     }
 
     public function reject(Property $property, User $actor, string $reason): Property
     {
-        return $this->transition($property, $actor, PropertyApprovalStatus::Rejected, $reason, [PropertyApprovalStatus::Pending]);
+        return $this->transition($property, $actor, PropertyApprovalStatus::Rejected, $reason, [PropertyApprovalStatus::Pending], 'property.rejected');
     }
 
     public function revoke(Property $property, User $actor, string $reason): Property
     {
-        return $this->transition($property, $actor, PropertyApprovalStatus::Rejected, $reason, [PropertyApprovalStatus::Approved]);
+        return $this->transition($property, $actor, PropertyApprovalStatus::Rejected, $reason, [PropertyApprovalStatus::Approved], 'property.approval_revoked');
     }
 
     public function resubmit(Property $property, User $actor): Property
     {
-        return $this->transition($property, $actor, PropertyApprovalStatus::Pending, null, [PropertyApprovalStatus::Rejected]);
+        return $this->transition($property, $actor, PropertyApprovalStatus::Pending, null, [PropertyApprovalStatus::Rejected], 'property.resubmitted');
     }
 
-    public function setFeatured(Property $property, bool $featured): Property
+    public function setFeatured(Property $property, bool $featured, User $actor): Property
     {
-        return DB::transaction(function () use ($property, $featured): Property {
+        return DB::transaction(function () use ($property, $featured, $actor): Property {
             $lockedProperty = Property::query()->lockForUpdate()->findOrFail($property->id);
+            $wasFeatured = $lockedProperty->is_featured;
             $lockedProperty->forceFill([
                 'is_featured' => $featured,
                 'featured_at' => $featured ? now() : null,
             ])->save();
+            $this->auditLogger->record(
+                $featured ? 'property.featured' : 'property.unfeatured',
+                $lockedProperty,
+                ['is_featured' => $wasFeatured],
+                ['is_featured' => $featured],
+                $actor,
+            );
 
             return $lockedProperty->refresh();
         });
     }
 
     /** @param list<PropertyApprovalStatus> $allowedFrom */
-    private function transition(Property $property, User $actor, PropertyApprovalStatus $to, ?string $note, array $allowedFrom): Property
-    {
-        return DB::transaction(function () use ($property, $actor, $to, $note, $allowedFrom): Property {
+    private function transition(
+        Property $property,
+        User $actor,
+        PropertyApprovalStatus $to,
+        ?string $note,
+        array $allowedFrom,
+        string $action,
+    ): Property {
+        return DB::transaction(function () use ($property, $actor, $to, $note, $allowedFrom, $action): Property {
             $lockedProperty = Property::query()->lockForUpdate()->findOrFail($property->id);
             $from = $lockedProperty->approval_status;
             if (! in_array($from, $allowedFrom, true)) {
@@ -61,14 +80,17 @@ class PropertyApprovalService
                 'approval_rejection_reason' => $to === PropertyApprovalStatus::Rejected ? $note : null,
             ])->save();
 
-            StatusHistory::query()->create([
-                'subject_type' => 'property_approval',
-                'subject_id' => $lockedProperty->id,
-                'from_status' => $from->value,
-                'to_status' => $to->value,
-                'actor_id' => $actor->id,
-                'note' => $note,
-            ]);
+            $this->historyRecorder->record($lockedProperty, $from->value, $to->value, $actor->id, $note, 'property_approval');
+            $this->auditLogger->record(
+                $action,
+                $lockedProperty,
+                ['approval_status' => $from->value],
+                ['approval_status' => $to->value, 'approval_rejection_reason' => $to === PropertyApprovalStatus::Rejected ? $note : null],
+                $actor,
+            );
+            if ($from === PropertyApprovalStatus::Approved && $to !== PropertyApprovalStatus::Approved) {
+                $this->listingWorkflow->pausePublishedForProperty($lockedProperty, $actor, 'Property approval was revoked.');
+            }
 
             return $lockedProperty->refresh();
         });
