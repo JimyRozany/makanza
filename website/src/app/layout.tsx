@@ -14,8 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: 'Rental Platform', template: '%s | Rental Platform' },
-  description: 'Find and rent properties, or list yours.',
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
+  title: { default: 'Makanza | Student homes', template: '%s | Makanza' },
+  description: 'Find and book student housing near your campus, or list your property.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -17,12 +17,15 @@ A student housing marketplace where **Owners** publish properties (whole units, 
 | Phase 3a – reference data (locations, types, amenities, currencies) | Done (API + tests) |
 | Phase 3b – properties and units (landlord CRUD, ownership, admin read view) | Done (API + tests) |
 | Phase 3c – property images (secure upload, ordering, cover) | Done (API + tests) |
-| Re-plan to student housing (gap analysis, new modules, decisions) | Corrected docs approved; implementation of Batch C has started |
-| Batch C – compatibility batch (rooms/beds, rental mode, approval status, user statuses, admin property permissions) | In progress; implementation started after approval of the corrected docs |
-| Phases 3d, 3e, 4–9 | Planned (`docs/IMPLEMENTATION_PLAN.md`) |
-| Automated tests | Baseline: Pest **102 passing** on SQLite and MySQL 8.0; Vitest **23 passing**; ESLint, `tsc --noEmit`, Pint passed. Verified 2026-11-14 (see `docs/GAP_ANALYSIS.md` §4); the updated `PropertyAuthorizationTest` passes, other Batch C tests remain to be run. |
+| Re-plan to student housing (gap analysis, new modules, decisions) | Corrected docs approved; compatibility batch C completed |
+| Batch C – compatibility batch (rooms/beds, rental mode, approval status, user statuses, admin property permissions) | Done (API + tests) |
+| Phase 3d – listings workflow, audit, settings and public listing query | Done (API + tests; MySQL verified) |
+| Phase 3e – universities, student profiles, nearby places, categories | Done (API + tests; MySQL verified) |
+| Phase 4 – public website and search (EN/AR, RTL, SEO, catalog pages, states) | Done (server-rendered website + tests; Lighthouse baseline recorded) |
+| Phases 5–9 | Planned (`docs/IMPLEMENTATION_PLAN.md`) |
+| Automated tests | Pest **140 passing** on SQLite and MySQL 8.0 (1121 assertions); Vitest **33 passing**; Playwright **3 passing** (search → detail, Arabic RTL, runner sanity) against a temporary seeded MySQL database; ESLint, `tsc --noEmit`, `next build` and Pint passed. Lighthouse mobile baseline (`/en`): performance 80, accessibility 100, best practices 100, SEO 100. Verified 2026-11-19. |
 
-Current step: **compatibility batch C** is in progress, then **Phase 3d – listings workflow and public listing query**, in `docs/IMPLEMENTATION_PLAN.md`. Status of phases 1–3c was **verified against the code** on 2026-11-14 (`docs/GAP_ANALYSIS.md` §4). Decided: Arabic + English with RTL at launch (D54); private files use a named `private` disk (D55).
+Current step: **Phase 5 – bookings, rentals, payments and commissions** is next in `docs/IMPLEMENTATION_PLAN.md`; it has not been started. Phase 4 was completed and verified on 2026-11-19. Decided: Arabic + English with RTL at launch (D54); private files use a named `private` disk (D55).
 
 ## Objectives
 

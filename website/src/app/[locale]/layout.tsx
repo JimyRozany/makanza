@@ -10,9 +10,16 @@ export function generateStaticParams() {
 export default async function LocaleLayout({
   children,
   params,
-}: { children: ReactNode; params: Promise<{ locale: string }> }) {
+}: {
+  children: ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
   const { locale } = await params;
   if (!locales.includes(locale as (typeof locales)[number])) notFound();
 
-  return <div lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>{children}</div>;
+  return (
+    <div lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+      {children}
+    </div>
+  );
 }

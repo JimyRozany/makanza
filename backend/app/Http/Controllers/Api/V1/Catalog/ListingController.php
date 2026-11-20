@@ -30,6 +30,9 @@ class ListingController extends Controller
             'filter.min_price' => ['nullable', 'numeric', 'min:0'],
             'filter.max_price' => ['nullable', 'numeric', 'min:0', 'gte:filter.min_price'],
             'filter.featured' => ['nullable', 'boolean'],
+            'filter.amenity_ids' => ['nullable', 'array', 'max:20'],
+            'filter.amenity_ids.*' => ['integer', Rule::exists('amenities', 'id')->where('is_active', true)],
+            'filter.available_on' => ['nullable', 'date_format:Y-m-d'],
             'filter.q' => ['nullable', 'string', 'max:100'],
             'sort' => ['nullable', Rule::in(['featured', 'newest', 'price_asc', 'price_desc'])],
         ]);

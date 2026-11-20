@@ -18,7 +18,7 @@ class AuditLog extends Model
 
     protected function casts(): array
     {
-        return ['old_values' => 'array', 'new_values' => 'array', 'created_at' => 'datetime'];
+        return ['auditable_id' => 'string', 'old_values' => 'array', 'new_values' => 'array', 'created_at' => 'datetime'];
     }
 
     protected static function booted(): void

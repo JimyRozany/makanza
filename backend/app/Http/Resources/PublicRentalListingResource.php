@@ -2,9 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Amenity;
 use App\Models\RentalListing;
+use App\Models\Room;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Collection;
 
 /** @mixin RentalListing */
 class PublicRentalListingResource extends JsonResource
@@ -15,6 +18,7 @@ class PublicRentalListingResource extends JsonResource
         $unit = $this->unit;
         $property = $unit?->property;
         $cover = $property?->coverImage;
+        $owner = $property?->landlord;
 
         return [
             'id' => $this->id,
@@ -55,7 +59,52 @@ class PublicRentalListingResource extends JsonResource
                 'area_sqm' => $unit->area_sqm,
                 'furnishing' => $unit->furnishing?->value,
             ] : null,
+            'rentables_summary' => $this->rentablesSummary(),
+            'amenities' => AmenityResource::collection($this->combinedAmenities()),
+            'owner' => $owner ? [
+                'display_name' => $owner->landlordProfile?->display_name ?? $owner->name,
+                'verified' => $owner->landlordProfile?->verification_status?->value === 'verified',
+            ] : null,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Counts of the unit's rentables. Rentals arrive in Phase 5; until then every
+     * active rentable is available, so available equals total.
+     *
+     * @return array{type: string, total: int, available: int}|null
+     */
+    private function rentablesSummary(): ?array
+    {
+        $unit = $this->unit;
+
+        if (! $unit || $this->rentable_type === 'unit') {
+            return null;
+        }
+
+        if ($this->rentable_type === 'room') {
+            $total = $unit->rooms->count();
+
+            return ['type' => 'room', 'total' => $total, 'available' => $total];
+        }
+
+        $beds = $unit->rooms->flatMap(fn (Room $room) => $room->beds);
+        $total = $beds->count();
+
+        return ['type' => 'bed', 'total' => $total, 'available' => $total];
+    }
+
+    /**
+     * Amenities attached to the property or to the listing's unit.
+     *
+     * @return Collection<int, Amenity>
+     */
+    private function combinedAmenities(): Collection
+    {
+        $propertyAmenities = $this->unit?->property?->amenities ?? collect();
+        $unitAmenities = $this->unit?->amenities ?? collect();
+
+        return $propertyAmenities->merge($unitAmenities)->unique('id')->sortBy('sort_order')->values();
     }
 }

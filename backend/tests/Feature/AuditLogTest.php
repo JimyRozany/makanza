@@ -23,7 +23,7 @@ test('catalog mutations are audited with changed values and request id', functio
     $createdLog = AuditLog::query()->where('action', 'location.created')->sole();
     expect($createdLog->actor_id)->toBe($admin->id)
         ->and($createdLog->auditable_type)->toBe(Location::class)
-        ->and($createdLog->auditable_id)->toBe($location->id)
+        ->and($createdLog->auditable_id)->toBe((string) $location->id)
         ->and($createdLog->request_id)->toBe($requestId)
         ->and($createdLog->new_values['name'])->toBe('Egypt');
 
@@ -41,7 +41,7 @@ test('property approval actions create audit entries inside the workflow', funct
 
     $log = AuditLog::query()->where('action', 'property.approved')->sole();
     expect($log->auditable_type)->toBe('property')
-        ->and($log->auditable_id)->toBe($property->id)
+        ->and($log->auditable_id)->toBe((string) $property->id)
         ->and($log->old_values)->toBe(['approval_status' => 'pending'])
         ->and($log->new_values)->toBe(['approval_status' => 'approved', 'approval_rejection_reason' => null]);
 });

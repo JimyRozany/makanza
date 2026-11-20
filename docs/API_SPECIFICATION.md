@@ -61,7 +61,7 @@ Example `GET /me`:
 
 ### GET /listings
 Implemented in 3d.6. Auth: none. Returns published listings whose property is active and approved, rentable/unit are active, owner is active, and property has at least one image. Rental availability filtering activates with Phase 5.
-Query: `filter[rentable_type]` (`unit|room|bed`), exact `filter[location_id]`, active `filter[property_type_id]`, `filter[university_id]` with required `filter[max_distance_km]` (0.1–500 km), minimum `filter[bedrooms]` and `filter[bathrooms]`, `filter[currency_code]`, `filter[rental_period]`, `filter[min_price]`, `filter[max_price]`, `filter[featured]`, `filter[q]` (listing or property title), `sort` ∈ `featured|newest|price_asc|price_desc` (default `featured`), `page`, `per_page`. University must be active and have coordinates; hidden property addresses use location coordinates for distance checks. Invalid filters return `422`.
+Query: `filter[rentable_type]` (`unit|room|bed`), exact `filter[location_id]`, active `filter[property_type_id]`, `filter[university_id]` with required `filter[max_distance_km]` (0.1–500 km), minimum `filter[bedrooms]` and `filter[bathrooms]`, `filter[currency_code]`, `filter[rental_period]`, `filter[min_price]`, `filter[max_price]`, `filter[featured]`, `filter[amenity_ids][]` (active amenities; the listing matches when the amenity belongs to the property or the listing's unit, and **all** given amenities must match), `filter[available_on]` (`YYYY-MM-DD`; `available_from` is null or earlier and `available_until` is null or later), `filter[q]` (listing or property title), `sort` ∈ `featured|newest|price_asc|price_desc` (default `featured`), `page`, `per_page`. University must be active and have coordinates; hidden property addresses use location coordinates for distance checks. Invalid filters return `422`. Rental-occupancy availability filtering activates with Phase 5; `available_on` only reads the listing's own date window.
 ```json
 { "data": [ {
   "id": 301, "slug": "sunny-2br-maadi", "title": "Sunny 2BR in Maadi",
@@ -107,7 +107,7 @@ Returns the same public resource as the search result. The address line is omitt
 | `GET /settings/public` | 3d (**Implemented 3d.3**) | public whitelist: platform name, support contacts, enabled locales, default currency; returns registry fallbacks when unset |
 | `POST /contact-messages` | 8 | `name, email, subject?, message`; throttled; honeypot; `201` |
 
-`GET /listings/{slug}` also returns `rentable {type,id,name}`, `rentables_summary` for per-room/per-bed units (available counts only), `nearby_places[]`, `rating {average,count}` (property and owner) and `owner {display_name, verified}`.
+Listings (search results and detail) also return the merged property/unit `amenities[]` (`{id,key,name,icon,category}`), `owner {display_name, verified}` and `rentables_summary` for per-room/per-bed units. `rentables_summary` is `{type: room|bed, total, available}`; until rentals arrive in Phase 5 every active rentable counts as available. `rating {average,count}` is added in Phase 6.
 
 ## 4. Student endpoints (`/tenant/*`, role `tenant`)
 
@@ -342,7 +342,7 @@ Same rules for universities, faculties and nearby places: deactivate, never dele
 | `GET /admin/settings?group=`, `PUT /admin/settings` | `settings.manage` (**Implemented 3d.3**) | `{settings: {"general.platform_name": "…"}}`; registry-validated groups general, booking, rental, payment, notification, files, retention, maintenance, support, registration, property, listing, student_profile; send `null` to unset/reset; unset values return `default` and `is_set: false` |
 | `GET/PUT /admin/settings/commission` | `settings.commission.manage` (**Implemented 3d.3**) | Same `settings` object; unset commission values remain null and no commission is generated |
 | `GET/PUT /admin/settings/security` | `settings.security.manage` (**Implemented 3d.3**) | Runtime subset only (Q27); session and token expiry remain environment config |
-| `GET /admin/audit-logs` | `audit_logs.view` (**Implemented 3d.2**) | `filter[actor_id]`, `filter[action]`, `filter[auditable_type]`, `filter[auditable_id]`, `filter[from]`, `filter[to]`; paginated newest first |
+| `GET /admin/audit-logs` | `audit_logs.view` (**Implemented 3d.2**) | `filter[actor_id]`, `filter[action]`, `filter[auditable_type]`, `filter[auditable_id]` (string, max 64), `filter[from]`, `filter[to]`; paginated newest first |
 | `GET /admin/files` | `files.view` | catalog over images and documents: `filter[kind]` (`property_image|contract|verification|maintenance|support|export`), size, owner; never returns private URLs |
 | `DELETE /admin/files/{kind}/{id}` | `files.delete` | allowed kinds only (images, expired exports, orphan files); contracts and verification documents are never deleted by hand (retention job only) |
 

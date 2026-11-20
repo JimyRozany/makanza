@@ -17,7 +17,7 @@ class AuditLogController extends Controller
             'filter.actor_id' => ['nullable', 'integer', 'min:1'],
             'filter.action' => ['nullable', 'string', 'max:100'],
             'filter.auditable_type' => ['nullable', 'string', 'max:255'],
-            'filter.auditable_id' => ['nullable', 'integer', 'min:1'],
+            'filter.auditable_id' => ['nullable', 'string', 'max:64'],
             'filter.from' => ['nullable', 'date_format:Y-m-d'],
             'filter.to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:filter.from'],
         ]);

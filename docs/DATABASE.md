@@ -343,7 +343,7 @@ Laravel's standard `notifications` table (UUID PK, `type`, `notifiable_type/id`,
 Subject types (morph aliases): `listing`, `booking`, `rental`, `rent_payment`, `commission`, `refund`, `property` (the `status` column), `property_approval` (the `approval_status` column), `user`, `maintenance_request`, `support_case`, `review`, `verification_request`, `appointment`.
 
 ### audit_logs [implemented; migration/rollback commands owner-confirmed, 3d, #18b]
-`actor_id` FK null · `action` VARCHAR(100) (e.g. `listing.approved`) · `auditable_type/id` null · `old_values`, `new_values` JSON null · `ip_address` VARCHAR(45) · `user_agent` VARCHAR(255) · `request_id` CHAR(36) · `created_at`. Indexes: (actor_id,created_at), (action,created_at), (auditable_type,auditable_id). Append-only; never updated or deleted by the app. Never store passwords/tokens in values.
+`actor_id` FK null · `action` VARCHAR(100) (e.g. `listing.approved`) · `auditable_type` VARCHAR(255) null · `auditable_id` VARCHAR(64) null (string so models with non-numeric keys, e.g. currency codes, can be audited) · `old_values`, `new_values` JSON null · `ip_address` VARCHAR(45) · `user_agent` VARCHAR(255) · `request_id` CHAR(36) · `created_at`. Indexes: (actor_id,created_at), (action,created_at), (auditable_type,auditable_id). Append-only; never updated or deleted by the app. Never store passwords/tokens in values.
 
 ### rentals [new, 5, #27]
 Created only by completing a booking (D28). Never deleted.

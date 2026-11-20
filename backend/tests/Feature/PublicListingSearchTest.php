@@ -3,6 +3,7 @@
 use App\Enums\RecordStatus;
 use App\Enums\RentalListingStatus;
 use App\Enums\RentalMode;
+use App\Models\Amenity;
 use App\Models\Bed;
 use App\Models\Location;
 use App\Models\Property;
@@ -93,6 +94,78 @@ test('public listing filters and sorting operate on eligible inventory', functio
     $this->getJson('/api/v1/listings?filter[property_type_id]='.$studio->id)
         ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $cheap->id);
     $this->getJson('/api/v1/listings?filter[min_price]=9000&filter[max_price]=1000')->assertUnprocessable();
+});
+
+test('public listing search filters by amenities and availability date', function () {
+    $wifi = Amenity::factory()->create(['key' => 'wifi-filter']);
+    $parking = Amenity::factory()->create(['key' => 'parking-filter']);
+    $inactive = Amenity::factory()->inactive()->create();
+
+    $firstProperty = Property::factory()->create();
+    addPublicListingImage($firstProperty);
+    $firstProperty->amenities()->attach($wifi->id);
+    $first = publishedListing($firstProperty);
+
+    $secondProperty = Property::factory()->create();
+    addPublicListingImage($secondProperty);
+    $secondProperty->amenities()->attach($wifi->id);
+    $second = publishedListing($secondProperty, [], [
+        'available_from' => '2026-12-01',
+        'available_until' => '2026-12-31',
+    ]);
+    $second->unit->amenities()->attach($parking->id);
+
+    $response = $this->getJson('/api/v1/listings?filter[amenity_ids][]='.$wifi->id.'&sort=newest')
+        ->assertOk()->assertJsonCount(2, 'data');
+    expect(collect($response->json('data'))->pluck('id')->all())->toContain($first->id, $second->id);
+
+    $this->getJson('/api/v1/listings?filter[amenity_ids][]='.$wifi->id.'&filter[amenity_ids][]='.$parking->id)
+        ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $second->id);
+    $this->getJson('/api/v1/listings?filter[amenity_ids][]='.$inactive->id)->assertUnprocessable();
+    $this->getJson('/api/v1/listings?filter[amenity_ids][]=999999')->assertUnprocessable();
+
+    $this->getJson('/api/v1/listings?filter[available_on]=2026-11-20')
+        ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $first->id);
+    $this->getJson('/api/v1/listings?filter[available_on]=2026-12-15&sort=newest')
+        ->assertOk()->assertJsonCount(2, 'data');
+    $this->getJson('/api/v1/listings?filter[available_on]=2027-01-15')
+        ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $first->id);
+    $this->getJson('/api/v1/listings?filter[available_on]=15-12-2026')->assertUnprocessable();
+});
+
+test('public listing details expose amenities, rentables summary and owner', function () {
+    $property = Property::factory()->create();
+    addPublicListingImage($property);
+    $propertyAmenity = Amenity::factory()->create(['key' => 'detail-wifi', 'name' => 'Wifi']);
+    $property->amenities()->attach($propertyAmenity->id);
+
+    $unit = PropertyUnit::factory()->create(['property_id' => $property->id, 'rental_mode' => RentalMode::PerRoom]);
+    Room::factory()->create(['unit_id' => $unit->id]);
+    Room::factory()->create(['unit_id' => $unit->id]);
+    Room::factory()->create(['unit_id' => $unit->id, 'status' => RecordStatus::Archived]);
+    $room = Room::factory()->create(['unit_id' => $unit->id]);
+    $unitAmenity = Amenity::factory()->create(['key' => 'detail-desk', 'name' => 'Desk']);
+    $unit->amenities()->attach($unitAmenity->id);
+    $listing = RentalListing::factory()->create([
+        'unit_id' => $unit->id,
+        'rentable_type' => 'room',
+        'rentable_id' => $room->id,
+        'created_by' => $property->landlord_id,
+        'status' => RentalListingStatus::Published,
+        'slug' => 'detail-room-home',
+        'published_at' => now(),
+    ]);
+
+    $this->getJson('/api/v1/listings/detail-room-home')->assertOk()
+        ->assertJsonPath('data.rentables_summary.type', 'room')
+        ->assertJsonPath('data.rentables_summary.total', 3)
+        ->assertJsonPath('data.rentables_summary.available', 3)
+        ->assertJsonPath('data.owner.verified', false)
+        ->assertJsonFragment(['key' => 'detail-wifi'])
+        ->assertJsonFragment(['key' => 'detail-desk']);
+
+    expect(collect($this->getJson('/api/v1/listings')->json('data'))->firstWhere('id', $listing->id))
+        ->toMatchArray(['rentables_summary' => ['type' => 'room', 'total' => 3, 'available' => 3]]);
 });
 
 test('public listings exclude archived units, rooms and beds', function () {

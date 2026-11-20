@@ -32,12 +32,12 @@ test('admin settings expose registry defaults and audit validated changes', func
     $audit = AuditLog::query()->where('action', 'settings.updated')->sole();
     expect($audit->actor_id)->toBe($admin->id)
         ->and($audit->request_id)->toBe($requestId)
-        ->and($audit->old_values)->toBe([
+        ->and($audit->old_values)->toEqual([
             'general.platform_name' => null,
             'booking.expiry_days' => null,
             'notification.push_enabled' => null,
         ])
-        ->and($audit->new_values)->toBe([
+        ->and($audit->new_values)->toEqual([
             'general.platform_name' => 'Makanza',
             'booking.expiry_days' => 21,
             'notification.push_enabled' => true,

@@ -23,6 +23,11 @@ class ListingSearch
                 'unit.property.propertyType',
                 'unit.property.coverImage',
                 'unit.property.nearbyPlaces' => fn ($places) => $places->active()->with('location'),
+                'unit.property.amenities',
+                'unit.amenities',
+                'unit.rooms' => fn ($rooms) => $rooms->where('status', RecordStatus::Active)->orderBy('name'),
+                'unit.rooms.beds' => fn ($beds) => $beds->where('status', RecordStatus::Active)->orderBy('label'),
+                'unit.property.landlord.landlordProfile',
                 'rentable',
             ])
             ->where('status', RentalListingStatus::Published)
@@ -59,7 +64,18 @@ class ListingSearch
             ->when($filters['currency_code'] ?? null, fn (Builder $query, string $code) => $query->where('currency_code', $code))
             ->when($filters['rental_period'] ?? null, fn (Builder $query, string $period) => $query->where('rental_period', $period))
             ->when(isset($filters['min_price']), fn (Builder $query) => $query->where('price_amount', '>=', $filters['min_price']))
-            ->when(isset($filters['max_price']), fn (Builder $query) => $query->where('price_amount', '<=', $filters['max_price']));
+            ->when(isset($filters['max_price']), fn (Builder $query) => $query->where('price_amount', '<=', $filters['max_price']))
+            ->when($filters['amenity_ids'] ?? null, function (Builder $query, array $amenityIds): void {
+                foreach ($amenityIds as $amenityId) {
+                    $query->where(function (Builder $listing) use ($amenityId): void {
+                        $listing->whereHas('unit.property.amenities', fn (Builder $amenities) => $amenities->where('amenities.id', $amenityId))
+                            ->orWhereHas('unit.amenities', fn (Builder $amenities) => $amenities->where('amenities.id', $amenityId));
+                    });
+                }
+            })
+            ->when($filters['available_on'] ?? null, fn (Builder $query, string $date) => $query
+                ->where(fn (Builder $from) => $from->whereNull('available_from')->orWhere('available_from', '<=', $date))
+                ->where(fn (Builder $until) => $until->whereNull('available_until')->orWhere('available_until', '>=', $date)));
 
         if (isset($filters['university_latitude'], $filters['university_longitude'], $filters['max_distance_km'])) {
             $propertyLatitude = 'CASE WHEN distance_properties.hide_exact_address = 1 THEN distance_location.latitude ELSE COALESCE(distance_properties.latitude, distance_location.latitude) END';
