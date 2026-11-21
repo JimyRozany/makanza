@@ -115,27 +115,38 @@ Depends on: 3d, 3e public endpoints. Q4 is **decided** (Arabic + English with RT
 
 ## Phase 5: Bookings → rentals → payments and commissions
 Depends on: 3d, 3e, P4 (public listing pages). Requires the queue worker and scheduler in CI and deployment (`DEPLOYMENT.md`), and a private disk.
-- [ ] 5.0 Private disk (D55): add a named `private` disk (`PRIVATE_DISK`, `config/filesystems.php`, `.env.example`; root outside `public`, no URL serving). **AC:** no public or signed URL reaches it; contracts/exports use it only through authorized streaming. **T:** a file on `private` is unreachable by URL (scenarios 10, 17 preparation).
-- [ ] 5.1 Favorites (migration #12) and viewing appointments (#14, with `booking_id`). **T:** IDOR, overlap check, scenario 3.
-- [ ] 5.2 Database notifications (#17 `notifications`) for booking/rental/payment events. **T:** dispatch after commit.
-- [ ] 5.3 `bookings` (#13) + `BookingService`: create (lock listing, Available check, student profile rule, duplicate guard 409), accept/reject/cancel by owner/student/admin, expiry job (`cancelled` + `expired`). **AC:** state machine `§4.2`; D8 holds at accept. **T:** concurrent duplicate booking, transitions, expiry, scenarios 2, 3, 11, 14.
-- [ ] 5.4 `rentals` (#27) + completion transaction (lock order D51): create rental with price snapshot, cancel competing bookings, system-pause the listing, histories; derived availability (`RentableAvailability`) used by search and dashboards; rental activation/ending jobs; cancel/end endpoints. **AC:** one non-terminal rental per rentable (DB-enforced); two concurrent completions → one winner, `409 rentable_occupied`; Available/Reserved/Occupied counts correct per unit, room, bed. **T:** concurrency, occupancy matrix for all three modes, scenarios 15, 22.
-- [ ] 5.5 `rental_contracts` (#28) on the private disk: upload (real-type check, hash), version/supersede, authorized streaming, admin review, audited admin access. **AC:** no URL ever reaches a private file. **T:** scenarios 10, 17.
-- [ ] 5.6 `rent_payments` (#29): schedule generation (idempotent, Q25 default), report-paid, owner confirm/reject, admin record, `collected_via_platform` only via `payments.record_platform`, overdue job. **AC:** state machine `§4.3`; currency equals the rental's; job idempotent when run twice. **T:** transitions, job, scenario 15.
-- [ ] 5.7 `commissions` (#30) + `CommissionService` reading `commission.*` settings; collect/waive. **AC:** nothing generated while settings are unset (dashboard warning); one row per (rental, payer); amounts are snapshots. **T:** generation with each setting shape, idempotency, permissions.
-- [ ] 5.8 `refunds` (#31): request (platform-collected only), approve/reject/process, cumulative cap under lock. **T:** scenario 16 incl. concurrent requests.
-- [ ] 5.9 Owner/student dashboards with metrics; admin read endpoints for bookings, rentals, payments, commissions, refunds (permissions in `ROLES…`).
+- [x] 5.0 Private disk (D55): add a named `private` disk (`PRIVATE_DISK`, `config/filesystems.php`, `.env.example`; root outside `public`, no URL serving). **AC:** no public or signed URL reaches it; contracts/exports use it only through authorized streaming. **T:** a file on `private` is unreachable by URL (scenarios 10, 17 preparation).
+- [x] 5.1 Favorites (migration #12) and viewing appointments (#14, with `booking_id`). **T:** IDOR, overlap check, scenario 3.
+- [x] 5.2 Database notifications (#17 `notifications`) for booking/rental/payment events. **T:** dispatch after commit.
+- [x] 5.3 `bookings` (#13) + `BookingService`: create (lock listing, Available check, student profile rule, duplicate guard 409), accept/reject/cancel by owner/student/admin, expiry job (`cancelled` + `expired`). **AC:** state machine `§4.2`; D8 holds at accept. **T:** concurrent duplicate booking, transitions, expiry, scenarios 2, 3, 11, 14.
+- [x] 5.4 `rentals` (#27) + completion transaction (lock order D51): create rental with price snapshot, cancel competing bookings, system-pause the listing, histories; derived availability (`RentableAvailability`) used by search and dashboards; rental activation/ending jobs; cancel/end endpoints. **AC:** one non-terminal rental per rentable (DB-enforced); two concurrent completions → one winner, `409 rentable_occupied`; Available/Reserved/Occupied counts correct per unit, room, bed. **T:** concurrency, occupancy matrix for all three modes, scenarios 15, 22.
+- [x] 5.5 `rental_contracts` (#28) on the private disk: upload (real-type check, hash), version/supersede, authorized streaming, admin review, audited admin access. **AC:** no URL ever reaches a private file. **T:** scenarios 10, 17.
+- [x] 5.6 `rent_payments` (#29): schedule generation (idempotent, Q25 default), report-paid, owner confirm/reject, admin record, `collected_via_platform` only via `payments.record_platform`, overdue job. **AC:** state machine `§4.3`; currency equals the rental's; job idempotent when run twice. **T:** transitions, job, scenario 15.
+- [x] 5.7 `commissions` (#30) + `CommissionService` reading `commission.*` settings; collect/waive. **AC:** nothing generated while settings are unset (dashboard warning); one row per (rental, payer); amounts are snapshots. **T:** generation with each setting shape, idempotency, permissions.
+- [x] 5.8 `refunds` (#31): request (platform-collected only), approve/reject/process, cumulative cap under lock. **T:** scenario 16 incl. concurrent requests.
+- [x] 5.9 Owner/student dashboards with metrics; admin read endpoints for bookings, rentals, payments, commissions, refunds (permissions in `ROLES…`). **Status 2026-11-20:** backend implemented and routed; SQLite feature tests pass (`Phase5BookingFlowTest`); MySQL run/rollback, concurrency on MySQL, mutation checks and website UI still pending. Scheduler: `bookings:expire`, `rentals:activate`, `rentals:end`, `payments:mark-overdue` in `routes/console.php`. Website: tenant/landlord dashboards (bookings, rentals, payments, notifications, favorites, overview) + booking/favorite panel on listing page added (tsc/eslint/vitest pass; `next build` not verified: Google Fonts unreachable in sandbox). Also added: viewings, contract upload/download, refund request UI. Admin UI (bookings, rentals, payments, refunds, commissions) added. Not done: e2e tests, MySQL run.
 **T (phase):** negative scenarios 14–17, 22; full happy path E2E booking → accepted → completed → payment reported → confirmed. **AC:** per-currency summaries; no float money anywhere; OpenAPI updated.
+**Closed 2026-11-21:** `migrate:fresh --seed`, `pest` and `npm run build` ran without errors on the owner's MySQL environment. Follow-ups (not blockers): Playwright E2E for the booking flow; manual browser pass; overview dashboards show only non-zero metrics (full admin dashboard is 7.1).
 
-## Phase 6: Communication, reviews, support, maintenance
-Depends on: P5. Decide Q11/Q28 (providers) before bulk email/push goes live; until then `log` drivers.
+## Phase 6: Communication, reviews, support, maintenance (executed in 3 stages)
+Depends on: P5. Decide Q11/Q28 (providers) before bulk email/push goes live; until then `log` drivers. Each stage ships backend + website + tests and ends in a stable, green state before the next begins.
+
+### Stage 6A — Communication
 - [ ] 6.1 Conversations/messages (#16): participant policy, cursor pagination, throttling. **T:** scenario 4, 13.
 - [ ] 6.2 Notification management (#35): templates (placeholder whitelist, EN/AR), targeted/bulk broadcasts (queued, recipients guard, delivery history), system alerts (`alerts.receive`). **T:** scenario 26, idempotent resend, template validation.
 - [ ] 6.3 Device tokens (#36): `POST/GET/DELETE /devices`, encrypted token + hash, `PushSender` interface with `log`/`null` driver. **AC:** API contract only; no mobile code. **T:** ownership 404, idempotency.
+**Stage AC:** messaging and notification screens for student/owner/admin; every admin action audited; Pest + `npm run build` green.
+
+### Stage 6B — Trust and moderation
 - [ ] 6.4 Abuse reports (#18c `abuse_reports`): listing/property/review/user, admin queue. **T:** one open report per target, handling workflow.
 - [ ] 6.5 Reviews (#32): create (rental required), moderate/hide/restore/delete, public listing reviews, rating summary. **T:** scenario 25, visibility, reported reviews.
+**Stage AC:** review form on ended rentals, public rating summary on listing pages, admin moderation queue; every admin action audited; Pest + `npm run build` green.
+
+### Stage 6C — Operations and support
 - [ ] 6.6 Maintenance (#33): create, comment/attachments (private disk), status flow, assignment rules, per-property history. **T:** scenario 18, state machine.
 - [ ] 6.7 Support cases (#34): tickets, complaints, disputes, internal notes, assignment limited by permission, history. **T:** scenario 19, per-type permission scoping.
+**Stage AC:** owner/student/admin screens for both modules; per-type permission scoping; every admin action audited; Pest + `npm run build` green.
+
 **AC (phase):** each module has admin list/detail + owner/student endpoints per `API_SPECIFICATION.md`; every admin action audited.
 
 ## Phase 7: Full admin dashboard, reports/export, admin staff

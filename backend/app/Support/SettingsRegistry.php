@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Setting;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -70,6 +71,14 @@ class SettingsRegistry
     public function adminGroups(): array
     {
         return ['general', 'booking', 'rental', 'payment', 'notification', 'files', 'retention', 'maintenance', 'support', 'registration', 'property', 'listing', 'student_profile'];
+    }
+
+    /** Stored value, or the registry default when the key has not been set. */
+    public function value(string $key): mixed
+    {
+        $stored = Setting::query()->find($key);
+
+        return $stored ? $stored->value : ($this->definitions()[$key]['default'] ?? null);
     }
 
     /** @param array<string, mixed> $values

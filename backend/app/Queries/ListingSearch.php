@@ -31,6 +31,13 @@ class ListingSearch
                 'rentable',
             ])
             ->where('status', RentalListingStatus::Published)
+            ->whereNotExists(function ($rentals): void {
+                $rentals->select(DB::raw(1))
+                    ->from('rentals')
+                    ->whereColumn('rentals.rentable_type', 'rental_listings.rentable_type')
+                    ->whereColumn('rentals.rentable_id', 'rental_listings.rentable_id')
+                    ->whereIn('rentals.status', ['upcoming', 'active']);
+            })
             ->whereHas('unit', function (Builder $unit): void {
                 $unit->where('status', RecordStatus::Active)
                     ->whereHas('property', fn (Builder $property) => $property

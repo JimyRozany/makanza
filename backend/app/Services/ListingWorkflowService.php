@@ -201,9 +201,26 @@ class ListingWorkflowService
         );
     }
 
-    public function pausePublishedForProperty(Property $property, ?User $actor = null, string $note = 'Property is no longer eligible for listings.'): void
+    /** The listing is paused by the system when its rentable is rented (D28). */
+    public function systemPauseForRental(RentalListing $listing, ?User $actor = null): RentalListing
     {
-        $listings = RentalListing::query()->where('status', RentalListingStatus::Published)->whereHas('unit', fn ($query) => $query->where('property_id', $property->id))->lockForUpdate()->get();
+        return DB::transaction(function () use ($listing, $actor): RentalListing {
+            $locked = RentalListing::query()->lockForUpdate()->findOrFail($listing->id);
+            if ($locked->status !== RentalListingStatus::Published) {
+                return $locked;
+            }
+
+            $locked->status = RentalListingStatus::Paused;
+            $locked->save();
+            $this->recordStatus($locked, RentalListingStatus::Published, RentalListingStatus::Paused, $actor, 'The rentable is reserved or occupied.');
+            $this->auditLogger->record('listing.system_paused', $locked, ['status' => 'published'], ['status' => 'paused'], $actor);
+
+            return $locked->refresh();
+        });
+    }
+
+    public function pausePublishedForProperty(Property $property, ?User $actor = null, string $note = 'Property is no longer eligible for listings.'): void
+    {        $listings = RentalListing::query()->where('status', RentalListingStatus::Published)->whereHas('unit', fn ($query) => $query->where('property_id', $property->id))->lockForUpdate()->get();
 
         foreach ($listings as $listing) {
             $from = $listing->status;

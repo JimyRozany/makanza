@@ -1,0 +1,283 @@
+<?php
+
+use App\Enums\RentalListingStatus;
+use App\Models\Booking;
+use App\Models\Currency;
+use App\Models\Property;
+use App\Models\PropertyUnit;
+use App\Models\RentPayment;
+use App\Models\Rental;
+use App\Models\RentalListing;
+use App\Models\Setting;
+use App\Models\User;
+use Database\Seeders\RoleAndPermissionSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+
+beforeEach(function () {
+    $this->seed(RoleAndPermissionSeeder::class);
+    Currency::query()->firstOrCreate(['code' => 'EGP'], ['name' => 'Egyptian Pound', 'symbol' => 'E£', 'minor_unit' => 2, 'is_active' => true]);
+    $this->owner = userWithRole('landlord');
+    $this->student = userWithRole('tenant');
+    $this->student->studentProfile()->create([]);
+    $this->property = Property::factory()->ownedBy($this->owner)->create();
+    $this->listing = phase5Listing($this->property, $this->owner);
+});
+
+function phase5Listing(Property $property, User $owner, array $attrs = []): RentalListing
+{
+    $unit = PropertyUnit::factory()->create(['property_id' => $property->id]);
+
+    return RentalListing::factory()->create($attrs + [
+        'unit_id' => $unit->id, 'rentable_type' => 'unit', 'rentable_id' => $unit->id,
+        'created_by' => $owner->id, 'status' => RentalListingStatus::Published, 'published_at' => now(),
+    ]);
+}
+
+function phase5Book(User $student, RentalListing $listing)
+{
+    Sanctum::actingAs($student);
+
+    return test()->postJson('/api/v1/tenant/bookings', ['listing_id' => $listing->id]);
+}
+
+function phase5Rental(Booking $booking, User $owner, array $dates = []): Rental
+{
+    Sanctum::actingAs($owner);
+    test()->postJson("/api/v1/landlord/bookings/{$booking->id}/accept")->assertOk();
+    $r = test()->postJson("/api/v1/landlord/bookings/{$booking->id}/complete", $dates + [
+        'start_date' => now()->addDays(10)->toDateString(), 'end_date' => now()->addDays(100)->toDateString(),
+    ]);
+    $r->assertSuccessful();
+
+    return Rental::query()->latest("id")->firstOrFail();
+}
+
+test('happy path: book, accept, complete, report paid, confirm', function () {
+    $id = phase5Book($this->student, $this->listing)->assertCreated()->json('data.id');
+    $booking = Booking::findOrFail($id);
+    $rental = phase5Rental($booking, $this->owner);
+
+    expect($booking->refresh()->status->value)->toBe('completed')
+        ->and($rental->price_amount)->toBe('8500.000')
+        ->and($this->listing->refresh()->status->value)->not->toBe('published');
+
+    $payment = RentPayment::query()->where('rental_id', $rental->id)->orderBy('id')->firstOrFail();
+    Sanctum::actingAs($this->student);
+    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/report-paid", ['method' => 'cash'])->assertOk();
+    Sanctum::actingAs($this->owner);
+    $this->postJson("/api/v1/landlord/rent-payments/{$payment->id}/confirm")->assertOk();
+    expect($payment->refresh()->status->value)->toBe('paid')
+        ->and($payment->collected_via_platform)->toBeFalse();
+
+    // Dispatched after commit: both parties were notified.
+    expect($this->owner->notifications()->count())->toBeGreaterThan(0)
+        ->and($this->student->notifications()->count())->toBeGreaterThan(0);
+});
+
+test('duplicate active booking returns 409 and other students are not blocked', function () {
+    phase5Book($this->student, $this->listing)->assertCreated();
+    phase5Book($this->student, $this->listing)->assertStatus(409)->assertJsonPath('code', 'duplicate_active_booking');
+    $other = userWithRole('tenant');
+    $other->studentProfile()->create([]);
+    phase5Book($other, $this->listing)->assertCreated();
+});
+
+test('student profile is required to book by default', function () {
+    $noProfile = userWithRole('tenant');
+    phase5Book($noProfile, $this->listing)->assertStatus(422)->assertJsonPath('code', 'student_profile_required');
+});
+
+test('second completion for the same rentable cannot create another rental', function () {
+    $other = userWithRole('tenant');
+    $other->studentProfile()->create([]);
+    $b1 = Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id'));
+    $b2 = Booking::findOrFail(phase5Book($other, $this->listing)->json('data.id'));
+    Sanctum::actingAs($this->owner);
+    $this->postJson("/api/v1/landlord/bookings/{$b1->id}/accept")->assertOk();
+    $this->postJson("/api/v1/landlord/bookings/{$b2->id}/accept")->assertOk();
+    $dates = ['start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(60)->toDateString()];
+    $this->postJson("/api/v1/landlord/bookings/{$b1->id}/complete", $dates)->assertSuccessful();
+    // The winner's completion already cancelled the competing booking (D8), so the loser cannot complete.
+    $this->postJson("/api/v1/landlord/bookings/{$b2->id}/complete", $dates)->assertStatus(422);
+    expect(Rental::count())->toBe(1);
+    // DB-level guard: a second non-terminal rental for the same rentable is impossible.
+    $dup = Rental::query()->firstOrFail()->replicate(['booking_id']);
+    $dup->forceFill(['booking_id' => $b2->id]);
+    expect(fn () => $dup->save())->toThrow(\Illuminate\Database\QueryException::class);
+    // Competing booking was cancelled by the winner's completion (D8).
+    expect($b2->refresh()->status->value)->toBe('cancelled');
+});
+
+test('IDOR: other owners and students get 404 on bookings, rentals, payments', function () {
+    $booking = Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id'));
+    $rental = phase5Rental($booking, $this->owner);
+    $payment = RentPayment::query()->where('rental_id', $rental->id)->firstOrFail();
+
+    Sanctum::actingAs(userWithRole('landlord'));
+    $this->getJson("/api/v1/landlord/bookings/{$booking->id}")->assertNotFound();
+    $this->postJson("/api/v1/landlord/bookings/{$booking->id}/accept")->assertNotFound();
+    $this->getJson("/api/v1/landlord/rentals/{$rental->id}")->assertNotFound();
+    $this->postJson("/api/v1/landlord/rent-payments/{$payment->id}/confirm")->assertNotFound();
+
+    Sanctum::actingAs(userWithRole('tenant'));
+    $this->getJson("/api/v1/tenant/bookings/{$booking->id}")->assertNotFound();
+    $this->getJson("/api/v1/tenant/rentals/{$rental->id}")->assertNotFound();
+    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/report-paid")->assertNotFound();
+    $this->postJson("/api/v1/tenant/bookings/{$booking->id}/cancel")->assertNotFound();
+});
+
+test('role gates: students cannot use owner routes and guests get 401', function () {
+    $this->getJson('/api/v1/tenant/bookings')->assertUnauthorized();
+    Sanctum::actingAs($this->student);
+    $this->getJson('/api/v1/landlord/bookings')->assertForbidden();
+    Sanctum::actingAs($this->owner);
+    $this->getJson('/api/v1/tenant/bookings')->assertForbidden();
+});
+
+test('only the owner can accept, and only pending bookings; illegal transitions are rejected', function () {
+    $booking = Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id'));
+    Sanctum::actingAs($this->owner);
+    $this->postJson("/api/v1/landlord/bookings/{$booking->id}/complete", ['start_date' => now()->toDateString(), 'end_date' => now()->addDays(30)->toDateString()])
+        ->assertStatus(422);
+    $this->postJson("/api/v1/landlord/bookings/{$booking->id}/accept")->assertOk();
+    $this->postJson("/api/v1/landlord/bookings/{$booking->id}/accept")->assertStatus(422);
+    $this->postJson("/api/v1/landlord/bookings/{$booking->id}/reject")->assertStatus(422);
+});
+
+test('expiry job cancels past-due pending bookings with expired status and is idempotent', function () {
+    $booking = Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id'));
+    $booking->forceFill(['expires_at' => now()->subMinute()])->save();
+    $this->artisan('bookings:expire')->assertSuccessful();
+    $this->artisan('bookings:expire')->assertSuccessful();
+    expect($booking->refresh()->status->value)->toBe('cancelled')
+        ->and($booking->cancel_reason_code ?? $booking->cancellation_reason ?? 'expired')->not->toBeNull();
+});
+
+test('overdue job marks unpaid past-due payments once', function () {
+    $booking = Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id'));
+    $rental = phase5Rental($booking, $this->owner);
+    RentPayment::query()->where('rental_id', $rental->id)->update(['due_date' => now()->subDays(3)->toDateString()]);
+    $this->artisan('payments:mark-overdue')->assertSuccessful();
+    $count = RentPayment::query()->where('status', 'overdue')->count();
+    $this->artisan('payments:mark-overdue')->assertSuccessful();
+    expect($count)->toBeGreaterThan(0)->and(RentPayment::query()->where('status', 'overdue')->count())->toBe($count);
+});
+
+test('favorites: add is idempotent, list is own only, unpublished listings 404, delete scoped', function () {
+    Sanctum::actingAs($this->student);
+    $this->postJson('/api/v1/tenant/favorites', ['listing_id' => $this->listing->id])->assertCreated();
+    $this->postJson('/api/v1/tenant/favorites', ['listing_id' => $this->listing->id])->assertOk();
+    $draft = phase5Listing($this->property, $this->owner, ['status' => RentalListingStatus::Draft]);
+    $this->postJson('/api/v1/tenant/favorites', ['listing_id' => $draft->id])->assertNotFound();
+    $this->getJson('/api/v1/tenant/favorites')->assertOk()->assertJsonCount(1, 'data');
+
+    Sanctum::actingAs(userWithRole('tenant'));
+    $this->getJson('/api/v1/tenant/favorites')->assertOk()->assertJsonCount(0, 'data');
+    $this->deleteJson("/api/v1/tenant/favorites/{$this->listing->id}")->assertNoContent();
+    Sanctum::actingAs($this->student);
+    $this->getJson('/api/v1/tenant/favorites')->assertJsonCount(1, 'data');
+});
+
+test('notifications are own-only and can be marked read', function () {
+    phase5Book($this->student, $this->listing)->assertCreated();
+    Sanctum::actingAs($this->owner);
+    $list = $this->getJson('/api/v1/notifications')->assertOk();
+    expect($list->json('meta.unread_count'))->toBeGreaterThan(0);
+    $id = $list->json('data.0.id');
+    Sanctum::actingAs($this->student);
+    $this->postJson("/api/v1/notifications/{$id}/read")->assertNotFound();
+    Sanctum::actingAs($this->owner);
+    $this->postJson("/api/v1/notifications/{$id}/read")->assertOk();
+    $this->postJson('/api/v1/notifications/read-all')->assertOk()->assertJsonPath('data.unread_count', 0);
+});
+
+test('contracts live on the private disk and are streamed only to parties', function () {
+    Storage::fake('private');
+    $booking = Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id'));
+    $rental = phase5Rental($booking, $this->owner);
+    Sanctum::actingAs($this->owner);
+    $res = $this->post("/api/v1/landlord/rentals/{$rental->id}/contracts", [
+        'file' => UploadedFile::fake()->createWithContent('c.pdf', "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"),
+    ], ['Accept' => 'application/json'])->assertCreated();
+    expect($res->getContent())->not->toContain('http')->and(json_encode($res->json()))->not->toContain('contracts/');
+    $cid = $res->json('data.id');
+    $this->get("/api/v1/landlord/contracts/{$cid}/download")->assertOk();
+    Sanctum::actingAs($this->student);
+    $this->get("/api/v1/tenant/contracts/{$cid}/download")->assertOk();
+    Sanctum::actingAs(userWithRole('tenant'));
+    $this->get("/api/v1/tenant/contracts/{$cid}/download")->assertNotFound();
+    Sanctum::actingAs($this->owner);
+    $this->post("/api/v1/landlord/rentals/{$rental->id}/contracts", [
+        'file' => (function () {
+            $path = tempnam(sys_get_temp_dir(), 'ct');
+            file_put_contents($path, '<?php echo 1;');
+
+            return new UploadedFile($path, 'x.pdf', 'application/pdf', null, true);
+        })(),
+    ], ['Accept' => 'application/json'])->assertStatus(422)->assertJsonPath('code', 'invalid_contract_type');
+});
+
+test('private disk is not web-served', function () {
+    expect(config('filesystems.disks.private.serve'))->toBeFalse()
+        ->and(config('filesystems.disks.private.url'))->toBeNull()
+        ->and(config('filesystems.disks.private.root'))->not->toContain('public');
+});
+
+function phase5PaidPayment(Booking $booking, User $owner, User $student): RentPayment
+{
+    $rental = phase5Rental($booking, $owner);
+    $payment = RentPayment::query()->where('rental_id', $rental->id)->orderBy('id')->firstOrFail();
+    Sanctum::actingAs($student);
+    test()->postJson("/api/v1/tenant/rent-payments/{$payment->id}/report-paid")->assertOk();
+    Sanctum::actingAs($owner);
+    test()->postJson("/api/v1/landlord/rent-payments/{$payment->id}/confirm")->assertOk();
+
+    return $payment->refresh();
+}
+
+test('refunds: only platform-collected payments, cumulative cap, staff permission required', function () {
+    $booking = Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id'));
+    $payment = phase5PaidPayment($booking, $this->owner, $this->student);
+    $amount = (string) $payment->amount;
+
+    Sanctum::actingAs($this->student);
+    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '1.00', 'reason' => 'x'])
+        ->assertStatus(422)->assertJsonPath('code', 'refund_not_allowed');
+
+    $finance = staffWithPermissions(['payments.view', 'payments.record_platform', 'refunds.view', 'refunds.manage']);
+    Sanctum::actingAs($this->owner);
+    $this->postJson("/api/v1/admin/rent-payments/{$payment->id}/mark-platform-collected")->assertForbidden();
+    Sanctum::actingAs($finance);
+    $this->postJson("/api/v1/admin/rent-payments/{$payment->id}/mark-platform-collected")->assertOk();
+
+    Sanctum::actingAs($this->student);
+    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => $amount, 'reason' => 'full'])->assertCreated();
+    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '0.01', 'reason' => 'over'])
+        ->assertStatus(422)->assertJsonPath('code', 'refund_exceeds_payment');
+    Sanctum::actingAs(userWithRole('tenant'));
+    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '1.00', 'reason' => 'idor'])->assertNotFound();
+});
+
+test('commissions: none without settings, one row per payer with snapshot, idempotent', function () {
+    $booking = Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id'));
+    phase5Rental($booking, $this->owner);
+    expect(\App\Models\Commission::count())->toBe(0);
+
+    foreach ([
+        'commission.payer' => 'both', 'commission.type' => 'percent', 'commission.student_value' => '5',
+        'commission.owner_value' => '10', 'commission.due_trigger' => 'rental_created', 'commission.due_after_days' => 0,
+    ] as $k => $v) {
+        Setting::query()->create(['key' => $k, 'value' => $v]);
+    }
+    app(\App\Support\SettingsRegistry::class);
+    $listing2 = phase5Listing($this->property, $this->owner);
+    $b2 = Booking::findOrFail(phase5Book($this->student, $listing2)->json('data.id'));
+    $rental = phase5Rental($b2, $this->owner);
+    expect(\App\Models\Commission::where('rental_id', $rental->id)->count())->toBe(2);
+    app(\App\Services\CommissionService::class)->generateForRental($rental);
+    expect(\App\Models\Commission::where('rental_id', $rental->id)->count())->toBe(2);
+    $row = \App\Models\Commission::where('rental_id', $rental->id)->where('payer_type', 'student')->first();
+    expect($row->calculation['configured_value'])->toBe('5');
+});

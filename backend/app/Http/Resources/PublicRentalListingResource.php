@@ -70,10 +70,9 @@ class PublicRentalListingResource extends JsonResource
     }
 
     /**
-     * Counts of the unit's rentables. Rentals arrive in Phase 5; until then every
-     * active rentable is available, so available equals total.
+     * Counts of the unit's rentables using the derived availability rules.
      *
-     * @return array{type: string, total: int, available: int}|null
+     * @return array{type: string, total: int, available: int, reserved: int, occupied: int}|null
      */
     private function rentablesSummary(): ?array
     {
@@ -83,16 +82,15 @@ class PublicRentalListingResource extends JsonResource
             return null;
         }
 
-        if ($this->rentable_type === 'room') {
-            $total = $unit->rooms->count();
+        $summary = app(\App\Services\RentableAvailability::class)->unitSummary($unit);
 
-            return ['type' => 'room', 'total' => $total, 'available' => $total];
-        }
-
-        $beds = $unit->rooms->flatMap(fn (Room $room) => $room->beds);
-        $total = $beds->count();
-
-        return ['type' => 'bed', 'total' => $total, 'available' => $total];
+        return [
+            'type' => $this->rentable_type,
+            'total' => $summary['total'],
+            'available' => $summary['available'],
+            'reserved' => $summary['reserved'],
+            'occupied' => $summary['occupied'],
+        ];
     }
 
     /**

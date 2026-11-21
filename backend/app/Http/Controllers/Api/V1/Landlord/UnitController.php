@@ -74,6 +74,13 @@ class UnitController extends Controller
         return new PropertyUnitResource($landlordUnit->load('amenities'));
     }
 
+    public function occupancy(PropertyUnit $landlordUnit, \App\Services\RentableAvailability $availability): JsonResponse
+    {
+        $this->authorize('manage', $landlordUnit);
+
+        return response()->json(['data' => $availability->unitSummary($landlordUnit)]);
+    }
+
     public function update(SaveUnitRequest $request, PropertyUnit $landlordUnit): PropertyUnitResource
     {
         $this->authorize('manage', $landlordUnit);

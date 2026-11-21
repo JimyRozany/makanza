@@ -15,13 +15,14 @@ class StatusHistoryRecorder
         ?int $actorId = null,
         ?string $note = null,
         ?string $subjectType = null,
+        bool $system = false,
     ): StatusHistory {
         return StatusHistory::query()->create([
             'subject_type' => $subjectType ?? $subject->getMorphClass(),
             'subject_id' => $subject->getKey(),
             'from_status' => $fromStatus,
             'to_status' => $toStatus,
-            'actor_id' => $actorId ?? Auth::id(),
+            'actor_id' => $system ? null : ($actorId ?? Auth::id()),
             'note' => $note,
         ]);
     }

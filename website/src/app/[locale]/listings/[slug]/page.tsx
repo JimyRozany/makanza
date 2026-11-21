@@ -1,3 +1,4 @@
+import { BookingActions } from '@/features/dashboard/BookingActions';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -147,6 +148,7 @@ export default async function ListingPage({ params }: { params: ListingParams })
                 {listing.rentable.name ? ` · ${listing.rentable.name}` : ''}
               </p>
 
+              <BookingActions listingId={listing.id} />
               <section
                 aria-labelledby="home-heading"
                 className="mt-8 rounded-2xl bg-white p-6 ring-1 ring-slate-200"

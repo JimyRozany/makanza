@@ -67,6 +67,26 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Property::class, 'landlord_id');
     }
 
+    public function favorites(): HasMany
+    {
+        return $this->hasMany(Favorite::class);
+    }
+
+    public function bookings(): HasMany
+    {
+        return $this->hasMany(Booking::class, 'tenant_id');
+    }
+
+    public function rentals(): HasMany
+    {
+        return $this->hasMany(Rental::class, 'student_id');
+    }
+
+    public function viewingAppointments(): HasMany
+    {
+        return $this->hasMany(ViewingAppointment::class, 'tenant_id');
+    }
+
     public function isActive(): bool
     {
         return $this->status === UserStatus::Active;

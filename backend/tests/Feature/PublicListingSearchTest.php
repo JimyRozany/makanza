@@ -165,7 +165,7 @@ test('public listing details expose amenities, rentables summary and owner', fun
         ->assertJsonFragment(['key' => 'detail-desk']);
 
     expect(collect($this->getJson('/api/v1/listings')->json('data'))->firstWhere('id', $listing->id))
-        ->toMatchArray(['rentables_summary' => ['type' => 'room', 'total' => 3, 'available' => 3]]);
+        ->toMatchArray(['rentables_summary' => ['type' => 'room', 'total' => 3, 'available' => 3, 'reserved' => 0, 'occupied' => 0]]);
 });
 
 test('public listings exclude archived units, rooms and beds', function () {

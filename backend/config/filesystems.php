@@ -17,6 +17,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Private Disk
+    |--------------------------------------------------------------------------
+    |
+    | Contracts, verification documents and exports are written to this disk.
+    | It must never be exposed through a public URL or signed URL; files are
+    | streamed only by authorized API endpoints.
+    |
+    */
+
+    'private_disk' => env('PRIVATE_DISK', 'private'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |
@@ -43,6 +56,16 @@ return [
             'root' => storage_path('app/public'),
             'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
             'visibility' => 'public',
+            'throw' => false,
+            'report' => false,
+        ],
+
+        // Never web-served: `serve` is disabled, so no temporary/signed URL route exists.
+        'private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private-documents'),
+            'serve' => false,
+            'visibility' => 'private',
             'throw' => false,
             'report' => false,
         ],
