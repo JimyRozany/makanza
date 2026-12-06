@@ -16,11 +16,18 @@ use App\Models\RentPayment;
 use App\Models\Room;
 use App\Models\User;
 use App\Models\ViewingAppointment;
+use App\Models\Conversation;
+use App\Models\MaintenanceRequest;
+use App\Models\MaintenanceAttachment;
+use App\Models\SupportCase;
+use App\Models\SupportCaseAttachment;
+use App\Policies\ConversationPolicy;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
@@ -33,7 +40,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Push provider boundary (Q28): `log` (default) or `null`; a real provider plugs in here.
+        $this->app->bind(\App\Contracts\PushSender::class, fn () => match (config('push.driver')) {
+            'null' => new \App\Services\Push\NullPushSender,
+            default => new \App\Services\Push\LogPushSender,
+        });
     }
 
     /**
@@ -52,9 +63,12 @@ class AppServiceProvider extends ServiceProvider
             'nearby_place' => NearbyPlace::class,
             'booking' => Booking::class,
             'rental' => Rental::class,
+            'review' => \App\Models\Review::class,
             'rent_payment' => RentPayment::class,
             'commission' => Commission::class,
             'refund' => Refund::class,
+            'maintenance_request' => MaintenanceRequest::class,
+            'support_case' => SupportCase::class,
             'appointment' => ViewingAppointment::class,
         ]);
 
@@ -87,6 +101,18 @@ class AppServiceProvider extends ServiceProvider
             ]);
         });
 
+        // Register conversation & message policies
+        Gate::policy(Conversation::class, ConversationPolicy::class);
+
+        // Conversations resolve only for current participants (not-yours = 404, scenario 4).
+        Route::bind('myConversation', fn (string $value) => Conversation::query()
+            ->whereHas('participants', fn ($q) => $q->where('user_id', request()->user()->id)->whereNull('left_at'))
+            ->findOrFail($value));
+
+        // A device resolves only for its owner (someone else's id = 404).
+        Route::bind('myDevice', fn (string $value) => \App\Models\DeviceToken::query()
+            ->where('user_id', request()->user()->id)->findOrFail($value));
+
         // Admin routes intentionally resolve unscoped models; permission middleware and
         // policies authorize them. Every landlord route remains ownership-scoped (404).
         Route::bind('landlordProperty', fn (string $value) => request()->is('api/v1/admin/*')
@@ -117,6 +143,22 @@ class AppServiceProvider extends ServiceProvider
             ->where('tenant_id', request()->user()->id)->findOrFail($value));
         Route::bind('tenantRefund', fn (string $value) => Refund::query()
             ->where('requested_by', request()->user()->id)->findOrFail($value));
+        Route::bind('tenantMaintenance', fn (string $value) => MaintenanceRequest::query()
+            ->where('student_id', request()->user()->id)->findOrFail($value));
+        Route::bind('tenantMaintenanceAttachment', fn (string $value) => MaintenanceAttachment::query()
+            ->whereHas('request', fn ($query) => $query->where('student_id', request()->user()->id))
+            ->findOrFail($value));
+        Route::bind('supportCase', fn (string $value) => SupportCase::query()
+            ->where(function ($query): void {
+                $query->where('opened_by', request()->user()->id)
+                    ->orWhere('against_user_id', request()->user()->id);
+            })
+            ->findOrFail($value));
+        Route::bind('supportAttachment', fn (string $value) => SupportCaseAttachment::query()
+            ->whereHas('supportCase', fn ($query) => $query
+                ->where('opened_by', request()->user()->id)
+                ->orWhere('against_user_id', request()->user()->id))
+            ->findOrFail($value));
 
         Route::bind('landlordBooking', fn (string $value) => Booking::query()
             ->whereHas('listing.unit.property', fn ($query) => $query->where('landlord_id', request()->user()->id))
@@ -130,11 +172,20 @@ class AppServiceProvider extends ServiceProvider
         Route::bind('landlordAppointment', fn (string $value) => ViewingAppointment::query()
             ->whereHas('listing.unit.property', fn ($query) => $query->where('landlord_id', request()->user()->id))
             ->findOrFail($value));
+        Route::bind('landlordMaintenance', fn (string $value) => MaintenanceRequest::query()
+            ->whereHas('property', fn ($query) => $query->where('landlord_id', request()->user()->id))
+            ->findOrFail($value));
+        Route::bind('landlordMaintenanceAttachment', fn (string $value) => MaintenanceAttachment::query()
+            ->whereHas('request.property', fn ($query) => $query->where('landlord_id', request()->user()->id))
+            ->findOrFail($value));
 
         // Writes: 30/min per user (docs/API_SPECIFICATION.md); reads are not limited here.
         RateLimiter::for('writes', fn (Request $request) => $request->isMethodSafe()
             ? Limit::none()
             : Limit::perMinute(30)->by($request->user()?->id ?: $request->ip()));
+
+        // Bulk notification sends: 5/min per staff user (plus the recipients guard in the service).
+        RateLimiter::for('broadcasts', fn (Request $request) => Limit::perMinute(5)->by($request->user()?->id ?: $request->ip()));
 
         // Image uploads are CPU heavy: 20/min per user.
         RateLimiter::for('uploads', fn (Request $request) => Limit::perMinute(20)->by($request->user()?->id ?: $request->ip()));

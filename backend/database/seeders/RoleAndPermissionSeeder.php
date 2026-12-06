@@ -64,6 +64,22 @@ class RoleAndPermissionSeeder extends Seeder
             'commissions.manage',
             'refunds.view',
             'refunds.manage',
+            'notifications.view',
+            'notifications.send',
+            'notification_templates.manage',
+            'alerts.receive',
+            'reviews.view',
+            'reviews.moderate',
+            'maintenance.view_all',
+            'maintenance.manage',
+            'maintenance.assign',
+            'tickets.view',
+            'tickets.manage',
+            'complaints.view',
+            'complaints.manage',
+            'disputes.view',
+            'disputes.manage',
+            'support.assign',
         ];
 
         foreach ($permissions as $permission) {
@@ -78,15 +94,16 @@ class RoleAndPermissionSeeder extends Seeder
         $staffPermissions = [
             'support_agent' => [
                 'dashboard.view', 'users.view', 'bookings.view_all', 'requests.view_all', 'rentals.view_all',
-                'occupancy.view', 'contracts.view', 'payments.view',
+                'occupancy.view', 'contracts.view', 'payments.view', 'maintenance.view_all', 'maintenance.manage', 'maintenance.assign',
+                'tickets.view', 'tickets.manage', 'complaints.view', 'complaints.manage', 'disputes.view', 'disputes.manage', 'support.assign', 'alerts.receive',
             ],
-            'moderator' => ['dashboard.view', 'users.view', 'properties.view_all', 'properties.approve', 'properties.verify', 'users.verify', 'listings.view_all', 'listings.moderate'],
+            'moderator' => ['dashboard.view', 'users.view', 'properties.view_all', 'properties.approve', 'properties.verify', 'users.verify', 'listings.view_all', 'listings.moderate', 'reviews.view', 'reviews.moderate', 'alerts.receive'],
             'finance' => [
                 'dashboard.view', 'dashboard.financial', 'bookings.view_all', 'requests.view_all', 'rentals.view_all',
                 'payments.view', 'payments.record', 'payments.record_platform', 'commissions.view',
                 'commissions.manage', 'refunds.view', 'refunds.manage', 'settings.commission.manage',
             ],
-            'content_manager' => ['universities.manage', 'nearby_places.manage'],
+            'content_manager' => ['universities.manage', 'nearby_places.manage', 'notification_templates.manage'],
         ];
         foreach ($staffPermissions as $roleName => $rolePermissions) {
             $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);

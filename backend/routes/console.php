@@ -24,6 +24,15 @@ Artisan::command('payments:mark-overdue', function (\App\Services\RentPaymentSer
     $this->info('Overdue payments: '.$s->markOverdue());
 })->purpose('Mark unpaid rent payments past due date as overdue');
 
+Artisan::command('notifications:dispatch-scheduled', function (\App\Services\NotificationBroadcastService $s) {
+    $ids = $s->dueScheduledIds();
+    foreach ($ids as $id) {
+        \App\Jobs\SendNotificationBroadcast::dispatch($id);
+    }
+    $this->info('Dispatched broadcasts: '.count($ids));
+})->purpose('Dispatch scheduled notification broadcasts that are due');
+
+\Illuminate\Support\Facades\Schedule::command('notifications:dispatch-scheduled')->everyMinute()->withoutOverlapping();
 \Illuminate\Support\Facades\Schedule::command('bookings:expire')->everyFiveMinutes()->withoutOverlapping();
 \Illuminate\Support\Facades\Schedule::command('rentals:activate')->hourly()->withoutOverlapping();
 \Illuminate\Support\Facades\Schedule::command('rentals:end')->hourly()->withoutOverlapping();

@@ -22,10 +22,11 @@ A student housing marketplace where **Owners** publish properties (whole units, 
 | Phase 3d – listings workflow, audit, settings and public listing query | Done (API + tests; MySQL verified) |
 | Phase 3e – universities, student profiles, nearby places, categories | Done (API + tests; MySQL verified) |
 | Phase 4 – public website and search (EN/AR, RTL, SEO, catalog pages, states) | Done (server-rendered website + tests; Lighthouse baseline recorded) |
-| Phases 5–9 | Planned (`docs/IMPLEMENTATION_PLAN.md`) |
+| Phase 5 – bookings, rentals, payments, commissions, refunds, dashboards and website UI | Completed and verified 2026-11-21 (see plan for remaining follow-ups) |
+| Phases 6–9 | Planned (`docs/IMPLEMENTATION_PLAN.md`) |
 | Automated tests | Pest **140 passing** on SQLite and MySQL 8.0 (1121 assertions); Vitest **33 passing**; Playwright **3 passing** (search → detail, Arabic RTL, runner sanity) against a temporary seeded MySQL database; ESLint, `tsc --noEmit`, `next build` and Pint passed. Lighthouse mobile baseline (`/en`): performance 80, accessibility 100, best practices 100, SEO 100. Verified 2026-11-19. |
 
-Current step: **Phase 5 – bookings, rentals, payments and commissions** is next in `docs/IMPLEMENTATION_PLAN.md`; it has not been started. Phase 4 was completed and verified on 2026-11-19. Decided: Arabic + English with RTL at launch (D54); private files use a named `private` disk (D55).
+Current step: **Phase 6 – communication, reviews, support and maintenance** is in progress (restarted part by part on 2026-11-29; 6.1 messaging and 6.2 notification management closed; 6.3 device tokens backend implemented, pending the owner's Pest run — see `docs/AI_PROGRESS.md`). Phase 5 was closed and owner-reported verification completed on 2026-11-21; follow-ups include booking-flow Playwright E2E and a manual browser pass. Arabic + English with RTL at launch (D54); private files use a named `private` disk (D55).
 
 ## Objectives
 
@@ -83,3 +84,7 @@ docs/      Blueprint documents
 ## Development setup (summary)
 
 Prerequisites: PHP 8.3+ (confirm against the chosen Laravel version), Composer 2, Node.js LTS, a package manager (pnpm or npm), MySQL 8. From Phase 5 a queue worker and the scheduler are also required. Full steps, env examples, and common issues are in `docs/DEPLOYMENT.md`.
+
+## AI-assisted development workflow
+
+For limited AI sessions, use the task-based, checkpointed workflow rather than uploading the entire repository. Start with: [AI Context](docs/AI_CONTEXT.md), [AI Agent Guide](docs/AI_AGENT_GUIDE.md), [AI Workflow](docs/AI_WORKFLOW.md), [AI Task Template](docs/AI_TASK_TEMPLATE.md), [AI Progress](docs/AI_PROGRESS.md), and [AI Handoff](docs/AI_HANDOFF.md). Deliver task-sized bundles and only changed files; Git remains the local source of truth.

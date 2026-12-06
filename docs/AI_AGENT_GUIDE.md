@@ -1,5 +1,23 @@
 # AI Agent Guide
 
+# AI Execution Protocol (read first)
+
+This repository uses a low-token, task-based AI workflow. Before coding, read `docs/AI_CONTEXT.md`, `docs/AI_WORKFLOW.md`, `docs/AI_PROGRESS.md`, and `docs/AI_HANDOFF.md`, then the assigned task and only the relevant project specifications. Do not read every document or inspect the whole codebase by default.
+
+- Implement **one assigned execution task only**; a whole phase is not a single task.
+- Start implementation promptly; avoid long plans, repeated summaries, and unrelated exploration.
+- Save changed files and update `AI_PROGRESS.md` / `AI_HANDOFF.md` at logical checkpoints, not only at the end.
+- If the task is too large for the session, split it and deliver a usable partial checkpoint before continuing.
+- Do not start another task when the assigned one is complete or usage is running low.
+- Deliver only changed/new files in original paths (patch preferred; small ZIP otherwise). Never return the full project archive.
+- Report exact tests/commands run and results; never claim an unrun check passed.
+- The implementation plan is the authoritative task-status source. README is overview only. Verify handoff notes against code and plan.
+- Before stopping, update progress/handoff and provide status, changed files, verification, remaining work, and one exact next task.
+
+Detailed transfer/checkpoint rules are in `docs/AI_WORKFLOW.md`; task format is in `docs/AI_TASK_TEMPLATE.md`.
+
+---
+
 Read `README.md` and the relevant docs **before** changing code. This repo is a **student housing platform** and covers **Laravel + MySQL + Next.js only**. Never add mobile code; the API stays client-agnostic (push is a server-side adapter plus a device-token contract).
 
 ## Working rules

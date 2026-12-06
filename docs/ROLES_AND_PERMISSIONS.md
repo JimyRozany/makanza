@@ -162,3 +162,5 @@ Public: `GET /listings`, `GET /listings/{slug}`, `GET /listings/{slug}/reviews`,
 - **Admin teams:** add roles with permission subsets; audit logs record the actor.
 - **Agencies/co-owners:** introduce `agency_accounts`, `agency_members(role)`, `property_memberships`; update `PropertyPolicy::manage` and the ownership scopes (rentals/payments use `owner_id`; add a membership-aware scope class `ManageableBy`). Existing negative scenarios guard regressions.
 - **Employees:** membership roles (`manager`, `viewer`) mapped to ability checks inside the same policy.
+
+> **Seeded 2026-11-29 (6.2):** `notifications.view`, `notifications.send`, `notification_templates.manage`, `alerts.receive` exist; `platform_owner` has all, `content_manager` has `notification_templates.manage`, `support_agent` and `moderator` have `alerts.receive`.

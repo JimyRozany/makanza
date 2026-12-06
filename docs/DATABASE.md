@@ -22,7 +22,7 @@ Status: **Phase 3 (Batch C and 3a–3e) is implemented and feature-tested on SQL
 16. **Soft deletes:** `users`, `properties`, `property_units`, `rooms`, `beds`, `messages`, `reviews`. Listings, bookings, rentals, payments, commissions, refunds and support cases are never deleted; they reach terminal statuses. Reference tables use `is_active`.
 17. **Concurrency:** §6, with a global lock order (D51).
 
-**Implemented so far:** phases 1–3c were verified on 2026-11-14. Batch C adds user status values, property approval/featured fields, unit rental mode, rooms, beds, and `status_histories`. Phase 3d adds `audit_logs`, `settings`, and `rental_listings`, plus owner/admin workflow and public listing search. Phase 3e.1 adds universities and faculties; 3e.2 private student profiles; 3e.3 nearby places and property associations; 3e.4 university distance filtering; 3e.5 finalizes the apartment, studio, shared room, private room, and bed-in-shared-room categories. `favorites`, `bookings`, `notifications`, `abuse_reports` and later tables are not implemented yet. Generated columns use `CASE WHEN` instead of `IF()` so migrations can run on MySQL 8 and SQLite. Properties/units/rooms/beds are archived through `status`, never hard-deleted by owner endpoints.
+**Implemented so far:** phases 1–3c were verified on 2026-11-14. Batch C adds user status values, property approval/featured fields, unit rental mode, rooms, beds, and `status_histories`. Phase 3d adds `audit_logs`, `settings`, and `rental_listings`, plus owner/admin workflow and public listing search. Phase 3e.1 adds universities and faculties; 3e.2 private student profiles; 3e.3 nearby places and property associations; 3e.4 university distance filtering; 3e.5 finalizes the apartment, studio, shared room, private room, and bed-in-shared-room categories. `favorites`, `bookings`, `notifications` (Phase 5), Phase 6.1 `conversations`/`conversation_participants`/`messages`, Phase 6.2 `notification_templates`/`notification_broadcasts`/`notification_deliveries`/`alert_subscriptions`, Phase 6.3 `device_tokens`, Phase 6.4 `abuse_reports`, Phase 6.5 `reviews`, Phase 6.6 `maintenance_requests`, and Phase 6.7 `support_cases` backend/website source are implemented; owner-reported migration/test verification for 6.7 passed. Generated columns use `CASE WHEN` instead of `IF()` so migrations can run on MySQL 8 and SQLite. Properties/units/rooms/beds are archived through `status`, never hard-deleted by owner endpoints.
 
 **MySQL error 1215 reminder (applies to every new generated-column table):** a foreign key on a *base column of a stored generated column* cannot use `ON DELETE CASCADE` or `SET NULL`; use `RESTRICT`. Affected here: `property_images.property_id` (done, 3c), `bookings.rental_listing_id` and `bookings.tenant_id` (base columns of the active-booking guard). `rental_listings` and `rentals` generated columns are based on `status`, `rentable_type`, `rentable_id`, none of which has a foreign key, so they are unaffected (`unit_id` is not a base column). Always test migrations, rollback and re-migrate on MySQL 8, not only SQLite.
 
@@ -304,20 +304,20 @@ Privacy: the owner sees the student's name, university/faculty and verification 
 
 Indexes: (rental_listing_id, starts_at), (tenant_id,status), (status,starts_at).
 
-### conversations [new, 6, #16]
+### conversations [implemented 6.1-A, 6, #16]
 `rental_listing_id` FK (RESTRICT) · `tenant_id` FK users · `last_message_at` TIMESTAMP null. UNIQUE (rental_listing_id, tenant_id). Index (last_message_at).
 
 ### conversation_participants
-`conversation_id` FK CASCADE · `user_id` FK · `last_read_message_id` BIGINT null · `joined_at` · `left_at` null. UNIQUE (conversation_id, user_id); index (user_id).
+**Implemented 6.1-A.** `conversation_id` FK CASCADE · `user_id` FK (RESTRICT) · `last_read_message_id` BIGINT null · `joined_at` · `left_at` null. UNIQUE (conversation_id, user_id); index (user_id).
 
 ### messages
-`conversation_id` FK CASCADE · `sender_id` FK users · `body` TEXT (max 2000 validated; stored raw, escaped on output) · soft delete. Index (conversation_id, id). Sender must be a participant (service check).
+**Implemented 6.1-A** (`softDeletes()` provides `deleted_at`). `conversation_id` FK CASCADE · `sender_id` FK users (RESTRICT) · `body` TEXT (max 2000 validated; stored raw, escaped on output) · soft delete. Index (conversation_id, id). Sender must be a participant (service check).
 
 ### notifications [new, 5, #17]
 Laravel's standard `notifications` table (UUID PK, `type`, `notifiable_type/id`, `data` JSON, `read_at`, timestamps).
 
-### abuse_reports [new, 6, #18c: was named `reports`; renamed to avoid confusion with analytics reports (D45)]
-`reporter_id` FK · `reportable_type` ENUM('listing','property','review','user') · `reportable_id` · `reason` ENUM('spam','fraud','inaccurate','inappropriate','other') · `details` TEXT null · `status` ENUM('open','reviewing','resolved','dismissed') default 'open' · `handled_by` FK null · `handled_at` · `resolution_note`. Indexes: (status,created_at), (reportable_type,reportable_id). One open report per reporter+target (service check).
+### abuse_reports [implemented 6.4, 6, #18c: was named `reports`; renamed to avoid confusion with analytics reports (D45)]
+`reporter_id` FK nullable with SET NULL · `reportable_type` ENUM('listing','property','review','user') · `reportable_id` · `reason` ENUM('spam','fraud','inaccurate','inappropriate','other') · `details` TEXT null · `status` ENUM('open','reviewing','resolved','dismissed') default 'open' · `handled_by` FK nullable with SET NULL · `handled_at` · `resolution_note` · `open_key` CHAR(64) nullable UNIQUE. Indexes: (status,created_at), (reportable_type,reportable_id). One open report per reporter+target is enforced by `open_key` and the service check.
 
 ### settings [implemented; migration/rollback commands owner-confirmed, 3d, #18a]
 `key` VARCHAR(100) PK · `value` JSON null · `updated_by` FK null · timestamps. The **registry lives in code**: for each key a type, default, validation rules and group (`general`, `commission`, `booking`, `rental`, `payment`, `notification`, `security`, `files`, `retention`, `maintenance`, `support`, `registration`, `property`, `listing`, `student_profile`). Unknown keys → `422`. Changes write `audit_logs` (old/new values). `commission` and `security` have separate permissions; the public endpoint returns only explicitly whitelisted general keys. No secrets (provider keys stay in env). Values the client has not decided stay **unset**; each consumer documents its fallback:
@@ -478,15 +478,16 @@ Indexes: (university_id), (faculty_id), (verification_status). "Complete" = fiel
 ### property_nearby_places [implemented, 3e.3, #26; migration/rollback commands owner-confirmed]
 `property_id` FK properties CASCADE · `nearby_place_id` FK nearby_places RESTRICT · `distance_m` INT UNSIGNED null · `walking_minutes` SMALLINT UNSIGNED null · PK (property_id, nearby_place_id). University proximity is **not** stored: computed from coordinates (D52); when `hide_exact_address` is true, radius filtering uses the location coordinates rather than the property's coordinates.
 
-### reviews [new, 6, #32]
+### reviews [implemented 6.5, owner verification passed, 6, #32]
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | author_id | BIGINT UNSIGNED | no | FK users, RESTRICT |
 | rental_id | BIGINT UNSIGNED | no | FK rentals, RESTRICT; proves the relationship (D41) |
-| reviewable_type | ENUM('property','user') | no | owner reviews = `user` whose role is landlord |
+| reviewable_type | ENUM('property','user') | no | student may review property or owner; owner reviews student |
 | reviewable_id | BIGINT UNSIGNED | no | polymorphic, no FK |
 | rating | TINYINT UNSIGNED | no | 1–5 |
 | comment | TEXT | yes | max 2000 validated; stored raw, escaped on output |
+| status | ENUM('published','hidden') | no | default 'published'; soft delete keeps moderator/audit history |
 | status | ENUM('published','hidden') | no | default 'published' |
 | hidden_by / hidden_at | FK users / TIMESTAMP | yes | |
 | hide_reason | VARCHAR(500) | yes | |
@@ -494,7 +495,7 @@ Indexes: (university_id), (faculty_id), (verification_status). "Complete" = fiel
 
 UNIQUE (author_id, rental_id, reviewable_type, reviewable_id). Indexes: (reviewable_type,reviewable_id,status), (status,created_at). Averages are computed per subject; add a denormalized counter only if profiling demands.
 
-### maintenance_requests [new, 6, #33]
+### maintenance_requests [implemented 6.6, owner verification passed, 6, #33]
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | rental_id | BIGINT UNSIGNED | no | FK rentals, RESTRICT; requester must be the rental's student and the rental `active` |
@@ -512,10 +513,12 @@ UNIQUE (author_id, rental_id, reviewable_type, reviewable_id). Indexes: (reviewa
 | resolved_at | TIMESTAMP | yes | |
 
 Indexes: (property_id,status), (student_id,status), (assigned_to,status), (status,created_at), (category,status).
-### maintenance_attachments [new, 6, #33]
+### maintenance_comments [implemented 6.6, owner verification passed, 6, #33]
+`maintenance_request_id` FK CASCADE · `author_id` FK users RESTRICT · `body` TEXT (max 2000) · timestamps. Index (maintenance_request_id,id).
+### maintenance_attachments [implemented 6.6, owner verification passed, 6, #33]
 `maintenance_request_id` FK CASCADE · `uploaded_by` FK users · `disk` (private) · `path` · `original_name` · `mime_type` · `size_bytes` · `width/height` null · created_at. Images are re-encoded with the existing `ImageProcessor` (D19); PDFs are only type-checked.
 
-### support_cases [new, 6, #34]
+### support_cases [implemented 6.7, owner migration/test verification passed, 6, #34]
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | type | ENUM('ticket','complaint','dispute') | no | D40 |
@@ -533,19 +536,21 @@ Indexes: (property_id,status), (student_id,status), (assigned_to,status), (statu
 | resolved_at, closed_at | TIMESTAMP | yes | |
 
 Indexes: (type,status,created_at), (assigned_to,status), (opened_by), (against_user_id), (rental_id).
-### support_case_messages [new, 6, #34]
+### support_case_messages [implemented 6.7, owner migration/test verification passed, 6, #34]
 `support_case_id` FK RESTRICT · `author_id` FK users · `body` TEXT (max 2000) · `is_internal` BOOL default 0 (staff-only; never returned to the parties) · `created_at`. Append-only. Index (support_case_id,id).
-### support_case_attachments [new, 6, #34]
+### support_case_attachments [implemented 6.7, owner migration/test verification passed, 6, #34]
 `support_case_id` FK RESTRICT · `support_case_message_id` FK null · `uploaded_by` FK · private-disk file columns as `maintenance_attachments`.
 
-### notification_templates [new, 6, #35]
+### notification_templates [implemented 6.2, 6, #35]
 `key` VARCHAR(100) · `channel` ENUM('database','email','push') · `locale` VARCHAR(5) · `subject` VARCHAR(190) null · `body` TEXT (placeholders `{{name}}` from a per-key whitelist) · `is_system` BOOL default 0 (editable, not deletable) · `is_active` BOOL default 1 · `updated_by` FK null. UNIQUE (key, channel, locale).
-### notification_broadcasts [new, 6, #35]
+### notification_broadcasts [implemented 6.2, 6, #35]
 `created_by` FK users RESTRICT · `template_id` FK null · `title` VARCHAR(190) · `body` TEXT · `audience` JSON (roles, user ids, university, status…) · `channels` JSON · `status` ENUM('draft','scheduled','queued','sending','sent','failed','cancelled') · `scheduled_at`, `started_at`, `finished_at` · `recipients_count` INT UNSIGNED null · `error` VARCHAR(500) null. Index (status,scheduled_at).
-### notification_deliveries [new, 6, #35]
+### notification_deliveries [implemented 6.2, 6, #35]
 `notification_broadcast_id` FK null · `notification_id` CHAR(36) null (Laravel `notifications` UUID) · `user_id` FK users RESTRICT · `channel` · `status` ENUM('queued','sent','failed','skipped') · `error` VARCHAR(255) null · `sent_at` null. UNIQUE (notification_broadcast_id, user_id, channel) (idempotent resend). Index (user_id,created_at).
-### device_tokens [new, 6, #36]
-`user_id` FK users CASCADE · `platform` ENUM('ios','android','web') · `token` TEXT (encrypted cast) · `token_hash` CHAR(64) UNIQUE · `device_name` VARCHAR(100) null · `app_version` VARCHAR(30) null · `locale` VARCHAR(5) null · `last_used_at`, `revoked_at` null. Index (user_id,revoked_at). API contract only; the mobile app is built elsewhere.
+### alert_subscriptions [new, 6.2, #35, added 2026-11-29]
+`user_id` FK users CASCADE · `alert_key` VARCHAR(60) (registry in code: `App\Support\SystemAlerts`) · `is_enabled` BOOL default 1 · timestamps. UNIQUE (user_id, alert_key). No row = subscribed (default on). Stores `GET/PUT /admin/alert-subscriptions`; the spec had no table for it.
+### device_tokens [implemented 6.3, 6, #36]
+`user_id` FK users CASCADE · `platform` ENUM('ios','android','web') · `token` TEXT (encrypted cast) · `token_hash` CHAR(64) UNIQUE · `device_name` VARCHAR(100) null · `app_version` VARCHAR(30) null · `locale` VARCHAR(5) null · `last_used_at`, `revoked_at` null. Index (user_id,revoked_at). API contract only; the mobile app is built elsewhere. `DELETE` sets `revoked_at` (soft revoke); registering the same token again by the same user clears it. A token already held by another user is answered `404` (no ownership leak). Max active tokens per user: `config('push.max_devices_per_user')` (default 20).
 
 ### login_history [new, 7, #37]
 `user_id` FK users SET NULL null · `identifier_hash` CHAR(64) null (hash of the attempted email for unknown users) · `event` ENUM('login','logout','failed','token_issued','token_revoked','password_reset','locked_out') · `guard` VARCHAR(20) · `ip_address` VARCHAR(45) · `user_agent` VARCHAR(255) · `request_id` CHAR(36) · `created_at`. Indexes (user_id,created_at), (event,created_at), (ip_address,created_at). Append-only; pruned by retention setting.
@@ -692,9 +697,9 @@ Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is re
 | 13 | `bookings` (was `rental_requests`) | 5 | planned |
 | 14 | `viewing_appointments` | 5 | planned |
 | 15 | `status_histories` | **3d** (moved earlier; introduced with C) | implemented; SQLite migration and feature tests pass |
-| 16 | `conversations`, `conversation_participants`, `messages` | 6 | planned |
+| 16 | `conversations`, `conversation_participants`, `messages` | 6 | implemented 2026-11-29 (6.1-A, rewritten to match §3); `migrate:fresh` run pending on the owner's MySQL |
 | 17 | `notifications` (5); `personal_access_tokens` | 5; 2 | planned; tokens done |
-| 18 | split: **18a `settings`, 18b `audit_logs`** (3d, moved earlier); **18c `abuse_reports`** (6, was `reports`) | 3d / 6 | 18a/18b implemented; migration/rollback commands owner-confirmed; 18c planned |
+| 18 | split: **18a `settings`, 18b `audit_logs`** (3d, moved earlier); **18c `abuse_reports`** (6, was `reports`) | 3d / 6 | 18a/18b implemented; migration/rollback owner-confirmed; 18c implemented 2026-12-02, owner migration/test run pending |
 | 19 | `users.status` ENUM + `pending`, `blocked` (appended); rollback remaps them to `suspended` first | C | implemented; migration/rollback commands owner-confirmed |
 | 20 | `properties` + `approval_status`, `approval_*`, `is_featured`, `featured_at`; existing rows default to `approved` (D56) | C | implemented; migration/rollback commands owner-confirmed |
 | 21 | `property_units` + `rental_mode` | C | implemented; migration/rollback commands owner-confirmed |
@@ -708,9 +713,9 @@ Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is re
 | 29 | `rent_payments` | 5 | planned |
 | 30 | `commissions` | 5 | planned |
 | 31 | `refunds` | 5 | planned |
-| 32 | `reviews` | 6 | planned |
-| 33 | `maintenance_requests`, `maintenance_attachments` | 6 | planned |
-| 34 | `support_cases`, `support_case_messages`, `support_case_attachments` | 6 | planned |
+| 32 | `reviews` | 6 | implemented and owner migration/test verification passed 2026-12-03 |
+| 33 | `maintenance_requests`, `maintenance_comments`, `maintenance_attachments` | 6 | implemented and owner migration/test verification passed 2026-12-03 |
+| 34 | `support_cases`, `support_case_messages`, `support_case_attachments` | 6 | implemented 2026-12-03; owner migration/test verification passed |
 | 35 | `notification_templates`, `notification_broadcasts`, `notification_deliveries` | 6 | planned |
 | 36 | `device_tokens` | 6 | planned |
 | 37 | `login_history`, `user_activities` | 7 | planned |

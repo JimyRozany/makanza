@@ -1,6 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Admin\AmenityController as AdminAmenityController;
+use App\Http\Controllers\Api\V1\Admin\AbuseReportController as AdminAbuseReportController;
+use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
+use App\Http\Controllers\Api\V1\Admin\MaintenanceRequestController as AdminMaintenanceRequestController;
+use App\Http\Controllers\Api\V1\Admin\SupportCaseController as AdminSupportCaseController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\BookingController as AdminBookingController;
 use App\Http\Controllers\Api\V1\Admin\CommissionController as AdminCommissionController;
@@ -10,7 +14,10 @@ use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardContr
 use App\Http\Controllers\Api\V1\Admin\FacultyController as AdminFacultyController;
 use App\Http\Controllers\Api\V1\Admin\ListingController as AdminListingController;
 use App\Http\Controllers\Api\V1\Admin\LocationController as AdminLocationController;
+use App\Http\Controllers\Api\V1\Admin\AlertSubscriptionController;
 use App\Http\Controllers\Api\V1\Admin\NearbyPlaceController as AdminNearbyPlaceController;
+use App\Http\Controllers\Api\V1\Admin\NotificationBroadcastController;
+use App\Http\Controllers\Api\V1\Admin\NotificationTemplateController;
 use App\Http\Controllers\Api\V1\Admin\PropertyController as AdminPropertyController;
 use App\Http\Controllers\Api\V1\Admin\PropertyNearbyPlaceController;
 use App\Http\Controllers\Api\V1\Admin\PropertyTypeController as AdminPropertyTypeController;
@@ -49,7 +56,12 @@ use App\Http\Controllers\Api\V1\Landlord\RoomController as AdminRoomController;
 use App\Http\Controllers\Api\V1\Landlord\RoomController as LandlordRoomController;
 use App\Http\Controllers\Api\V1\Landlord\UnitController as AdminUnitController;
 use App\Http\Controllers\Api\V1\Landlord\UnitController as LandlordUnitController;
+use App\Http\Controllers\Api\V1\ConversationController;
+use App\Http\Controllers\Api\V1\DeviceTokenController;
+use App\Http\Controllers\Api\V1\AbuseReportController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\ReviewController;
+use App\Http\Controllers\Api\V1\SupportCaseController;
 use App\Http\Controllers\Api\V1\SettingsController;
 use App\Http\Controllers\Api\V1\Tenant\AppointmentController as TenantAppointmentController;
 use App\Http\Controllers\Api\V1\Tenant\BookingController as TenantBookingController;
@@ -61,6 +73,8 @@ use App\Http\Controllers\Api\V1\Tenant\RefundController as TenantRefundControlle
 use App\Http\Controllers\Api\V1\Tenant\RentalController as TenantRentalController;
 use App\Http\Controllers\Api\V1\Tenant\RentPaymentController as TenantRentPaymentController;
 use App\Http\Controllers\Api\V1\Tenant\StudentProfileController;
+use App\Http\Controllers\Api\V1\Tenant\MaintenanceRequestController as TenantMaintenanceRequestController;
+use App\Http\Controllers\Api\V1\Landlord\MaintenanceRequestController as LandlordMaintenanceRequestController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -107,6 +121,7 @@ Route::middleware(['throttle:api'])->group(function () {
     Route::get('/nearby-places', [PublicNearbyPlaceController::class, 'index']);
     Route::get('/listings', [PublicListingController::class, 'index']);
     Route::get('/listings/{slug}', [PublicListingController::class, 'show'])->where('slug', '[A-Za-z0-9-]+');
+    Route::get('/listings/{slug}/reviews', [PublicListingController::class, 'reviews'])->where('slug', '[A-Za-z0-9-]+');
 });
 
 // Guest Auth Routes (Rate limited)
@@ -133,6 +148,36 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead'])
         ->where('notification', '[0-9a-fA-F-]{36}')->middleware('throttle:writes');
 
+    // Conversations & messages (participants only; students open, both roles reply)
+    Route::get('/conversations', [ConversationController::class, 'index']);
+    Route::post('/conversations', [ConversationController::class, 'store'])->middleware(['role:tenant', 'throttle:writes']);
+    Route::get('/conversations/{myConversation}/messages', [ConversationController::class, 'messages'])->whereNumber('myConversation');
+    Route::post('/conversations/{myConversation}/messages', [ConversationController::class, 'send'])->whereNumber('myConversation')->middleware('throttle:writes');
+    Route::post('/conversations/{myConversation}/read', [ConversationController::class, 'read'])->whereNumber('myConversation')->middleware('throttle:writes');
+
+    // Device tokens (own only; API contract for the separately built mobile app)
+    Route::get('/devices', [DeviceTokenController::class, 'index']);
+    Route::post('/devices', [DeviceTokenController::class, 'store'])->middleware('throttle:writes');
+    Route::delete('/devices/{myDevice}', [DeviceTokenController::class, 'destroy'])->whereNumber('myDevice')->middleware('throttle:writes');
+
+    // Abuse reports
+    Route::post('/reports', [AbuseReportController::class, 'store'])->middleware('throttle:writes');
+
+    // Reviews (own, rental-linked)
+    Route::get('/reviews', [ReviewController::class, 'index']);
+    Route::post('/reviews', [ReviewController::class, 'store'])->middleware('throttle:writes');
+    Route::match(['put', 'patch'], '/reviews/{review}', [ReviewController::class, 'update'])->whereNumber('review')->middleware('throttle:writes');
+    Route::delete('/reviews/{review}', [ReviewController::class, 'destroy'])->whereNumber('review')->middleware('throttle:writes');
+
+    // Support cases (opener or complaint/dispute counterparty)
+    Route::get('/support-cases', [SupportCaseController::class, 'index']);
+    Route::post('/support-cases', [SupportCaseController::class, 'store'])->middleware('throttle:writes');
+    Route::get('/support-cases/{supportCase}', [SupportCaseController::class, 'show'])->whereNumber('supportCase');
+    Route::post('/support-cases/{supportCase}/messages', [SupportCaseController::class, 'message'])->whereNumber('supportCase')->middleware('throttle:writes');
+    Route::post('/support-cases/{supportCase}/attachments', [SupportCaseController::class, 'attachment'])->whereNumber('supportCase')->middleware('throttle:uploads');
+    Route::post('/support-cases/{supportCase}/reopen', [SupportCaseController::class, 'reopen'])->whereNumber('supportCase')->middleware('throttle:writes');
+    Route::get('/support-attachments/{supportAttachment}/download', [SupportCaseController::class, 'download'])->whereNumber('supportAttachment');
+
     // Profile & Password
     Route::get('/me', [ProfileController::class, 'show']);
     Route::patch('/me', [ProfileController::class, 'update']);
@@ -146,6 +191,49 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::prefix('admin')->group(function () {
         Route::get('audit-logs', [AuditLogController::class, 'index'])->middleware('permission:audit_logs.view');
         Route::get('dashboard', AdminDashboardController::class)->middleware('permission:dashboard.view');
+        Route::middleware('permission:reports.view')->group(function () {
+            Route::get('reports', [AdminAbuseReportController::class, 'index']);
+            Route::get('reports/{report}', [AdminAbuseReportController::class, 'show'])->whereNumber('report');
+        });
+        Route::middleware(['permission:reports.handle', 'throttle:writes'])->group(function () {
+            Route::post('reports/{report}/resolve', [AdminAbuseReportController::class, 'resolve'])->whereNumber('report');
+            Route::post('reports/{report}/dismiss', [AdminAbuseReportController::class, 'dismiss'])->whereNumber('report');
+        });
+        Route::middleware('permission:reviews.view')->group(function () {
+            Route::get('reviews', [AdminReviewController::class, 'index']);
+            Route::get('reviews/{review}', [AdminReviewController::class, 'show'])->whereNumber('review');
+        });
+        Route::middleware(['permission:reviews.moderate', 'throttle:writes'])->group(function () {
+            Route::post('reviews/{review}/hide', [AdminReviewController::class, 'hide'])->whereNumber('review');
+            Route::post('reviews/{review}/restore', [AdminReviewController::class, 'restore'])->whereNumber('review');
+            Route::delete('reviews/{review}', [AdminReviewController::class, 'destroy'])->whereNumber('review');
+        });
+        Route::middleware('permission:maintenance.view_all')->group(function () {
+            Route::get('maintenance-requests', [AdminMaintenanceRequestController::class, 'index']);
+            Route::get('maintenance-requests/{maintenance}', [AdminMaintenanceRequestController::class, 'show'])->whereNumber('maintenance');
+            Route::get('maintenance-attachments/{maintenanceAttachment}/download', [AdminMaintenanceRequestController::class, 'download'])->whereNumber('maintenanceAttachment');
+            Route::post('maintenance-requests/{maintenance}/comments', [AdminMaintenanceRequestController::class, 'comment'])->whereNumber('maintenance')->middleware('throttle:writes');
+            Route::post('maintenance-requests/{maintenance}/attachments', [AdminMaintenanceRequestController::class, 'attachment'])->whereNumber('maintenance')->middleware('throttle:uploads');
+        });
+        Route::middleware(['permission:maintenance.manage', 'throttle:writes'])->group(function () {
+            Route::post('maintenance-requests/{maintenance}/start', [AdminMaintenanceRequestController::class, 'start'])->whereNumber('maintenance');
+            Route::post('maintenance-requests/{maintenance}/resolve', [AdminMaintenanceRequestController::class, 'resolve'])->whereNumber('maintenance');
+            Route::post('maintenance-requests/{maintenance}/reject', [AdminMaintenanceRequestController::class, 'reject'])->whereNumber('maintenance');
+        });
+        Route::middleware(['permission:maintenance.assign', 'throttle:writes'])->group(function () {
+            Route::post('maintenance-requests/{maintenance}/assign', [AdminMaintenanceRequestController::class, 'assign'])->whereNumber('maintenance');
+        });
+        Route::middleware('permission:tickets.view|complaints.view|disputes.view')->group(function () {
+            Route::get('support-cases', [AdminSupportCaseController::class, 'index']);
+            Route::get('support-cases/{supportCase}', [AdminSupportCaseController::class, 'show'])->whereNumber('supportCase');
+            Route::get('support-attachments/{supportAttachment}/download', [AdminSupportCaseController::class, 'download'])->whereNumber('supportAttachment');
+        });
+        Route::middleware('throttle:writes')->group(function () {
+            Route::post('support-cases/{supportCaseId}/messages', [AdminSupportCaseController::class, 'message'])->whereNumber('supportCaseId');
+            Route::post('support-cases/{supportCaseId}/status', [AdminSupportCaseController::class, 'status'])->whereNumber('supportCaseId');
+            Route::post('support-cases/{supportCaseId}/assign', [AdminSupportCaseController::class, 'assign'])->whereNumber('supportCaseId');
+            Route::post('support-cases/{supportCaseId}/attachments', [AdminSupportCaseController::class, 'attachment'])->whereNumber('supportCaseId')->middleware('throttle:uploads');
+        });
         Route::middleware('permission:universities.manage')->group(function () {
             Route::get('universities', [AdminUniversityController::class, 'index']);
             Route::post('universities', [AdminUniversityController::class, 'store']);
@@ -163,6 +251,25 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::match(['put', 'patch'], 'nearby-places/{nearbyPlace}', [AdminNearbyPlaceController::class, 'update'])->whereNumber('nearbyPlace');
             Route::get('properties/{property}/nearby-places', [PropertyNearbyPlaceController::class, 'show'])->whereNumber('property');
             Route::put('properties/{property}/nearby-places', [PropertyNearbyPlaceController::class, 'update'])->whereNumber('property')->middleware('throttle:writes');
+        });
+        Route::middleware('permission:notification_templates.manage')->group(function () {
+            Route::get('notification-templates', [NotificationTemplateController::class, 'index']);
+            Route::post('notification-templates', [NotificationTemplateController::class, 'store'])->middleware('throttle:writes');
+            Route::get('notification-templates/{template}', [NotificationTemplateController::class, 'show'])->whereNumber('template');
+            Route::match(['put', 'patch'], 'notification-templates/{template}', [NotificationTemplateController::class, 'update'])->whereNumber('template')->middleware('throttle:writes');
+        });
+        Route::middleware('permission:notifications.view')->group(function () {
+            Route::get('notifications/broadcasts', [NotificationBroadcastController::class, 'index']);
+            Route::get('notifications/broadcasts/{broadcast}', [NotificationBroadcastController::class, 'show'])->whereNumber('broadcast');
+            Route::get('notifications/broadcasts/{broadcast}/deliveries', [NotificationBroadcastController::class, 'deliveries'])->whereNumber('broadcast');
+        });
+        Route::middleware('permission:notifications.send')->group(function () {
+            Route::post('notifications/broadcasts', [NotificationBroadcastController::class, 'store'])->middleware('throttle:broadcasts');
+            Route::post('notifications/broadcasts/{broadcast}/cancel', [NotificationBroadcastController::class, 'cancel'])->whereNumber('broadcast')->middleware('throttle:writes');
+        });
+        Route::middleware('permission:alerts.receive')->group(function () {
+            Route::get('alert-subscriptions', [AlertSubscriptionController::class, 'show']);
+            Route::put('alert-subscriptions', [AlertSubscriptionController::class, 'update'])->middleware('throttle:writes');
         });
         Route::middleware('permission:listings.view_all')->group(function () {
             Route::get('listings', [AdminListingController::class, 'index']);
@@ -336,6 +443,15 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('rentals/{landlordRental}', [LandlordRentalController::class, 'show']);
         Route::post('rentals/{landlordRental}/end', [LandlordRentalController::class, 'end']);
         Route::post('rentals/{landlordRental}/cancel', [LandlordRentalController::class, 'cancel']);
+        Route::get('maintenance-requests', [LandlordMaintenanceRequestController::class, 'index']);
+        Route::get('maintenance-requests/{landlordMaintenance}', [LandlordMaintenanceRequestController::class, 'show'])->whereNumber('landlordMaintenance');
+        Route::post('maintenance-requests/{landlordMaintenance}/start', [LandlordMaintenanceRequestController::class, 'start'])->whereNumber('landlordMaintenance')->middleware('throttle:writes');
+        Route::post('maintenance-requests/{landlordMaintenance}/resolve', [LandlordMaintenanceRequestController::class, 'resolve'])->whereNumber('landlordMaintenance')->middleware('throttle:writes');
+        Route::post('maintenance-requests/{landlordMaintenance}/reject', [LandlordMaintenanceRequestController::class, 'reject'])->whereNumber('landlordMaintenance')->middleware('throttle:writes');
+        Route::post('maintenance-requests/{landlordMaintenance}/assign', [LandlordMaintenanceRequestController::class, 'assign'])->whereNumber('landlordMaintenance')->middleware('throttle:writes');
+        Route::post('maintenance-requests/{landlordMaintenance}/comments', [LandlordMaintenanceRequestController::class, 'comment'])->whereNumber('landlordMaintenance')->middleware('throttle:writes');
+        Route::post('maintenance-requests/{landlordMaintenance}/attachments', [LandlordMaintenanceRequestController::class, 'attachment'])->whereNumber('landlordMaintenance')->middleware('throttle:uploads');
+        Route::get('maintenance-attachments/{landlordMaintenanceAttachment}/download', [LandlordMaintenanceRequestController::class, 'download'])->whereNumber('landlordMaintenanceAttachment');
         Route::get('rentals/{landlordRental}/contracts', [LandlordContractController::class, 'index']);
         Route::post('rentals/{landlordRental}/contracts', [LandlordContractController::class, 'store'])->middleware('throttle:uploads');
         Route::get('contracts/{landlordContract}/download', [LandlordContractController::class, 'download']);
@@ -407,6 +523,12 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('rentals', [TenantRentalController::class, 'index']);
         Route::get('rentals/{tenantRental}', [TenantRentalController::class, 'show']);
         Route::post('rentals/{tenantRental}/cancel', [TenantRentalController::class, 'cancel'])->middleware('throttle:writes');
+        Route::get('maintenance-requests', [TenantMaintenanceRequestController::class, 'index']);
+        Route::post('maintenance-requests', [TenantMaintenanceRequestController::class, 'store'])->middleware('throttle:writes');
+        Route::get('maintenance-requests/{tenantMaintenance}', [TenantMaintenanceRequestController::class, 'show'])->whereNumber('tenantMaintenance');
+        Route::post('maintenance-requests/{tenantMaintenance}/comments', [TenantMaintenanceRequestController::class, 'comment'])->whereNumber('tenantMaintenance')->middleware('throttle:writes');
+        Route::post('maintenance-requests/{tenantMaintenance}/attachments', [TenantMaintenanceRequestController::class, 'attachment'])->whereNumber('tenantMaintenance')->middleware('throttle:uploads');
+        Route::get('maintenance-attachments/{tenantMaintenanceAttachment}/download', [TenantMaintenanceRequestController::class, 'download'])->whereNumber('tenantMaintenanceAttachment');
         Route::get('rentals/{tenantRental}/contracts', [TenantContractController::class, 'index']);
         Route::post('rentals/{tenantRental}/contracts', [TenantContractController::class, 'store'])->middleware('throttle:uploads');
         Route::get('contracts/{tenantContract}/download', [TenantContractController::class, 'download']);

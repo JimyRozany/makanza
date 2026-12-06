@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\Amenity;
 use App\Models\RentalListing;
 use App\Models\Room;
+use App\Models\Review;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Collection;
@@ -65,8 +66,32 @@ class PublicRentalListingResource extends JsonResource
                 'display_name' => $owner->landlordProfile?->display_name ?? $owner->name,
                 'verified' => $owner->landlordProfile?->verification_status?->value === 'verified',
             ] : null,
+            'review_summary' => $this->reviewSummary(),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
+    }
+
+    /** @return array{average: float|null, count: int, distribution: array<int, int>} */
+    private function reviewSummary(): array
+    {
+        $propertyId = $this->unit?->property_id;
+        if (! $propertyId) {
+            return ['average' => null, 'count' => 0, 'distribution' => [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0]];
+        }
+
+        $query = Review::query()
+            ->where('reviewable_type', 'property')
+            ->where('reviewable_id', $propertyId)
+            ->where('status', 'published');
+
+        $count = (clone $query)->count();
+        $average = $count > 0 ? round((float) (clone $query)->avg('rating'), 2) : null;
+        $distribution = [];
+        for ($rating = 1; $rating <= 5; $rating++) {
+            $distribution[$rating] = (clone $query)->where('rating', $rating)->count();
+        }
+
+        return ['average' => $average, 'count' => $count, 'distribution' => $distribution];
     }
 
     /**

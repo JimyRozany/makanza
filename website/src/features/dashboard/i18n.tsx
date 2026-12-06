@@ -17,6 +17,10 @@ const dict = {
     save: 'Save', saved: 'Saved', unavailable: 'No longer available', language: 'العربية', send: 'Send',
     startAppt: 'Propose viewing', viewings: 'Viewings', contracts: 'Contracts', upload: 'Upload contract', download: 'Download', refunds: 'Refunds', requestRefund: 'Request refund', reason: 'Reason', complete2: 'Mark done', noShow: 'No-show', starts: 'Start', ends: 'End', proposed: 'Proposed by the other party', fileHint: 'PDF or image',
     expires: 'Expires', price: 'Price', period: 'Period', owner: 'Owner', unread: 'unread', save2: 'Remove',
+    conversations: 'Messages', typeMessage: 'Type a message', loadOlder: 'Load older messages', selectConversation: 'Select a conversation.', contactOwner: 'Message the owner', messageSent: 'Message sent — open conversations',
+    writeReview: 'Write a review', reviewComment: 'Review comment', reviewSaved: 'Review saved', rating: 'Rating',
+    maintenance: 'Maintenance', maintenanceTitle: 'Title', maintenanceDescription: 'Description', maintenanceCategory: 'Category', createMaintenance: 'Create request', addComment: 'Add comment', uploadAttachment: 'Upload attachment',
+    support: 'Support', supportType: 'Type', supportSubject: 'Subject', supportDescription: 'Description', createSupport: 'Create support case', reopenSupport: 'Reopen',
   },
   ar: {
     bookings: 'الحجوزات', rentals: 'الإيجارات', payments: 'المدفوعات', favorites: 'المفضلة',
@@ -29,6 +33,10 @@ const dict = {
     save: 'حفظ', saved: 'تم الحفظ', unavailable: 'لم يعد متاحًا', language: 'English', send: 'إرسال',
     startAppt: 'اقتراح معاينة', viewings: 'المعاينات', contracts: 'العقود', upload: 'رفع عقد', download: 'تنزيل', refunds: 'الاستردادات', requestRefund: 'طلب استرداد', reason: 'السبب', complete2: 'تمت', noShow: 'لم يحضر', starts: 'البداية', ends: 'النهاية', proposed: 'اقتراح من الطرف الآخر', fileHint: 'PDF أو صورة',
     expires: 'ينتهي', price: 'السعر', period: 'الفترة', owner: 'المالك', unread: 'غير مقروء', save2: 'إزالة',
+    conversations: 'الرسائل', typeMessage: 'اكتب رسالة', loadOlder: 'تحميل رسائل أقدم', selectConversation: 'اختر محادثة.', contactOwner: 'راسل المالك', messageSent: 'تم إرسال الرسالة — افتح المحادثات',
+    writeReview: 'كتابة تقييم', reviewComment: 'تعليق التقييم', reviewSaved: 'تم حفظ التقييم', rating: 'التقييم',
+    maintenance: 'الصيانة', maintenanceTitle: 'العنوان', maintenanceDescription: 'الوصف', maintenanceCategory: 'الفئة', createMaintenance: 'إنشاء طلب صيانة', addComment: 'إضافة تعليق', uploadAttachment: 'رفع مرفق',
+    support: 'الدعم', supportType: 'النوع', supportSubject: 'الموضوع', supportDescription: 'الوصف', createSupport: 'إنشاء طلب دعم', reopenSupport: 'إعادة فتح',
   },
 } as const;
 

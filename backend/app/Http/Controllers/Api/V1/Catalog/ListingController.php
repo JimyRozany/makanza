@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Catalog;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PublicRentalListingResource;
 use App\Models\RentalListing;
+use App\Models\Review;
 use App\Models\University;
 use App\Queries\ListingSearch;
 use App\Support\ApiResponse;
@@ -66,5 +67,47 @@ class ListingController extends Controller
         $listing = $search->query()->where('slug', $slug)->firstOrFail();
 
         return new PublicRentalListingResource($listing);
+    }
+
+    public function reviews(Request $request, string $slug, ListingSearch $search): JsonResponse
+    {
+        /** @var RentalListing $listing */
+        $listing = $search->query()->where('slug', $slug)->firstOrFail();
+        $propertyId = $listing->unit?->property_id;
+
+        if (! $propertyId) {
+            return response()->json([
+                'data' => [],
+                'meta' => ['average' => null, 'count' => 0, 'distribution' => [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0]],
+            ]);
+        }
+
+        $reviews = Review::query()
+            ->where('reviewable_type', 'property')
+            ->where('reviewable_id', $propertyId)
+            ->where('status', 'published')
+            ->with('author')
+            ->orderByDesc('created_at')
+            ->paginate(ApiResponse::perPage($request));
+
+        $summary = Review::query()
+            ->where('reviewable_type', 'property')
+            ->where('reviewable_id', $propertyId)
+            ->where('status', 'published');
+
+        $count = (clone $summary)->count();
+        $average = $count > 0 ? round((float) (clone $summary)->avg('rating'), 2) : null;
+        $distribution = [];
+        for ($rating = 1; $rating <= 5; $rating++) {
+            $distribution[$rating] = (clone $summary)->where('rating', $rating)->count();
+        }
+
+        $response = ApiResponse::paginated($reviews, \App\Http\Resources\ReviewResource::class, $request);
+        $body = $response->getData(true);
+        $body['meta']['average'] = $average;
+        $body['meta']['count'] = $count;
+        $body['meta']['distribution'] = $distribution;
+
+        return response()->json($body);
     }
 }

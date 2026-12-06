@@ -53,6 +53,15 @@ export type PublicListing = {
     furnishing: string | null;
   } | null;
   created_at: string | null;
+  review_summary: { average: number | null; count: number; distribution: Record<number, number> };
+};
+
+export type PublicReview = {
+  id: number;
+  rating: number;
+  comment: string | null;
+  author: { id: number; name: string } | null;
+  created_at: string | null;
 };
 
 export type CatalogItem = { id: number; key: string; name: string };

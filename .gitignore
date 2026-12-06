@@ -21,3 +21,4 @@ website/.next/
 website/out/
 website/coverage/
 website/.turbo/
+.ai-workflow/

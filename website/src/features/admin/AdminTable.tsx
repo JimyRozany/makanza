@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { adminAction, adminList } from '@/lib/api/phase5';
+import { adminAction, adminDelete, adminList } from '@/lib/api/phase5';
 import { btn, btnGhost, Card, errMsg, field, QueryState, StatusBadge } from '@/features/dashboard/ui';
 import { useT } from '@/features/dashboard/i18n';
 
@@ -16,6 +16,7 @@ export interface RowAction<T> {
   /** Fixed body fields. */
   body?: (row: T) => Record<string, unknown>;
   danger?: boolean;
+  method?: 'POST' | 'DELETE';
 }
 
 function ActionButton<T extends { id: number }>({ resource, row, a }: { resource: string; row: T; a: RowAction<T> }) {
@@ -24,7 +25,9 @@ function ActionButton<T extends { id: number }>({ resource, row, a }: { resource
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const m = useMutation({
-    mutationFn: () => adminAction(resource, row.id, a.path, { ...(a.body?.(row) ?? {}), ...(a.input && text ? { [a.input.key]: text } : {}) }),
+    mutationFn: () => a.method === 'DELETE'
+      ? adminDelete(resource, row.id)
+      : adminAction(resource, row.id, a.path, { ...(a.body?.(row) ?? {}), ...(a.input && text ? { [a.input.key]: text } : {}) }),
     onSuccess: () => { setOpen(false); setText(''); void qc.invalidateQueries({ queryKey: ['admin', resource] }); },
   });
   const run = () => (a.input && !open ? setOpen(true) : m.mutate());

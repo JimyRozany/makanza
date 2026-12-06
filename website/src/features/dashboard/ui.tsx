@@ -7,6 +7,7 @@ import { useT } from './i18n';
 
 const tone: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-900', accepted: 'bg-blue-100 text-blue-900', completed: 'bg-green-100 text-green-900',
+  in_progress: 'bg-blue-100 text-blue-900', resolved: 'bg-green-100 text-green-900', open: 'bg-amber-100 text-amber-900', closed: 'bg-zinc-200 text-zinc-800',
   active: 'bg-green-100 text-green-900', paid: 'bg-green-100 text-green-900', due: 'bg-amber-100 text-amber-900',
   pending_confirmation: 'bg-blue-100 text-blue-900', overdue: 'bg-red-100 text-red-900', rejected: 'bg-red-100 text-red-900',
   cancelled: 'bg-zinc-200 text-zinc-800', ended: 'bg-zinc-200 text-zinc-800',
@@ -46,8 +47,8 @@ export const field = 'rounded border border-zinc-300 bg-transparent px-2 py-1 te
 export function SubNav({ role, current }: { role: 'tenant' | 'landlord'; current: string }) {
   const { t } = useT();
   const items = role === 'tenant'
-    ? [['', 'overview'], ['bookings', 'bookings'], ['rentals', 'rentals'], ['viewings', 'viewings'], ['payments', 'payments'], ['refunds', 'refunds'], ['favorites', 'favorites'], ['notifications', 'notifications']]
-    : [['', 'overview'], ['bookings', 'bookings'], ['rentals', 'rentals'], ['viewings', 'viewings'], ['payments', 'payments'], ['notifications', 'notifications']];
+    ? [['', 'overview'], ['bookings', 'bookings'], ['rentals', 'rentals'], ['maintenance', 'maintenance'], ['support', 'support'], ['viewings', 'viewings'], ['payments', 'payments'], ['refunds', 'refunds'], ['favorites', 'favorites'], ['notifications', 'notifications'], ['conversations', 'conversations']]
+    : [['', 'overview'], ['bookings', 'bookings'], ['rentals', 'rentals'], ['maintenance', 'maintenance'], ['support', 'support'], ['viewings', 'viewings'], ['payments', 'payments'], ['notifications', 'notifications'], ['conversations', 'conversations']];
   return (
     <nav className="mb-4 flex flex-wrap gap-3 text-sm" aria-label="Dashboard">
       {items.map(([path, key]) => (

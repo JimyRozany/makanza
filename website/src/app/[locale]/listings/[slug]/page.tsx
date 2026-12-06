@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { SiteFooter } from '@/components/site/SiteFooter';
 import { SiteHeader, SkipLink } from '@/components/site/SiteHeader';
-import { publicApiUrl, type PublicListing } from '@/lib/api/publicListings';
+import { fetchPublicJson, publicApiUrl, type Paginated, type PublicListing, type PublicReview } from '@/lib/api/publicListings';
 import { formatPrice, isLocale, rentalPeriodLabel, siteCopy } from '@/lib/i18n';
 import { absoluteUrl, alternatesFor, siteName } from '@/lib/site';
 
@@ -48,18 +48,19 @@ export async function generateMetadata({ params }: { params: ListingParams }): P
 async function loadListing(
   locale: string,
   slug: string,
-): Promise<{ listing: PublicListing | null; missing: boolean }> {
+): Promise<{ listing: PublicListing | null; missing: boolean; reviews: PublicReview[] }> {
   try {
     const response = await fetch(publicApiUrl(`/listings/${encodeURIComponent(slug)}`), {
       headers: { Accept: 'application/json', 'Accept-Language': locale },
       cache: 'no-store',
     });
-    if (response.status === 404) return { listing: null, missing: true };
-    if (!response.ok) return { listing: null, missing: false };
+    if (response.status === 404) return { listing: null, missing: true, reviews: [] };
+    if (!response.ok) return { listing: null, missing: false, reviews: [] };
     const body = (await response.json()) as { data: PublicListing };
-    return { listing: body.data, missing: false };
+    const reviewPage = await fetchPublicJson<Paginated<PublicReview>>(`/listings/${encodeURIComponent(slug)}/reviews`, locale);
+    return { listing: body.data, missing: false, reviews: reviewPage?.data ?? [] };
   } catch {
-    return { listing: null, missing: false };
+    return { listing: null, missing: false, reviews: [] };
   }
 }
 
@@ -67,7 +68,7 @@ export default async function ListingPage({ params }: { params: ListingParams })
   const { locale, slug } = await params;
   if (!isLocale(locale)) notFound();
   const t = siteCopy(locale);
-  const { listing, missing } = await loadListing(locale, slug);
+  const { listing, missing, reviews } = await loadListing(locale, slug);
 
   if (missing) notFound();
 
@@ -213,6 +214,32 @@ export default async function ListingPage({ params }: { params: ListingParams })
                   </ul>
                 </section>
               )}
+
+              <section
+                aria-labelledby="reviews-heading"
+                className="mt-5 rounded-2xl bg-white p-6 ring-1 ring-slate-200"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <h2 id="reviews-heading" className="font-semibold">{t.listing.reviews}</h2>
+                  <p className="text-sm text-slate-600">
+                    {listing.review_summary.average === null
+                      ? `${t.listing.noReviews}`
+                      : `${t.listing.rating}: ${listing.review_summary.average} / 5 (${listing.review_summary.count})`}
+                  </p>
+                </div>
+                {reviews.length === 0 ? (
+                  <p className="mt-3 text-sm text-slate-600">{t.listing.noReviews}</p>
+                ) : (
+                  <ul className="mt-4 space-y-3">
+                    {reviews.map((review) => (
+                      <li key={review.id} className="rounded-lg bg-slate-50 p-4">
+                        <p className="text-sm font-medium">{review.author?.name ?? '—'} · {review.rating}/5</p>
+                        {review.comment && <p className="mt-2 whitespace-pre-line text-sm text-slate-600">{review.comment}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
 
               {!!property?.nearby_places.length && (
                 <section

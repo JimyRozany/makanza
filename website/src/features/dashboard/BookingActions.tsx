@@ -3,6 +3,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { addFavorite, createBooking, removeFavorite } from '@/lib/api/phase5';
+import { ContactOwner } from './ContactOwner';
 import { DashboardProviders, useT } from './i18n';
 import { ProposeViewing } from './ProposeViewing';
 import { btn, btnGhost, errMsg, field } from './ui';
@@ -26,6 +27,7 @@ function Inner({ listingId }: { listingId: number }) {
         <button className={btnGhost} disabled={favM.isPending} aria-pressed={fav} onClick={() => favM.mutate()}>{fav ? '♥' : '♡'} {t('favorites')}</button>
       </div>
       <ProposeViewing role="tenant" listingId={listingId} />
+      <ContactOwner listingId={listingId} />
       {err && <p role="alert" className="text-sm text-red-700">{unauth ? t('signIn') : errMsg(err, t('error'))}</p>}
     </div>
   );

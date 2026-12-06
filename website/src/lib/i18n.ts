@@ -89,6 +89,9 @@ export type SiteCopy = {
     owner: string;
     verifiedOwner: string;
     noDescription: string;
+    reviews: string;
+    noReviews: string;
+    rating: string;
   };
   catalog: {
     cities: string;
@@ -201,6 +204,9 @@ const copy: Record<Locale, SiteCopy> = {
       owner: 'Listed by',
       verifiedOwner: 'Verified owner',
       noDescription: 'Contact the host to learn more about this home.',
+      reviews: 'Reviews',
+      noReviews: 'No reviews yet.',
+      rating: 'Rating',
     },
     catalog: {
       cities: 'Student homes by city',
@@ -311,6 +317,9 @@ const copy: Record<Locale, SiteCopy> = {
       owner: 'أعلن بواسطة',
       verifiedOwner: 'مالك موثّق',
       noDescription: 'تواصل مع المضيف لمعرفة المزيد عن هذا السكن.',
+      reviews: 'التقييمات',
+      noReviews: 'لا توجد تقييمات بعد.',
+      rating: 'التقييم',
     },
     catalog: {
       cities: 'مساكن الطلاب حسب المدينة',

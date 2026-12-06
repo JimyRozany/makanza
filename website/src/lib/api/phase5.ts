@@ -20,12 +20,24 @@ export interface RentalItem {
   id: number;
   status: string;
   listing: { id: number; slug: string; title: string } | null;
+  property?: { id: number; title: string } | null;
   student?: { id: number; name: string } | null;
   owner?: { id: number; name: string } | null;
   start_date: string;
   end_date: string;
   price: Money;
   rental_period: string;
+}
+export interface ReviewItem {
+  id: number;
+  rental_id: number;
+  reviewable_type: 'property' | 'user';
+  reviewable_id: number;
+  rating: number;
+  comment: string | null;
+  status: 'published' | 'hidden';
+  author: { id: number; name: string } | null;
+  created_at: string;
 }
 export interface PaymentItem {
   id: number;
@@ -69,6 +81,32 @@ export const completeBooking = (id: number, start_date: string, end_date: string
   post<RentalItem>(`/landlord/bookings/${id}/complete`, { start_date, end_date });
 
 export const listRentals = (role: Role) => apiClient<ApiPaginatedResponse<RentalItem>>(`/${role}/rentals`);
+export const listMaintenance = (role: Role) =>
+  apiClient<ApiPaginatedResponse<MaintenanceItem>>(`/${role}/maintenance-requests`);
+export const createMaintenance = (body: {
+  rental_id: number;
+  category: string;
+  title: string;
+  description: string;
+  room_id?: number;
+  bed_id?: number;
+}) => post<MaintenanceItem>('/tenant/maintenance-requests', body);
+export const addMaintenanceComment = (role: Role, id: number, body: string) =>
+  post<unknown>(`/${role}/maintenance-requests/${id}/comments`, { body });
+export const maintenanceAction = (
+  role: Role,
+  id: number,
+  action: 'start' | 'resolve' | 'reject' | 'assign',
+  body: Record<string, unknown> = {},
+) => post<MaintenanceItem>(`/${role}/maintenance-requests/${id}/${action}`, body);
+export const listReviews = () => apiClient<ApiPaginatedResponse<ReviewItem>>('/reviews');
+export const createReview = (body: {
+  rental_id: number;
+  reviewable_type: 'property' | 'user';
+  reviewable_id: number;
+  rating: number;
+  comment?: string;
+}) => post<ReviewItem>('/reviews', body);
 export const listPayments = (role: Role) =>
   apiClient<ApiPaginatedResponse<PaymentItem>>(`/${role}/rent-payments`);
 export const reportPaid = (id: number, method: string) =>
@@ -116,6 +154,42 @@ export interface RefundItem {
   status: string;
   decision_note: string | null;
 }
+export interface MaintenanceComment {
+  id: number;
+  author: { id: number; name: string } | null;
+  body: string;
+  created_at: string;
+}
+export interface MaintenanceAttachment {
+  id: number;
+  original_name: string;
+  mime_type: string;
+  size_bytes: number;
+  width: number | null;
+  height: number | null;
+  created_at: string;
+}
+export interface MaintenanceItem {
+  id: number;
+  rental_id: number;
+  property_id: number;
+  unit_id: number;
+  room_id: number | null;
+  bed_id: number | null;
+  student: { id: number; name: string } | null;
+  category: string;
+  title: string;
+  description: string;
+  status: 'pending' | 'in_progress' | 'resolved' | 'rejected';
+  assigned_to: { id: number; name: string } | null;
+  assigned_at: string | null;
+  resolution_note: string | null;
+  rejection_reason: string | null;
+  resolved_at: string | null;
+  comments?: MaintenanceComment[];
+  attachments?: MaintenanceAttachment[];
+  created_at: string;
+}
 
 export const listAppointments = (role: Role) =>
   apiClient<ApiPaginatedResponse<AppointmentItem>>(`/${role}/appointments`);
@@ -130,6 +204,22 @@ export const listContracts = (role: Role, rentalId: number) =>
   apiClient<ApiPaginatedResponse<ContractItem> | { data: ContractItem[] }>(`/${role}/rentals/${rentalId}/contracts`);
 
 const apiBase = () => process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+
+export async function uploadMaintenanceAttachment(role: Role, requestId: number, file: File): Promise<void> {
+  const body = new FormData();
+  body.append('file', file);
+  const xsrf = getXsrfToken();
+  const res = await fetch(`${apiBase()}/${role}/maintenance-requests/${requestId}/attachments`, {
+    method: 'POST',
+    body,
+    credentials: 'include',
+    headers: { Accept: 'application/json', ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}) },
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ message: res.statusText, code: 'server_error', request_id: '' }));
+    throw new ApiClientError(err, res.status);
+  }
+}
 
 export async function uploadContract(role: Role, rentalId: number, file: File): Promise<void> {
   const body = new FormData();
@@ -163,6 +253,46 @@ export const listRefunds = () => apiClient<ApiPaginatedResponse<RefundItem>>('/t
 export const requestRefund = (paymentId: number, amount: string, reason: string) =>
   post<RefundItem>(`/tenant/rent-payments/${paymentId}/refunds`, { amount, reason });
 
+export interface SupportMessage {
+  id: number;
+  author: { id: number; name: string } | null;
+  body: string;
+  is_internal: boolean;
+  created_at: string;
+}
+export interface SupportCaseItem {
+  id: number;
+  reference: string;
+  type: 'ticket' | 'complaint' | 'dispute';
+  category: string | null;
+  subject: string;
+  description: string;
+  status: 'open' | 'in_progress' | 'resolved' | 'closed';
+  assigned_to: { id: number; name: string } | null;
+  resolution_note: string | null;
+  opened_by: { id: number; name: string } | null;
+  against_user: { id: number; name: string } | null;
+  rental_id: number | null;
+  messages?: SupportMessage[];
+  created_at: string;
+}
+export const listSupportCases = () =>
+  apiClient<ApiPaginatedResponse<SupportCaseItem>>('/support-cases');
+export const createSupportCase = (body: {
+  type: 'ticket' | 'complaint' | 'dispute';
+  subject: string;
+  description: string;
+  category?: string;
+  rental_id?: number;
+  booking_id?: number;
+  property_id?: number;
+  against_user_id?: number;
+}) => post<SupportCaseItem>('/support-cases', body);
+export const addSupportMessage = (id: number, body: string) =>
+  post<unknown>(`/support-cases/${id}/messages`, { body });
+export const reopenSupportCase = (id: number) =>
+  post<SupportCaseItem>(`/support-cases/${id}/reopen`, {});
+
 export interface CommissionItem {
   id: number;
   rental_id: number;
@@ -175,3 +305,5 @@ export interface CommissionItem {
 export const adminList = <T>(resource: string) => apiClient<ApiPaginatedResponse<T>>(`/admin/${resource}`);
 export const adminAction = (resource: string, id: number, action: string, body: Record<string, unknown> = {}) =>
   post<unknown>(`/admin/${resource}/${id}/${action}`, body);
+export const adminDelete = (resource: string, id: number) =>
+  apiClient<unknown>(`/admin/${resource}/${id}`, { method: 'DELETE' });
