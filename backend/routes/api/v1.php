@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\Admin\CurrencyController as AdminCurrencyControl
 use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\V1\Admin\DashboardGrowthController;
 use App\Http\Controllers\Api\V1\Admin\FacultyController as AdminFacultyController;
+use App\Http\Controllers\Api\V1\Admin\FileController as AdminFileController;
 use App\Http\Controllers\Api\V1\Admin\ListingController as AdminListingController;
 use App\Http\Controllers\Api\V1\Admin\LocationController as AdminLocationController;
 use App\Http\Controllers\Api\V1\Admin\MaintenanceRequestController as AdminMaintenanceRequestController;
@@ -323,6 +324,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('suspend', [AdminListingController::class, 'suspend']);
             Route::post('restore', [AdminListingController::class, 'restore']);
         });
+
+        // 7.6 file catalog (no paths/URLs; only property images and finished exports can be deleted by hand).
+        Route::get('files', [AdminFileController::class, 'index'])->middleware('permission:files.view');
+        Route::delete('files/{kind}/{id}', [AdminFileController::class, 'destroy'])->whereNumber('id')
+            ->middleware(['permission:files.delete', 'throttle:writes']);
 
         // 7.5 staff accounts and roles (anti-escalation in StaffService / RoleService, D50).
         Route::middleware('permission:staff.manage')->group(function () {

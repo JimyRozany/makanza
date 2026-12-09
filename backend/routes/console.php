@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\UserActivity;
 use App\Services\Analytics\ReportExportService;
 use App\Services\BookingService;
+use App\Services\Files\FileCatalog;
 use App\Services\NotificationBroadcastService;
 use App\Services\RentalService;
 use App\Services\RentPaymentService;
@@ -14,6 +15,7 @@ use App\Support\SettingsRegistry;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Facades\Storage;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -85,3 +87,16 @@ Schedule::command('payments:mark-overdue')->dailyAt('01:00')->withoutOverlapping
 Schedule::command('activity:prune')->dailyAt('02:30')->withoutOverlapping();
 Schedule::command('users:anonymize')->dailyAt('02:45')->withoutOverlapping();
 Schedule::command('exports:expire')->dailyAt('03:00')->withoutOverlapping();
+
+// 7.6: remove stored files no row references (older than 24 h so in-flight uploads are safe).
+Artisan::command('files:cleanup-orphans {--dry-run : List the files without deleting them} {--hours=24 : Grace period in hours}', function (FileCatalog $catalog) {
+    $orphans = $catalog->orphans((int) $this->option('hours'));
+    foreach ($orphans as $file) {
+        if (! $this->option('dry-run')) {
+            Storage::disk($file['disk'])->delete($file['path']);
+        }
+        $this->line(($this->option('dry-run') ? '[dry-run] ' : 'deleted ').$file['disk'].':'.$file['path']);
+    }
+    $this->info(count($orphans).' orphan file(s)'.($this->option('dry-run') ? ' found.' : ' removed.'));
+})->purpose('Delete stored files that no database row references');
+Schedule::command('files:cleanup-orphans')->weeklyOn(0, '04:00');
