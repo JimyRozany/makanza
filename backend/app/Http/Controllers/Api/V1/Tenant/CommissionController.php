@@ -20,7 +20,7 @@ class CommissionController extends Controller
         ]);
         $filter = (array) $request->query('filter', []);
 
-        $commissions = Commission::query()
+        $commissions = Commission::query()->with('coupon:id,code')
             ->where('payer_type', 'student')
             ->where('payer_id', $request->user()->id)
             ->when($filter['status'] ?? null, fn ($query, $status) => $query->where('status', $status))

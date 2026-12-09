@@ -20,6 +20,8 @@ class CommissionResource extends JsonResource
             'amount' => ['amount' => $this->amount, 'currency' => $this->currency_code],
             'status' => $this->status->value,
             'calculation' => $this->calculation,
+            'discount' => ['amount' => $this->discount_amount ?? '0.000', 'currency' => $this->currency_code],
+            'coupon_code' => $this->coupon_id ? $this->coupon?->code : null,
             'due_date' => $this->due_date?->toDateString(),
             'collected_at' => $this->collected_at?->toIso8601String(),
             'collection_note' => $this->collection_note,

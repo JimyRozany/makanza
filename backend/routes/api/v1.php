@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\Admin\CmsPageController as AdminCmsPageControlle
 use App\Http\Controllers\Api\V1\Admin\CommissionController as AdminCommissionController;
 use App\Http\Controllers\Api\V1\Admin\ContactMessageController as AdminContactMessageController;
 use App\Http\Controllers\Api\V1\Admin\ContractController as AdminContractController;
+use App\Http\Controllers\Api\V1\Admin\CouponController as AdminCouponController;
 use App\Http\Controllers\Api\V1\Admin\CurrencyController as AdminCurrencyController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\V1\Admin\DashboardGrowthController;
@@ -84,6 +85,7 @@ use App\Http\Controllers\Api\V1\Tenant\AppointmentController as TenantAppointmen
 use App\Http\Controllers\Api\V1\Tenant\BookingController as TenantBookingController;
 use App\Http\Controllers\Api\V1\Tenant\CommissionController as TenantCommissionController;
 use App\Http\Controllers\Api\V1\Tenant\ContractController as TenantContractController;
+use App\Http\Controllers\Api\V1\Tenant\CouponController as TenantCouponController;
 use App\Http\Controllers\Api\V1\Tenant\DashboardController as TenantDashboardController;
 use App\Http\Controllers\Api\V1\Tenant\FavoriteController as TenantFavoriteController;
 use App\Http\Controllers\Api\V1\Tenant\MaintenanceRequestController as TenantMaintenanceRequestController;
@@ -497,6 +499,14 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('properties/{property}/reject', [AdminPropertyController::class, 'reject'])->whereNumber('property');
             Route::post('properties/{property}/revoke', [AdminPropertyController::class, 'revoke'])->whereNumber('property');
         });
+        // 8.3 coupons (#42)
+        Route::middleware('permission:coupons.manage')->group(function () {
+            Route::get('coupons', [AdminCouponController::class, 'index']);
+            Route::post('coupons', [AdminCouponController::class, 'store']);
+            Route::get('coupons/{coupon}', [AdminCouponController::class, 'show'])->whereNumber('coupon');
+            Route::match(['put', 'patch'], 'coupons/{coupon}', [AdminCouponController::class, 'update'])->whereNumber('coupon');
+            Route::post('coupons/{coupon}/disable', [AdminCouponController::class, 'disable'])->whereNumber('coupon');
+        });
         // 8.2 campaigns (#41)
         Route::middleware('permission:campaigns.manage')->group(function () {
             Route::get('campaigns', [AdminCampaignController::class, 'index']);
@@ -683,6 +693,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('refunds', [TenantRefundController::class, 'index']);
         Route::post('rent-payments/{tenantRentPayment}/refunds', [TenantRefundController::class, 'store'])->middleware('throttle:writes');
         Route::get('commissions', [TenantCommissionController::class, 'index']);
+        Route::post('coupons/redeem', [TenantCouponController::class, 'redeem'])->middleware('throttle:writes');
         Route::get('student-profile', [StudentProfileController::class, 'show']);
         Route::put('student-profile', [StudentProfileController::class, 'update'])->middleware('throttle:writes');
     });

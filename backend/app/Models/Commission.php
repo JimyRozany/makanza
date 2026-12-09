@@ -20,6 +20,7 @@ class Commission extends Model
         return [
             'status' => CommissionStatus::class,
             'amount' => 'decimal:3',
+            'discount_amount' => 'decimal:3',
             'calculation' => 'array',
             'due_date' => 'date',
             'collected_at' => 'datetime',
@@ -45,5 +46,11 @@ class Commission extends Model
     public function waiver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'waived_by');
+    }
+
+    /** Coupon applied to this commission (8.3). */
+    public function coupon(): BelongsTo
+    {
+        return $this->belongsTo(Coupon::class);
     }
 }
