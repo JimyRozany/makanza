@@ -822,3 +822,11 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Verified: pint; `php artisan test --compact` 246 passed / 1973 assertions.
 
 **Next task:** 7.2-D Stage D — activity tab in the user drawer and a login-history view (check which existing admin screen fits: Activity Logs); or 7.2-C backend (delete + anonymization job, inert until Q26).
+
+## 7.2-D Stage D — activity and sign-ins on screen (2026-12-09)
+- Frontend (branch `mohamed-gamal`, not committed yet): `src/lib/api/admin.ts` (`userActivity`, `loginHistory`), `src/lib/admin/labels.ts` (`LOGIN_EVENT`, `ACTIVITY_ACTION`), `src/components/admin/people/LivePeople.tsx` (`ActivityFeed` in the drawer), `src/components/admin/system/Logs.tsx` (Seg "Sign-ins" live / "Admin actions" mock).
+- Sign-ins load the latest 200 rows (4 pages × 50) and filter in the browser; a 403 shows "No access".
+- Open follow-up: connect "Admin actions" to the existing `GET /admin/audit-logs` (`audit_logs.view`); its resource returns `actor_id` only, so actor names need a small backend addition first.
+- Verified: `tsc` 0, `npm run build` 0; browser as admin: Sign-ins shows the admin's own sign-in; the drawer activity for tenant4 lists its two status changes with the reason. Not checked: a staff role without `users.view_activity`/`login_history.view` in the browser.
+
+**Next task:** 7.2-C backend — `DELETE /admin/users/{id}` (soft delete, 409 with obligations via `UserAccountService::activeObligations`) + anonymization job (inert until `retention.user_anonymize_after_days` is set, Q26).
