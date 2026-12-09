@@ -18,6 +18,7 @@ use App\Models\Rental;
 use App\Models\RentalContract;
 use App\Models\RentalListing;
 use App\Models\RentPayment;
+use App\Models\ReportExport;
 use App\Models\Review;
 use App\Models\Room;
 use App\Models\SupportCase;
@@ -80,6 +81,7 @@ class AppServiceProvider extends ServiceProvider
             'support_case' => SupportCase::class,
             'appointment' => ViewingAppointment::class,
             'verification_request' => VerificationRequest::class,
+            'report_export' => ReportExport::class,
         ]);
 
         // 7.2-D: user activity feed (D39).

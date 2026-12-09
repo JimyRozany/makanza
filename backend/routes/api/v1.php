@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AbuseReportController;
 use App\Http\Controllers\Api\V1\Admin\AbuseReportController as AdminAbuseReportController;
 use App\Http\Controllers\Api\V1\Admin\AlertSubscriptionController;
 use App\Http\Controllers\Api\V1\Admin\AmenityController as AdminAmenityController;
+use App\Http\Controllers\Api\V1\Admin\AnalyticsController as AdminAnalyticsController;
 use App\Http\Controllers\Api\V1\Admin\AppointmentController as AdminAppointmentController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\BookingController as AdminBookingController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\Api\V1\Admin\PropertyTypeController as AdminPropertyTyp
 use App\Http\Controllers\Api\V1\Admin\RefundController as AdminRefundController;
 use App\Http\Controllers\Api\V1\Admin\RentalController as AdminRentalController;
 use App\Http\Controllers\Api\V1\Admin\RentPaymentController as AdminRentPaymentController;
+use App\Http\Controllers\Api\V1\Admin\ReportExportController as AdminReportExportController;
 use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Api\V1\Admin\SupportCaseController as AdminSupportCaseController;
 use App\Http\Controllers\Api\V1\Admin\UniversityController as AdminUniversityController;
@@ -319,6 +321,17 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('suspend', [AdminListingController::class, 'suspend']);
             Route::post('restore', [AdminListingController::class, 'restore']);
         });
+
+        // 7.4 analytics and exports (per-report `analytics.*` permission is checked in the controllers).
+        Route::get('analytics/{report}', AdminAnalyticsController::class)
+            ->whereIn('report', ['users', 'properties', 'occupancy', 'bookings', 'financial', 'maintenance'])
+            ->middleware('permission:analytics.users|analytics.properties|analytics.occupancy|analytics.bookings|analytics.financial|analytics.maintenance');
+        Route::middleware('permission:exports.create|exports.download_all')->group(function () {
+            Route::get('exports', [AdminReportExportController::class, 'index']);
+            Route::get('exports/{export}', [AdminReportExportController::class, 'show'])->whereNumber('export');
+            Route::get('exports/{export}/download', [AdminReportExportController::class, 'download'])->whereNumber('export');
+        });
+        Route::post('exports', [AdminReportExportController::class, 'store'])->middleware(['permission:exports.create', 'throttle:writes']);
 
         Route::middleware('permission:bookings.view_all|requests.view_all')->group(function () {
             Route::get('bookings', [AdminBookingController::class, 'index']);

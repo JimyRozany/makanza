@@ -105,7 +105,7 @@ Managed MySQL 8 preferred. Daily automated backups + point-in-time recovery wher
 Start with local disk (persistent volume, backed up); public images via web server or CDN; the **private disk** (contracts, verification documents, maintenance/support attachments, exports) is not web-accessible, has no `storage:link`, and is included in backups and the restore drill (Phase 9). Switch to S3-compatible by changing disk env/config.
 
 ## 6. Logging, monitoring, operations
-Laravel `daily` logs (JSON optional) with `request_id`; error tracker (provider TBD); uptime check on `/api/v1/health`. Queue worker (supervisor) and `schedule:run` cron are required **from Phase 5** (booking expiry, rental activation/ending, overdue detection, queued notifications) and Phase 7 (exports, retention jobs): `* * * * * php artisan schedule:run`. Set `QUEUE_CONNECTION=database`.
+Laravel `daily` logs (JSON optional) with `request_id`; error tracker (provider TBD); uptime check on `/api/v1/health`. Queue worker (supervisor) and `schedule:run` cron are required **from Phase 5** (booking expiry, rental activation/ending, overdue detection, queued notifications) and Phase 7 (exports, retention jobs): `* * * * * php artisan schedule:run`. Set `QUEUE_CONNECTION=database`. **7.4 exports (D82):** PHP needs `gd`, `mbstring`, `xml` (no `zip` or `bcmath` required); `storage/app/mpdf` must be writable (mPDF temp files); the queue worker must allow jobs up to 600 s (`--timeout=600`) for large exports.
 
 ## 7. Future scaling (not now)
 Redis for cache/queues/rate limits, CDN for images, read replica, dedicated search engine (when MySQL search is demonstrably too slow), object storage, horizontal app servers.

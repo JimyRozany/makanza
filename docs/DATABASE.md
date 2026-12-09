@@ -720,7 +720,7 @@ Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is re
 | 36 | `device_tokens` | 6 | planned |
 | 37 | `login_history`, `user_activities` | 7 | done (2026-12-09, 7.2-D) |
 | 38 | `verification_requests`, `verification_documents` | 7 | done (2026-12-09, 7.2-E) |
-| 39 | `report_exports` | 7 | planned |
+| 39 | `report_exports` | 7 | **implemented 2026-12-10** (`2026_12_09_225111_create_report_exports_table`) |
 | 40 | `cms_pages`, `faqs`, `banners`, `contact_messages` | 8 | planned |
 | 41 | `campaigns` | 8 | planned |
 | 42 | `coupons`, `coupon_redemptions` | 8 | planned |

@@ -81,6 +81,18 @@ class RoleAndPermissionSeeder extends Seeder
             'disputes.view',
             'disputes.manage',
             'support.assign',
+            // Phase 7.4–7.6
+            'analytics.users',
+            'analytics.properties',
+            'analytics.occupancy',
+            'analytics.bookings',
+            'analytics.financial',
+            'analytics.maintenance',
+            'exports.create',
+            'exports.download_all',
+            'staff.manage',
+            'files.view',
+            'files.delete',
         ];
 
         foreach ($permissions as $permission) {
@@ -103,6 +115,7 @@ class RoleAndPermissionSeeder extends Seeder
                 'dashboard.view', 'dashboard.financial', 'bookings.view_all', 'requests.view_all', 'rentals.view_all',
                 'payments.view', 'payments.record', 'payments.record_platform', 'commissions.view',
                 'commissions.manage', 'refunds.view', 'refunds.manage', 'settings.commission.manage',
+                'analytics.financial', 'exports.create',
             ],
             'content_manager' => ['universities.manage', 'nearby_places.manage', 'notification_templates.manage'],
         ];

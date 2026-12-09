@@ -4,6 +4,7 @@ use App\Jobs\SendNotificationBroadcast;
 use App\Models\LoginHistory;
 use App\Models\User;
 use App\Models\UserActivity;
+use App\Services\Analytics\ReportExportService;
 use App\Services\BookingService;
 use App\Services\NotificationBroadcastService;
 use App\Services\RentalService;
@@ -63,6 +64,11 @@ Artisan::command('activity:prune', function (SettingsRegistry $settings) {
     }
 })->purpose('Delete login history and user activity older than the retention settings');
 
+Artisan::command('exports:expire', function (ReportExportService $exports) {
+    // 7.4: ready exports past `expires_at` (retention.export_days) → expired, file deleted.
+    $this->info($exports->expireDue().' expired');
+})->purpose('Expire report exports past their retention period and delete their files');
+
 Artisan::command('notifications:dispatch-scheduled', function (NotificationBroadcastService $s) {
     $ids = $s->dueScheduledIds();
     foreach ($ids as $id) {
@@ -78,3 +84,4 @@ Schedule::command('rentals:end')->hourly()->withoutOverlapping();
 Schedule::command('payments:mark-overdue')->dailyAt('01:00')->withoutOverlapping();
 Schedule::command('activity:prune')->dailyAt('02:30')->withoutOverlapping();
 Schedule::command('users:anonymize')->dailyAt('02:45')->withoutOverlapping();
+Schedule::command('exports:expire')->dailyAt('03:00')->withoutOverlapping();
