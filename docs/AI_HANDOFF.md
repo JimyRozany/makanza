@@ -869,3 +869,11 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Not checked in the browser: an owner submission end to end (UI options only); approve/reject buttons in the admin drawer. Property ownership requests still have no admin surface (properties drawer) — next small task.
 
 **Next task:** admin review of property ownership requests in the admin property drawer (`properties.verify`); then 7.3.
+
+## 7.2-E — property ownership queue (2026-12-09)
+- Not committed yet (frontend `mohamed-gamal`): new `src/components/admin/verify/VerificationList.tsx` (shared list + `saveDecision`), new `src/components/admin/props/LiveOwnership.tsx` (`LiveOwnershipQueue`), `src/components/admin/screens/Properties.tsx` (mounts the queue under the page head), `src/components/admin/people/LivePeople.tsx` (uses the shared list), `src/lib/api/admin.ts` (`verificationQueue`).
+- The rest of the admin Properties screen is still mock (matrix 3.14–3.16); in 7.3 the queue can move into the live property drawer.
+- Dev DB: ownership request for Nasr City Studios (landlord@) is `approved`.
+- 7.2 is complete (A–E); browser checks recorded above.
+
+**Next task:** 7.3 — admin screens on live data (start with properties: list/detail/approve/reject/revoke, matrix 3.14).
