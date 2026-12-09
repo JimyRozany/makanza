@@ -780,3 +780,20 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Remaining mock on the Overview: period comparisons, rent recorded, listings health, rental activity, geo, flags — they need later endpoints (7.3/7.4).
 
 **Next task:** 7.2 — user management (backend first), per `IMPLEMENTATION_PLAN.md`.
+
+## 7.2-A backend — admin users list/detail and status actions (2026-12-09)
+- 7.2 split into A–E (see `IMPLEMENTATION_PLAN.md` 7.2). A is done in the backend; not committed yet.
+- Changed: new `app/Http/Controllers/Api/V1/Admin/UserController.php`, `app/Services/UserStatusService.php`, `app/Http/Resources/Admin/UserResource.php`; `app/Models/User.php` (`statusHistories()` relation); `routes/api/v1.php` (6 routes, `users.view`/`users.manage`/`users.block`); `app/Http/Middleware/EnsureUserIsActive.php` (only delete a `PersonalAccessToken`; a suspended cookie-session user used to get 500); new `tests/Feature/Api/V1/AdminUserTest.php` (6 tests).
+- Rules used (D36): suspend from active/pending; activate from suspended/deactivated/pending; block from any non-blocked; unblock → suspended. Suspend/block revoke all API tokens; cookie sessions end on the next request via the `active` middleware. Staff accounts answer 404 here (they belong to `/admin/staff`, 7.5).
+- Verified: pint; `php artisan test --compact` 235 passed / 1886 assertions. Not checked in a browser (no frontend yet).
+- Open for later sub-tasks: 7.2-C needs the anonymization retention period (Q26, undecided).
+
+**Next task:** 7.2-A Stage D — connect the admin Students/Owners screens (`components/admin/screens/People.tsx`, mock) to the list/detail/status endpoints; or continue 7.2-B in the backend first (owner's choice).
+
+## 7.2-A Stage D — admin People screens live (2026-12-09)
+- Frontend (branch `mohamed-gamal`, not committed yet): `src/lib/api/admin.ts` (user client), `src/lib/admin/labels.ts` (`USER_API_ST`, `VERIFY_API_ST`), new `src/components/admin/people/LivePeople.tsx` (`LiveUsers`/`LiveOwners`/`LiveStudents`: stats, DataTable with status/verification tabs and filters, detail drawer with account history, actions shown only for `users.manage`/`users.block`; hidden sensitive fields say "Hidden for your role"), `src/app/[lang]/admin/{users,owners,students}/page.tsx` (use the live screens).
+- The design's mock detail pages (`/admin/owners/{id}`, `/admin/students/{id}` with listings, rentals, ratings, commissions) are no longer linked from these lists; they stay in the code for 7.3 (no per-person aggregates in the API yet). The sidebar badge counts and global search still read the mock store (pre-existing).
+- Lists load up to 500 users (`apiAll`, 10 pages × 50) and filter in the browser; switch to server paging if the user count grows.
+- Verified: `tsc` 0, `npm run build` 0; browser as admin: Users list, drawer, suspend with reason → history entry → activate (test account restored to active), Owners (AR, RTL), Students; no console errors. Not checked in the browser: support agent (view-only) and block/unblock (covered by backend tests).
+
+**Next task:** 7.2-B backend — `POST /admin/users` (invite, `pending`, set-password email) and `PATCH /admin/users/{id}` (role change rules).

@@ -6,6 +6,7 @@ use App\Enums\UserStatus;
 use App\Exceptions\ApiException;
 use Closure;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnsureUserIsActive
@@ -35,7 +36,8 @@ class EnsureUserIsActive
 
         if ($user && $user->status !== UserStatus::Active) {
             // Revoke current personal access token if present
-            if ($user->currentAccessToken()) {
+            // Cookie (SPA) sessions carry a TransientToken, which cannot be deleted (same cause as Stage B G15).
+            if ($user->currentAccessToken() instanceof PersonalAccessToken) {
                 $user->currentAccessToken()->delete();
             }
 

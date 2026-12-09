@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\V1\Admin\RentPaymentController as AdminRentPaymentC
 use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Api\V1\Admin\SupportCaseController as AdminSupportCaseController;
 use App\Http\Controllers\Api\V1\Admin\UniversityController as AdminUniversityController;
+use App\Http\Controllers\Api\V1\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
@@ -193,6 +194,18 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('audit-logs', [AuditLogController::class, 'index'])->middleware('permission:audit_logs.view');
         Route::get('dashboard', AdminDashboardController::class)->middleware('permission:dashboard.view');
         Route::get('dashboard/growth', DashboardGrowthController::class)->middleware('permission:dashboard.view');
+        Route::middleware('permission:users.view')->group(function () {
+            Route::get('users', [AdminUserController::class, 'index']);
+            Route::get('users/{user}', [AdminUserController::class, 'show'])->whereNumber('user');
+        });
+        Route::middleware(['permission:users.manage', 'throttle:writes'])->group(function () {
+            Route::post('users/{user}/suspend', [AdminUserController::class, 'suspend'])->whereNumber('user');
+            Route::post('users/{user}/activate', [AdminUserController::class, 'activate'])->whereNumber('user');
+        });
+        Route::middleware(['permission:users.block', 'throttle:writes'])->group(function () {
+            Route::post('users/{user}/block', [AdminUserController::class, 'block'])->whereNumber('user');
+            Route::post('users/{user}/unblock', [AdminUserController::class, 'unblock'])->whereNumber('user');
+        });
         Route::middleware('permission:reports.view')->group(function () {
             Route::get('reports', [AdminAbuseReportController::class, 'index']);
             Route::get('reports/{report}', [AdminAbuseReportController::class, 'show'])->whereNumber('report');

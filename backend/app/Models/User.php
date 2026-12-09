@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -62,6 +63,12 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /** Properties this user is the primary landlord of. */
+    /** Account status changes, newest first (7.2). */
+    public function statusHistories(): MorphMany
+    {
+        return $this->morphMany(StatusHistory::class, 'subject')->latest('id');
+    }
+
     public function properties(): HasMany
     {
         return $this->hasMany(Property::class, 'landlord_id');
