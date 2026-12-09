@@ -198,6 +198,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('users', [AdminUserController::class, 'index']);
             Route::get('users/{user}', [AdminUserController::class, 'show'])->whereNumber('user');
         });
+        Route::post('users', [AdminUserController::class, 'store'])->middleware(['permission:users.create', 'throttle:writes']);
+        Route::patch('users/{user}', [AdminUserController::class, 'update'])->whereNumber('user')->middleware(['permission:users.update', 'throttle:writes']);
         Route::middleware(['permission:users.manage', 'throttle:writes'])->group(function () {
             Route::post('users/{user}/suspend', [AdminUserController::class, 'suspend'])->whereNumber('user');
             Route::post('users/{user}/activate', [AdminUserController::class, 'activate'])->whereNumber('user');

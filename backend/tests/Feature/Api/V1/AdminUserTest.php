@@ -2,10 +2,15 @@
 
 use App\Enums\UserStatus;
 use App\Models\AuditLog;
+use App\Models\Booking;
+use App\Models\Property;
 use App\Models\StatusHistory;
 use App\Models\University;
 use App\Models\User;
+use App\Notifications\UserInvitedNotification;
 use Database\Seeders\RoleAndPermissionSeeder;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
@@ -106,4 +111,84 @@ test('a suspended cookie-session user is signed out with 403 instead of a server
         ->getJson('/api/v1/tenant/favorites')
         ->assertForbidden()
         ->assertJsonPath('code', 'account_suspended');
+});
+
+test('staff invite a pending owner who is activated by setting a password from the email', function () {
+    Notification::fake();
+    $staff = staffWithPermissions(['users.view', 'users.create']);
+    Sanctum::actingAs($staff);
+
+    $this->postJson('/api/v1/admin/users', ['name' => 'New Owner', 'email' => 'new.owner@example.test', 'role' => 'platform_owner'])
+        ->assertUnprocessable()->assertJsonValidationErrors('role');
+
+    $id = $this->postJson('/api/v1/admin/users', ['name' => 'New Owner', 'email' => 'new.owner@example.test', 'role' => 'landlord', 'locale' => 'ar'])
+        ->assertCreated()
+        ->assertHeader('Location')
+        ->assertJsonPath('data.status', 'pending')
+        ->assertJsonPath('data.role', 'landlord')
+        ->assertJsonPath('data.landlord_profile.verification_status', 'unverified')
+        ->assertJsonPath('data.status_history.0.to', 'pending')
+        ->json('data.id');
+
+    $this->postJson('/api/v1/admin/users', ['name' => 'Dup', 'email' => 'new.owner@example.test', 'role' => 'tenant'])
+        ->assertUnprocessable()->assertJsonValidationErrors('email');
+
+    $user = User::query()->findOrFail($id);
+    $token = null;
+    Notification::assertSentTo($user, UserInvitedNotification::class, function (UserInvitedNotification $notification) use (&$token, $user) {
+        $token = $notification->token;
+
+        return str_contains($notification->toMail($user)->actionUrl, '/reset-password?token=');
+    });
+
+    $this->app['auth']->forgetGuards();
+    $this->postJson('/api/v1/reset-password', [
+        'token' => $token, 'email' => 'new.owner@example.test', 'password' => 'Str0ng!Pass123', 'password_confirmation' => 'Str0ng!Pass123',
+    ])->assertOk();
+
+    $user->refresh();
+    expect($user->status)->toBe(UserStatus::Active)
+        ->and($user->hasVerifiedEmail())->toBeTrue()
+        ->and(AuditLog::query()->where('action', 'user.invitation_accepted')->exists())->toBeTrue();
+});
+
+test('a password reset does not activate a pending account that was not invited', function () {
+    $user = userWithRole('tenant');
+    $user->forceFill(['status' => UserStatus::Pending])->save();
+    $token = Password::broker()->createToken($user);
+
+    $this->postJson('/api/v1/reset-password', [
+        'token' => $token, 'email' => $user->email, 'password' => 'Str0ng!Pass123', 'password_confirmation' => 'Str0ng!Pass123',
+    ])->assertOk();
+
+    expect($user->refresh()->status)->toBe(UserStatus::Pending);
+});
+
+test('staff edit profile fields and change the role only without active obligations', function () {
+    $student = userWithRole('tenant');
+    Sanctum::actingAs(staffWithPermissions(['users.view', 'users.update']));
+
+    $this->patchJson("/api/v1/admin/users/{$student->id}", ['name' => 'Renamed', 'locale' => 'ar', 'email' => 'ignored@example.test'])
+        ->assertOk()->assertJsonPath('data.name', 'Renamed')->assertJsonPath('data.locale', 'ar');
+    expect($student->refresh()->email)->not->toBe('ignored@example.test')
+        ->and(AuditLog::query()->where('action', 'user.updated')->value('new_values'))->toBe(['name' => 'Renamed', 'locale' => 'ar']);
+
+    Booking::factory()->create(['tenant_id' => $student->id]);
+    $this->patchJson("/api/v1/admin/users/{$student->id}", ['role' => 'landlord'])
+        ->assertStatus(409)->assertJsonPath('code', 'user_has_active_obligations');
+
+    Booking::query()->where('tenant_id', $student->id)->update(['status' => 'cancelled']);
+    $this->patchJson("/api/v1/admin/users/{$student->id}", ['role' => 'landlord'])
+        ->assertOk()->assertJsonPath('data.role', 'landlord')->assertJsonPath('data.landlord_profile.verification_status', 'unverified');
+
+    Property::factory()->ownedBy($student)->create();
+    $this->patchJson("/api/v1/admin/users/{$student->id}", ['role' => 'tenant'])->assertStatus(409);
+});
+
+test('create and edit need users.create and users.update', function () {
+    $student = userWithRole('tenant');
+    Sanctum::actingAs(staffWithPermissions(['users.view', 'users.manage']));
+
+    $this->postJson('/api/v1/admin/users', ['name' => 'X', 'email' => 'x@example.test', 'role' => 'tenant'])->assertForbidden();
+    $this->patchJson("/api/v1/admin/users/{$student->id}", ['name' => 'X'])->assertForbidden();
 });

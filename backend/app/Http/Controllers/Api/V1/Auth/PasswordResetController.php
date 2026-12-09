@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Auth\ResetPasswordRequest;
+use App\Services\UserAccountService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
@@ -32,19 +33,21 @@ class PasswordResetController extends Controller
     }
 
     /**
-     * Reset password using token.
+     * Reset password using token. Also completes a staff invitation (7.2-B).
      */
-    public function resetPassword(ResetPasswordRequest $request): JsonResponse
+    public function resetPassword(ResetPasswordRequest $request, UserAccountService $accounts): JsonResponse
     {
         $credentials = $request->validated();
 
         $status = Password::broker()->reset(
             $credentials,
-            function ($user, $password) {
+            function ($user, $password) use ($accounts) {
                 $user->forceFill([
                     'password' => Hash::make($password),
                     'remember_token' => Str::random(60),
                 ])->save();
+                // A staff-created (invited) pending account is activated by setting its password (DATABASE §4.8).
+                $accounts->acceptInvitation($user);
             }
         );
 

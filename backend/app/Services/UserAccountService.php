@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\BookingStatus;
+use App\Enums\LandlordVerificationStatus;
+use App\Enums\RecordStatus;
+use App\Enums\UserStatus;
+use App\Exceptions\ApiException;
+use App\Models\AuditLog;
+use App\Models\Booking;
+use App\Models\Commission;
+use App\Models\LandlordProfile;
+use App\Models\Property;
+use App\Models\Rental;
+use App\Models\SupportCase;
+use App\Models\User;
+use App\Notifications\UserInvitedNotification;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
+
+/**
+ * Staff-created accounts and profile edits for students and owners (7.2-B).
+ */
+class UserAccountService
+{
+    public function __construct(
+        private StatusHistoryRecorder $historyRecorder,
+        private AuditLogger $auditLogger,
+    ) {}
+
+    /**
+     * Creates a `pending` student or owner with an unusable random password and emails a set-password link.
+     *
+     * @param  array{name: string, email: string, role: string, phone?: string|null, locale?: string|null}  $data
+     */
+    public function invite(array $data, User $actor): User
+    {
+        $user = DB::transaction(function () use ($data, $actor): User {
+            $user = User::withoutEvents(fn () => User::query()->forceCreate([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => Hash::make(Str::random(64)),
+                'phone' => $data['phone'] ?? null,
+                'locale' => $data['locale'] ?? 'en',
+                'status' => UserStatus::Pending,
+            ]));
+            $user->assignRole($data['role']);
+            if ($data['role'] === 'landlord') {
+                $this->ensureLandlordProfile($user);
+            }
+            $this->historyRecorder->record($user, null, UserStatus::Pending->value, $actor->id, 'invited');
+            $this->auditLogger->record('user.invited', $user, null, ['role' => $data['role'], 'status' => UserStatus::Pending->value], $actor);
+
+            return $user;
+        });
+
+        $user->notify(new UserInvitedNotification(Password::broker()->createToken($user)));
+
+        return $user;
+    }
+
+    /**
+     * True when a `pending` account was created by staff, so setting its password activates it
+     * (a registration awaiting approval stays pending).
+     */
+    public function isInvited(User $user): bool
+    {
+        return AuditLog::query()->where('action', 'user.invited')
+            ->where('auditable_type', $user->getMorphClass())->where('auditable_id', (string) $user->id)->exists();
+    }
+
+    /** Called after a successful password reset: an invited `pending` account becomes active with a verified email. */
+    public function acceptInvitation(User $user): void
+    {
+        if ($user->status !== UserStatus::Pending || ! $this->isInvited($user)) {
+            return;
+        }
+        DB::transaction(function () use ($user): void {
+            User::withoutEvents(fn () => $user->forceFill([
+                'status' => UserStatus::Active,
+                'email_verified_at' => $user->email_verified_at ?? now(),
+            ])->save());
+            $this->historyRecorder->record($user, UserStatus::Pending->value, UserStatus::Active->value, $user->id, 'invitation accepted');
+            $this->auditLogger->record('user.invitation_accepted', $user, ['status' => UserStatus::Pending->value], ['status' => UserStatus::Active->value], $user);
+        });
+    }
+
+    /**
+     * Profile edit by staff: name, phone, locale and role (tenant ⇄ landlord only, without active obligations).
+     *
+     * @param  array{name?: string, phone?: string|null, locale?: string|null, role?: string}  $data
+     */
+    public function update(User $user, array $data, User $actor): User
+    {
+        return DB::transaction(function () use ($user, $data, $actor): User {
+            $locked = User::query()->lockForUpdate()->findOrFail($user->id);
+            $currentRole = $locked->hasRole('landlord') ? 'landlord' : 'tenant';
+            $old = ['name' => $locked->name, 'phone' => $locked->phone, 'locale' => $locked->locale, 'role' => $currentRole];
+
+            $newRole = $data['role'] ?? $currentRole;
+            if ($newRole !== $currentRole) {
+                $obligations = $this->activeObligations($locked, true);
+                if ($obligations !== []) {
+                    throw new ApiException('user_has_active_obligations', 'The role cannot change while the account has active obligations.', 409, ['obligations' => $obligations]);
+                }
+                $locked->syncRoles([$newRole]);
+                if ($newRole === 'landlord') {
+                    $this->ensureLandlordProfile($locked);
+                }
+            }
+
+            $locked->forceFill(array_intersect_key($data, array_flip(['name', 'phone', 'locale'])))->save();
+            $new = ['name' => $locked->name, 'phone' => $locked->phone, 'locale' => $locked->locale, 'role' => $newRole];
+            $changedKeys = array_keys(array_diff_assoc(array_map('strval', $new), array_map('strval', $old)));
+            if ($changedKeys !== []) {
+                $this->auditLogger->record('user.updated', $locked, array_intersect_key($old, array_flip($changedKeys)), array_intersect_key($new, array_flip($changedKeys)), $actor);
+            }
+
+            return $locked->refresh();
+        });
+    }
+
+    /**
+     * Non-terminal obligations (D38): open bookings, upcoming/active rentals (as student or owner), open
+     * disputes and due platform commissions; with `$asOwner`, also properties that are not archived.
+     *
+     * @return list<string>
+     */
+    public function activeObligations(User $user, bool $asOwner = false): array
+    {
+        $checks = [
+            'bookings' => fn () => Booking::query()->where('tenant_id', $user->id)
+                ->whereIn('status', [BookingStatus::Pending->value, BookingStatus::Accepted->value])->exists(),
+            'rentals' => fn () => Rental::query()->where(fn ($query) => $query->where('student_id', $user->id)->orWhere('owner_id', $user->id))
+                ->whereIn('status', ['upcoming', 'active'])->exists(),
+            'disputes' => fn () => SupportCase::query()->where('type', 'dispute')
+                ->where(fn ($query) => $query->where('opened_by', $user->id)->orWhere('against_user_id', $user->id))
+                ->whereIn('status', ['open', 'in_progress'])->exists(),
+            'commissions' => fn () => Commission::query()->where('payer_id', $user->id)->where('status', 'due')->exists(),
+        ];
+        if ($asOwner) {
+            $checks['properties'] = fn () => Property::query()->where('landlord_id', $user->id)
+                ->where('status', '!=', RecordStatus::Archived->value)->exists();
+        }
+
+        return array_keys(array_filter(array_map(fn (callable $check): bool => $check(), $checks)));
+    }
+
+    private function ensureLandlordProfile(User $user): void
+    {
+        LandlordProfile::query()->firstOrCreate(['user_id' => $user->id], [
+            'display_name' => $user->name,
+            'contact_email' => $user->email,
+            'contact_phone' => $user->phone,
+            'verification_status' => LandlordVerificationStatus::Unverified,
+        ]);
+    }
+}

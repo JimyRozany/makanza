@@ -6,6 +6,7 @@ use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Admin\UserResource;
 use App\Models\User;
+use App\Services\UserAccountService;
 use App\Services\UserStatusService;
 use App\Support\ApiResponse;
 use Illuminate\Database\Eloquent\Builder;
@@ -58,6 +59,34 @@ class UserController extends Controller
     public function show(int $user): UserResource
     {
         return new UserResource($this->find($user)->load(['statusHistories.actor']));
+    }
+
+    /** `POST /admin/users` (`users.create`, 7.2-B): a `pending` student or owner who gets a set-password email. */
+    public function store(Request $request, UserAccountService $accounts): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'email' => ['required', 'string', 'email', 'max:190', Rule::unique('users', 'email')],
+            'role' => ['required', Rule::in(['tenant', 'landlord'])],
+            'phone' => ['nullable', 'string', 'max:32'],
+            'locale' => ['nullable', Rule::in(['en', 'ar'])],
+        ]);
+        $user = $accounts->invite($data, $request->user());
+
+        return $this->fresh($user)->response()->setStatusCode(201)->header('Location', url('/api/v1/admin/users/'.$user->id));
+    }
+
+    /** `PATCH /admin/users/{id}` (`users.update`, 7.2-B): name, phone, locale, role (tenant ⇄ landlord without obligations). */
+    public function update(Request $request, int $user, UserAccountService $accounts): UserResource
+    {
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:150'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:32'],
+            'locale' => ['sometimes', 'required', Rule::in(['en', 'ar'])],
+            'role' => ['sometimes', 'required', Rule::in(['tenant', 'landlord'])],
+        ]);
+
+        return $this->fresh($accounts->update($this->find($user), $data, $request->user()));
     }
 
     public function suspend(Request $request, int $user, UserStatusService $service): UserResource

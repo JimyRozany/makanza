@@ -797,3 +797,10 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Verified: `tsc` 0, `npm run build` 0; browser as admin: Users list, drawer, suspend with reason → history entry → activate (test account restored to active), Owners (AR, RTL), Students; no console errors. Not checked in the browser: support agent (view-only) and block/unblock (covered by backend tests).
 
 **Next task:** 7.2-B backend — `POST /admin/users` (invite, `pending`, set-password email) and `PATCH /admin/users/{id}` (role change rules).
+
+## 7.2-B backend — invite and edit students/owners (2026-12-09)
+- Not committed yet. Changed: `app/Http/Controllers/Api/V1/Admin/UserController.php` (`store`, `update`), new `app/Services/UserAccountService.php` (invite, acceptInvitation, update, `activeObligations()` — reusable for 7.2-C delete), new `app/Notifications/UserInvitedNotification.php`, `app/Http/Controllers/Api/V1/Auth/PasswordResetController.php` (calls `acceptInvitation` after a successful reset), `routes/api/v1.php` (`POST admin/users` `users.create`; `PATCH admin/users/{id}` `users.update`), `tests/Feature/Api/V1/AdminUserTest.php` (+4 tests).
+- Design choices (no schema change): an account counts as invited when it has a `user.invited` audit entry; only those leave `pending` on password reset (DATABASE §4.8), so a registration awaiting approval stays pending. The invite email reuses the reset-password page and token (60 min expiry); expired → "Forgot password?". Email is not editable through PATCH (not in the spec's field list).
+- Verified: pint; `php artisan test --compact` 239 passed / 1918 assertions. Invite email not checked in a real mailbox.
+
+**Next task:** 7.2-B Stage D — "Add user" and "Edit" in the live People screens (`components/admin/people/LivePeople.tsx`), shown only for `users.create` / `users.update`; then 7.2-C (needs Q26 retention decision) or 7.2-D.
