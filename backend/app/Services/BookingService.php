@@ -27,6 +27,7 @@ class BookingService
         private ListingWorkflowService $listingWorkflow,
         private RentPaymentScheduleService $schedule,
         private CommissionService $commissions,
+        private ReferralService $referrals,
         private Notifier $notifier,
         private SettingsRegistry $settings,
     ) {}
@@ -203,6 +204,10 @@ class BookingService
                 $this->listingWorkflow->systemPauseForRental($listing, $actor);
                 $this->schedule->generateForRental($rental);
                 $this->commissions->generateForRental($rental);
+                $this->referrals->onRentalEvent($rental, 'rental_created');
+                if ($status === RentalStatus::Active) {
+                    $this->referrals->onRentalEvent($rental, 'rental_started');
+                }
                 $this->auditLogger->record('booking.completed', $locked, ['status' => 'accepted'], ['status' => 'completed', 'rental_id' => $rental->id], $actor);
 
                 $this->notifier->send($locked->tenant, 'rental.created', 'Booking completed', 'Your booking was completed and a rental was created.', ['rental_id' => $rental->id]);

@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\V1\Admin\NotificationTemplateController;
 use App\Http\Controllers\Api\V1\Admin\PropertyController as AdminPropertyController;
 use App\Http\Controllers\Api\V1\Admin\PropertyNearbyPlaceController;
 use App\Http\Controllers\Api\V1\Admin\PropertyTypeController as AdminPropertyTypeController;
+use App\Http\Controllers\Api\V1\Admin\ReferralController as AdminReferralController;
 use App\Http\Controllers\Api\V1\Admin\RefundController as AdminRefundController;
 use App\Http\Controllers\Api\V1\Admin\RentalController as AdminRentalController;
 use App\Http\Controllers\Api\V1\Admin\RentPaymentController as AdminRentPaymentController;
@@ -78,6 +79,7 @@ use App\Http\Controllers\Api\V1\Landlord\RoomController as LandlordRoomControlle
 use App\Http\Controllers\Api\V1\Landlord\UnitController as AdminUnitController;
 use App\Http\Controllers\Api\V1\Landlord\UnitController as LandlordUnitController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\ReferralController;
 use App\Http\Controllers\Api\V1\ReviewController;
 use App\Http\Controllers\Api\V1\SettingsController;
 use App\Http\Controllers\Api\V1\SupportCaseController;
@@ -206,6 +208,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/me', [ProfileController::class, 'show']);
     Route::patch('/me', [ProfileController::class, 'update']);
     Route::put('/me/password', [ProfileController::class, 'updatePassword']);
+    Route::get('/me/referral', [ReferralController::class, 'show']);
 
     // Email verification notification
     Route::post('/email/verification-notification', [EmailVerificationController::class, 'sendNotification'])
@@ -498,6 +501,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('properties/{property}/approve', [AdminPropertyController::class, 'approve'])->whereNumber('property');
             Route::post('properties/{property}/reject', [AdminPropertyController::class, 'reject'])->whereNumber('property');
             Route::post('properties/{property}/revoke', [AdminPropertyController::class, 'revoke'])->whereNumber('property');
+        });
+        // 8.4 referrals (#43)
+        Route::middleware('permission:referrals.view')->group(function () {
+            Route::get('referrals', [AdminReferralController::class, 'index']);
+            Route::get('referrals/{referral}', [AdminReferralController::class, 'show'])->whereNumber('referral');
         });
         // 8.3 coupons (#42)
         Route::middleware('permission:coupons.manage')->group(function () {

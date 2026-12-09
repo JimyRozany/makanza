@@ -8,7 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Resources\UserResource;
 use App\Models\LandlordProfile;
+use App\Models\ReferralCode;
 use App\Models\User;
+use App\Services\ReferralService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
@@ -20,6 +22,8 @@ class RegisterController extends Controller
     /**
      * Handle user registration.
      */
+    public function __construct(private ReferralService $referrals) {}
+
     public function __invoke(RegisterRequest $request): JsonResponse
     {
         $validated = $request->validated();
@@ -35,6 +39,13 @@ class RegisterController extends Controller
             ]);
 
             $user->assignRole($validated['role']);
+
+            if (! empty($validated['referral_code'])) {
+                $code = ReferralCode::query()->where('code', mb_strtoupper(trim($validated['referral_code'])))->where('is_active', true)->first();
+                if ($code !== null) {
+                    $this->referrals->attach($user, $code);
+                }
+            }
 
             if ($validated['role'] === 'landlord') {
                 LandlordProfile::create([

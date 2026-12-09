@@ -15,6 +15,7 @@ class RentalService
         private StatusHistoryRecorder $historyRecorder,
         private AuditLogger $auditLogger,
         private Notifier $notifier,
+        private ReferralService $referrals,
     ) {}
 
     public function activate(Rental $rental, ?User $actor = null, bool $system = false): Rental
@@ -28,6 +29,7 @@ class RentalService
             $locked->forceFill(['status' => RentalStatus::Active, 'activated_at' => now()])->save();
             $this->historyRecorder->record($locked, RentalStatus::Upcoming->value, RentalStatus::Active->value, $actor?->id, 'Rental start date reached.', 'rental', $system);
             $this->notifier->send($locked->student, 'rental.started', 'Rental started', 'Your rental is now active.', ['rental_id' => $locked->id]);
+            $this->referrals->onRentalEvent($locked, 'rental_started');
 
             return $locked->refresh();
         });

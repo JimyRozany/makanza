@@ -19,6 +19,12 @@ class SettingsRegistry
             'commission.due_trigger' => ['group' => 'commission', 'type' => 'enum', 'default' => null, 'rules' => ['nullable', 'in:rental_created,rental_started,rental_ended']],
             'commission.due_after_days' => ['group' => 'commission', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:0', 'max:365']],
 
+            'referral.qualify_on' => ['group' => 'referral', 'type' => 'enum', 'default' => 'rental_started', 'rules' => ['required', 'in:rental_created,rental_started']],
+            'referral.reward_type' => ['group' => 'referral', 'type' => 'enum', 'default' => null, 'rules' => ['nullable', 'in:fixed,percent']],
+            'referral.reward_value' => ['group' => 'referral', 'type' => 'decimal', 'default' => null, 'rules' => ['nullable', 'string', 'regex:/^\d{1,11}(\.\d{1,3})?$/']],
+            'referral.reward_currency' => ['group' => 'referral', 'type' => 'string', 'default' => null, 'rules' => ['nullable', 'string', 'size:3', 'exists:currencies,code']],
+            'referral.reward_valid_days' => ['group' => 'referral', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:1', 'max:3650']],
+
             'booking.expiry_days' => ['group' => 'booking', 'type' => 'integer', 'default' => 14, 'rules' => ['required', 'integer', 'min:1', 'max:365']],
             'booking.require_student_profile' => ['group' => 'booking', 'type' => 'boolean', 'default' => true, 'rules' => ['required', 'boolean']],
             'booking.require_verified_student' => ['group' => 'booking', 'type' => 'boolean', 'default' => false, 'rules' => ['required', 'boolean']],
@@ -71,7 +77,7 @@ class SettingsRegistry
     /** @return list<string> */
     public function adminGroups(): array
     {
-        return ['general', 'booking', 'rental', 'payment', 'notification', 'files', 'retention', 'maintenance', 'support', 'registration', 'property', 'listing', 'student_profile'];
+        return ['general', 'booking', 'rental', 'payment', 'notification', 'files', 'retention', 'maintenance', 'support', 'registration', 'property', 'listing', 'student_profile', 'referral'];
     }
 
     /** Stored value, or the registry default when the key has not been set. */

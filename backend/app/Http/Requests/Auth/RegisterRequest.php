@@ -3,9 +3,17 @@
 namespace App\Http\Requests\Auth;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class RegisterRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('referral_code'))) {
+            $this->merge(['referral_code' => mb_strtoupper(trim($this->input('referral_code'))) ?: null]);
+        }
+    }
+
     public function authorize(): bool
     {
         return true;
@@ -20,6 +28,8 @@ class RegisterRequest extends FormRequest
             'role' => ['required', 'string', 'in:tenant,landlord'],
             'phone' => ['nullable', 'string', 'max:32'],
             'locale' => ['nullable', 'string', 'in:en,ar'],
+            // 8.4: optional referral code of an active code owner (students only).
+            'referral_code' => ['nullable', 'string', 'max:20', 'prohibited_unless:role,tenant', Rule::exists('referral_codes', 'code')->where('is_active', true)],
         ];
     }
 }
