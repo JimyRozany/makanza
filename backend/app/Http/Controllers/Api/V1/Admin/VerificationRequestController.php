@@ -25,20 +25,24 @@ class VerificationRequestController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $unknown = array_diff(array_keys((array) $request->query('filter', [])), ['status', 'type']);
+        $unknown = array_diff(array_keys((array) $request->query('filter', [])), ['status', 'type', 'subject_type', 'subject_id']);
         if ($unknown !== []) {
             throw ValidationException::withMessages(['filter' => [__('Unknown filter: :name.', ['name' => implode(', ', $unknown)])]]);
         }
         $request->validate([
             'filter.status' => ['nullable', Rule::in(VerificationRequest::STATUSES)],
             'filter.type' => ['nullable', Rule::in(VerificationRequest::TYPES)],
+            'filter.subject_type' => ['nullable', 'required_with:filter.subject_id', Rule::in(['user', 'property'])],
+            'filter.subject_id' => ['nullable', 'integer', 'min:1'],
         ]);
         $filter = (array) $request->query('filter', []);
 
         $page = $this->visible($request)
-            ->with(['subject', 'submitter', 'reviewer'])
+            ->with(['subject', 'submitter', 'reviewer', 'documents'])
             ->when($filter['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
             ->when($filter['type'] ?? null, fn (Builder $query, string $type) => $query->where('type', $type))
+            ->when($filter['subject_type'] ?? null, fn (Builder $query, string $subjectType) => $query->where('subject_type', $subjectType))
+            ->when($filter['subject_id'] ?? null, fn (Builder $query, string $subjectId) => $query->where('subject_id', (int) $subjectId))
             ->latest('id')
             ->paginate(ApiResponse::perPage($request));
 

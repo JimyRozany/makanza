@@ -130,6 +130,9 @@ test('the queue and documents follow the subject permission', function () {
     expect(AuditLog::query()->where('action', 'verification.document_downloaded')->exists())->toBeTrue();
     $this->getJson('/api/v1/admin/verification-requests?filter[status]=pending&filter[type]=student')->assertOk()->assertJsonCount(1, 'data');
     $this->getJson('/api/v1/admin/verification-requests?filter[foo]=1')->assertUnprocessable();
+    $this->getJson("/api/v1/admin/verification-requests?filter[subject_type]=user&filter[subject_id]={$student->id}")->assertOk()
+        ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $userRequest);
+    $this->getJson('/api/v1/admin/verification-requests?filter[subject_type]=user&filter[subject_id]=999999')->assertOk()->assertJsonCount(0, 'data');
 });
 
 test('anonymization removes the documents but keeps the decision', function () {

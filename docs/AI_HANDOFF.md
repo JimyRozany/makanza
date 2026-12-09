@@ -855,3 +855,17 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Verified: pint; `php artisan test --compact` 256 passed / 2058 assertions.
 
 **Next task:** 7.2-E Stage D — check which target screens exist (admin verification queue, student/owner verification upload) and connect them; then 7.3.
+
+## 7.2-E Stage D (partial) — admin verification review (2026-12-09)
+- Not committed yet. Backend: `Admin/VerificationRequestController` (`filter[subject_type]`, `filter[subject_id]`, documents eager-loaded in list), test extended. Frontend (`mohamed-gamal`): `src/lib/api/admin.ts` (`verificationsOf`, `decideVerification`, `verificationDocumentPath`), `src/lib/admin/labels.ts` (`VREQ_ST`, `VREQ_TYPE`), `src/components/admin/people/LivePeople.tsx` (`VerificationPanel` + reject/ask prompts).
+- Dev DB: verification request 1 (tenant4, `needs_info`, note "Browser check 7.2-E: back side missing"); tenant4 profile verification is now `pending`.
+- Gaps: no screen for students/owners to upload documents (BACKEND READY / FRONTEND SCREEN MISSING); property ownership requests have no admin surface yet (properties drawer); no separate queue page (the Owners/Students "Awaiting verification" tab lists accounts by profile status).
+
+**Next task:** owner decision on the missing upload screens (student profile / owner profile section); then 7.3.
+
+## 7.2-E Stage D — student/owner upload (2026-12-09, D80)
+- Not committed yet (frontend `mohamed-gamal`): new `src/lib/api/verification.ts`, `src/components/portal/VerificationCard.tsx`; mounted in `src/components/student/Profile.tsx` and `src/components/owner/Profile.tsx`.
+- Dev DB: tenant4 now has request 2 (`pending`) besides request 1 (`needs_info`).
+- Not checked in the browser: an owner submission end to end (UI options only); approve/reject buttons in the admin drawer. Property ownership requests still have no admin surface (properties drawer) — next small task.
+
+**Next task:** admin review of property ownership requests in the admin property drawer (`properties.verify`); then 7.3.
