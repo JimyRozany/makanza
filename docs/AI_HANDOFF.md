@@ -812,3 +812,13 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Note: the history note for an invite is the backend text "invited" (not translated).
 
 **Next task:** 7.2-D backend — `login_history` + `user_activities` (D39), `GET /admin/users/{id}/activity`, `GET /admin/login-history`. 7.2-C waits for the Q26 retention decision.
+
+## 7.2-D backend — login history and user activity (2026-12-09)
+- Not committed yet. New: migrations `2026_12_09_192817_create_login_history_table.php`, `2026_12_09_192818_create_user_activities_table.php` (DATABASE.md #37 columns/indexes); models `LoginHistory`, `UserActivity` (append-only); services `LoginHistoryRecorder`, `UserActivityRecorder` (hooks `created` of Booking, Review, MaintenanceRequest, SupportCase from `AppServiceProvider`); controller `Admin/UserActivityController`; tests `tests/Feature/Api/V1/AdminUserActivityTest.php` (7).
+- Changed: `Auth/LoginController` (login, failed, logout), `Auth/TokenController` (token_issued, failed), `Auth/PasswordResetController` (password_reset), `UserStatusService` (token_revoked when suspend/block deleted tokens), `AppServiceProvider` (auth limiter records `locked_out`, then throws the same 429), `RoleAndPermissionSeeder` (+`login_history.view`), `routes/api/v1.php` (2 routes), `routes/console.php` (`activity:prune`, daily 02:30).
+- Choices to confirm later: the first activity set is the four "created by the user" events above; failed sign-ins of suspended/blocked accounts are logged as `failed`; unknown emails are stored only as a SHA-256 hash.
+- Dev DB: migrated (rollback + re-migrate checked on SQLite dev), `RoleAndPermissionSeeder` re-run. MySQL 8 migration not checked.
+- Finding for 7.2-C: `retention.user_anonymize_after_days` already exists as a setting (unset = job does nothing), so delete + anonymization can be built now and stays inert until the owner sets the period (Q26).
+- Verified: pint; `php artisan test --compact` 246 passed / 1973 assertions.
+
+**Next task:** 7.2-D Stage D — activity tab in the user drawer and a login-history view (check which existing admin screen fits: Activity Logs); or 7.2-C backend (delete + anonymization job, inert until Q26).

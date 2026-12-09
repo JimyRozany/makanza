@@ -552,9 +552,9 @@ Indexes: (type,status,created_at), (assigned_to,status), (opened_by), (against_u
 ### device_tokens [implemented 6.3, 6, #36]
 `user_id` FK users CASCADE · `platform` ENUM('ios','android','web') · `token` TEXT (encrypted cast) · `token_hash` CHAR(64) UNIQUE · `device_name` VARCHAR(100) null · `app_version` VARCHAR(30) null · `locale` VARCHAR(5) null · `last_used_at`, `revoked_at` null. Index (user_id,revoked_at). API contract only; the mobile app is built elsewhere. `DELETE` sets `revoked_at` (soft revoke); registering the same token again by the same user clears it. A token already held by another user is answered `404` (no ownership leak). Max active tokens per user: `config('push.max_devices_per_user')` (default 20).
 
-### login_history [new, 7, #37]
+### login_history [done, 7, #37]
 `user_id` FK users SET NULL null · `identifier_hash` CHAR(64) null (hash of the attempted email for unknown users) · `event` ENUM('login','logout','failed','token_issued','token_revoked','password_reset','locked_out') · `guard` VARCHAR(20) · `ip_address` VARCHAR(45) · `user_agent` VARCHAR(255) · `request_id` CHAR(36) · `created_at`. Indexes (user_id,created_at), (event,created_at), (ip_address,created_at). Append-only; pruned by retention setting.
-### user_activities [new, 7, #37]
+### user_activities [done, 7, #37]
 `user_id` FK users RESTRICT · `action` VARCHAR(100) (e.g. `booking.created`) · `subject_type`, `subject_id` null · `metadata` JSON null (ids only, no PII) · `created_at`. Indexes (user_id,created_at), (action,created_at). Append-only; pruned by retention.
 ### verification_requests [new, 7, #38]
 `subject_type` ENUM('user','property') · `subject_id` · `type` VARCHAR(30) (`student`, `owner_identity`, `property_ownership`) · `status` ENUM('pending','approved','rejected','needs_info') · `submitted_by` FK users · `reviewed_by` FK null · `reviewed_at` · `review_note` VARCHAR(500) null. Indexes (status,created_at), (subject_type,subject_id,type). One pending request per subject+type is checked in the service under a lock on the subject row (no portable DB guard).
@@ -718,7 +718,7 @@ Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is re
 | 34 | `support_cases`, `support_case_messages`, `support_case_attachments` | 6 | implemented 2026-12-03; owner migration/test verification passed |
 | 35 | `notification_templates`, `notification_broadcasts`, `notification_deliveries` | 6 | planned |
 | 36 | `device_tokens` | 6 | planned |
-| 37 | `login_history`, `user_activities` | 7 | planned |
+| 37 | `login_history`, `user_activities` | 7 | done (2026-12-09, 7.2-D) |
 | 38 | `verification_requests`, `verification_documents` | 7 | planned |
 | 39 | `report_exports` | 7 | planned |
 | 40 | `cms_pages`, `faqs`, `banners`, `contact_messages` | 8 | planned |

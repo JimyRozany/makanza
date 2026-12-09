@@ -2,9 +2,14 @@
 
 namespace App\Providers;
 
+use App\Contracts\PushSender;
 use App\Models\Bed;
 use App\Models\Booking;
 use App\Models\Commission;
+use App\Models\Conversation;
+use App\Models\DeviceToken;
+use App\Models\MaintenanceAttachment;
+use App\Models\MaintenanceRequest;
 use App\Models\NearbyPlace;
 use App\Models\Property;
 use App\Models\PropertyUnit;
@@ -13,19 +18,22 @@ use App\Models\Rental;
 use App\Models\RentalContract;
 use App\Models\RentalListing;
 use App\Models\RentPayment;
+use App\Models\Review;
 use App\Models\Room;
-use App\Models\User;
-use App\Models\ViewingAppointment;
-use App\Models\Conversation;
-use App\Models\MaintenanceRequest;
-use App\Models\MaintenanceAttachment;
 use App\Models\SupportCase;
 use App\Models\SupportCaseAttachment;
+use App\Models\User;
+use App\Models\ViewingAppointment;
 use App\Policies\ConversationPolicy;
+use App\Services\LoginHistoryRecorder;
+use App\Services\Push\LogPushSender;
+use App\Services\Push\NullPushSender;
+use App\Services\UserActivityRecorder;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -41,9 +49,9 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // Push provider boundary (Q28): `log` (default) or `null`; a real provider plugs in here.
-        $this->app->bind(\App\Contracts\PushSender::class, fn () => match (config('push.driver')) {
-            'null' => new \App\Services\Push\NullPushSender,
-            default => new \App\Services\Push\LogPushSender,
+        $this->app->bind(PushSender::class, fn () => match (config('push.driver')) {
+            'null' => new NullPushSender,
+            default => new LogPushSender,
         });
     }
 
@@ -63,7 +71,7 @@ class AppServiceProvider extends ServiceProvider
             'nearby_place' => NearbyPlace::class,
             'booking' => Booking::class,
             'rental' => Rental::class,
-            'review' => \App\Models\Review::class,
+            'review' => Review::class,
             'rent_payment' => RentPayment::class,
             'commission' => Commission::class,
             'refund' => Refund::class,
@@ -71,6 +79,9 @@ class AppServiceProvider extends ServiceProvider
             'support_case' => SupportCase::class,
             'appointment' => ViewingAppointment::class,
         ]);
+
+        // 7.2-D: user activity feed (D39).
+        UserActivityRecorder::listen();
 
         // Email links must open the Next.js website, not the API.
         ResetPassword::createUrlUsing(function (object $notifiable, string $token): string {
@@ -110,7 +121,7 @@ class AppServiceProvider extends ServiceProvider
             ->findOrFail($value));
 
         // A device resolves only for its owner (someone else's id = 404).
-        Route::bind('myDevice', fn (string $value) => \App\Models\DeviceToken::query()
+        Route::bind('myDevice', fn (string $value) => DeviceToken::query()
             ->where('user_id', request()->user()->id)->findOrFail($value));
 
         // Admin routes intentionally resolve unscoped models; permission middleware and
@@ -194,7 +205,14 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('auth', function (Request $request) {
             $email = (string) $request->input('email', '');
 
-            return Limit::perMinute(10)->by($email.'|'.$request->ip());
+            return Limit::perMinute(10)->by($email.'|'.$request->ip())
+                ->response(function (Request $request, array $headers) use ($email) {
+                    // 7.2-D: record the lock-out (hashed email when the account is unknown), then answer 429 as before.
+                    $user = $email !== '' ? User::query()->where('email', $email)->first() : null;
+                    app(LoginHistoryRecorder::class)->record('locked_out', $user, 'web', $email !== '' ? $email : null);
+
+                    throw new ThrottleRequestsException('Too Many Attempts.', null, $headers);
+                });
         });
 
         // Default API rate limiter

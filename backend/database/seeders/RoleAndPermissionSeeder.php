@@ -49,6 +49,7 @@ class RoleAndPermissionSeeder extends Seeder
             'users.block',
             'users.verify',
             'users.view_activity',
+            'login_history.view',
             'users.view_sensitive',
             'dashboard.financial',
             'bookings.view_all',

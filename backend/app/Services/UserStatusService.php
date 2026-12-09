@@ -17,6 +17,7 @@ class UserStatusService
     public function __construct(
         private StatusHistoryRecorder $historyRecorder,
         private AuditLogger $auditLogger,
+        private LoginHistoryRecorder $loginHistory,
     ) {}
 
     public function suspend(User $user, User $actor, string $reason): User
@@ -57,7 +58,9 @@ class UserStatusService
             $this->auditLogger->record($action, $locked, ['status' => $from->value], array_filter(['status' => $to->value, 'reason' => $reason]), $actor);
 
             if (in_array($to, [UserStatus::Suspended, UserStatus::Blocked], true)) {
-                $locked->tokens()->delete();
+                if ($locked->tokens()->delete() > 0) {
+                    $this->loginHistory->record('token_revoked', $locked, 'sanctum');
+                }
             }
 
             return $locked->refresh();

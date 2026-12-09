@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Services\LoginHistoryRecorder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -21,19 +22,22 @@ class LoginController extends Controller
     /**
      * Handle user login.
      */
-    public function login(LoginRequest $request): JsonResponse
+    public function login(LoginRequest $request, LoginHistoryRecorder $history): JsonResponse
     {
         $credentials = $request->validated();
 
         $user = User::where('email', $credentials['email'])->first();
 
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
+            $history->record('failed', $user, 'web', $credentials['email']);
+
             throw ValidationException::withMessages([
                 'email' => ['Invalid credentials.'],
             ]);
         }
 
         if (in_array($user->status, [UserStatus::Suspended, UserStatus::Deactivated, UserStatus::Blocked], true)) {
+            $history->record('failed', $user, 'web');
             $blocked = $user->status === UserStatus::Blocked;
             throw new ApiException(
                 $blocked ? 'account_blocked' : 'account_suspended',
@@ -45,6 +49,7 @@ class LoginController extends Controller
         $user->forceFill(['last_login_at' => now()])->save();
 
         Auth::login($user, $request->boolean('remember', false));
+        $history->record('login', $user, 'web');
 
         return (new UserResource($user->load('landlordProfile')))
             ->response()
@@ -54,7 +59,7 @@ class LoginController extends Controller
     /**
      * Handle user logout.
      */
-    public function logout(Request $request): Response
+    public function logout(Request $request, LoginHistoryRecorder $history): Response
     {
         $user = $request->user();
 
@@ -63,6 +68,9 @@ class LoginController extends Controller
         $token = $user?->currentAccessToken();
         if ($token instanceof PersonalAccessToken) {
             $token->delete();
+        }
+        if ($user) {
+            $history->record('logout', $user, $token instanceof PersonalAccessToken ? 'sanctum' : 'web');
         }
 
         // Invalidate web session if present

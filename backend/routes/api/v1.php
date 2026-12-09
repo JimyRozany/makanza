@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\V1\Admin\RentPaymentController as AdminRentPaymentC
 use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Api\V1\Admin\SupportCaseController as AdminSupportCaseController;
 use App\Http\Controllers\Api\V1\Admin\UniversityController as AdminUniversityController;
+use App\Http\Controllers\Api\V1\Admin\UserActivityController;
 use App\Http\Controllers\Api\V1\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
@@ -198,6 +199,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('users', [AdminUserController::class, 'index']);
             Route::get('users/{user}', [AdminUserController::class, 'show'])->whereNumber('user');
         });
+        Route::get('users/{user}/activity', [UserActivityController::class, 'activity'])->whereNumber('user')->middleware('permission:users.view_activity');
+        Route::get('login-history', [UserActivityController::class, 'loginHistory'])->middleware('permission:login_history.view');
         Route::post('users', [AdminUserController::class, 'store'])->middleware(['permission:users.create', 'throttle:writes']);
         Route::patch('users/{user}', [AdminUserController::class, 'update'])->whereNumber('user')->middleware(['permission:users.update', 'throttle:writes']);
         Route::middleware(['permission:users.manage', 'throttle:writes'])->group(function () {

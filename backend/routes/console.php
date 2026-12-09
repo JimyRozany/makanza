@@ -1,39 +1,58 @@
 <?php
 
+use App\Jobs\SendNotificationBroadcast;
+use App\Models\LoginHistory;
+use App\Models\UserActivity;
+use App\Services\BookingService;
+use App\Services\NotificationBroadcastService;
+use App\Services\RentalService;
+use App\Services\RentPaymentService;
+use App\Support\SettingsRegistry;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
 // Phase 5 scheduled lifecycle jobs. Each service method is idempotent and row-locked.
-Artisan::command('bookings:expire', function (\App\Services\BookingService $s) {
+Artisan::command('bookings:expire', function (BookingService $s) {
     $this->info('Expired bookings: '.$s->expirePastDue());
 })->purpose('Expire pending bookings past their deadline');
 
-Artisan::command('rentals:activate', function (\App\Services\RentalService $s) {
+Artisan::command('rentals:activate', function (RentalService $s) {
     $this->info('Activated rentals: '.$s->activateDueRentals());
 })->purpose('Activate rentals whose start date has arrived');
 
-Artisan::command('rentals:end', function (\App\Services\RentalService $s) {
+Artisan::command('rentals:end', function (RentalService $s) {
     $this->info('Ended rentals: '.$s->endDueRentals());
 })->purpose('End rentals whose end date has passed');
 
-Artisan::command('payments:mark-overdue', function (\App\Services\RentPaymentService $s) {
+Artisan::command('payments:mark-overdue', function (RentPaymentService $s) {
     $this->info('Overdue payments: '.$s->markOverdue());
 })->purpose('Mark unpaid rent payments past due date as overdue');
 
-Artisan::command('notifications:dispatch-scheduled', function (\App\Services\NotificationBroadcastService $s) {
+Artisan::command('activity:prune', function (SettingsRegistry $settings) {
+    // 7.2-D: retention for login_history / user_activities (unset setting = keep everything).
+    foreach (['retention.login_history_days' => LoginHistory::class, 'retention.activity_days' => UserActivity::class] as $key => $model) {
+        $days = $settings->value($key);
+        $deleted = is_int($days) && $days > 0 ? $model::query()->where('created_at', '<', now()->subDays($days))->delete() : 0;
+        $this->info("{$key}: ".(is_int($days) ? "{$deleted} deleted" : 'unset, nothing deleted'));
+    }
+})->purpose('Delete login history and user activity older than the retention settings');
+
+Artisan::command('notifications:dispatch-scheduled', function (NotificationBroadcastService $s) {
     $ids = $s->dueScheduledIds();
     foreach ($ids as $id) {
-        \App\Jobs\SendNotificationBroadcast::dispatch($id);
+        SendNotificationBroadcast::dispatch($id);
     }
     $this->info('Dispatched broadcasts: '.count($ids));
 })->purpose('Dispatch scheduled notification broadcasts that are due');
 
-\Illuminate\Support\Facades\Schedule::command('notifications:dispatch-scheduled')->everyMinute()->withoutOverlapping();
-\Illuminate\Support\Facades\Schedule::command('bookings:expire')->everyFiveMinutes()->withoutOverlapping();
-\Illuminate\Support\Facades\Schedule::command('rentals:activate')->hourly()->withoutOverlapping();
-\Illuminate\Support\Facades\Schedule::command('rentals:end')->hourly()->withoutOverlapping();
-\Illuminate\Support\Facades\Schedule::command('payments:mark-overdue')->dailyAt('01:00')->withoutOverlapping();
+Schedule::command('notifications:dispatch-scheduled')->everyMinute()->withoutOverlapping();
+Schedule::command('bookings:expire')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('rentals:activate')->hourly()->withoutOverlapping();
+Schedule::command('rentals:end')->hourly()->withoutOverlapping();
+Schedule::command('payments:mark-overdue')->dailyAt('01:00')->withoutOverlapping();
+Schedule::command('activity:prune')->dailyAt('02:30')->withoutOverlapping();
