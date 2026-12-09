@@ -877,3 +877,10 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - 7.2 is complete (A–E); browser checks recorded above.
 
 **Next task:** 7.3 — admin screens on live data (start with properties: list/detail/approve/reject/revoke, matrix 3.14).
+
+## 7.3-A — admin properties live (2026-12-09)
+- Not committed yet (frontend `mohamed-gamal`): new `src/components/admin/props/LiveProperties.tsx`; `src/lib/api/admin.ts` (`adminProperties`, `adminProperty`, `propertyApproval`, `propertyFeature`); `src/lib/admin/labels.ts` (`PROP_API_ST`); routes `app/[lang]/admin/properties/page.tsx` and `[id]/page.tsx` now use the live screen (old mock ids just show the list); the ownership queue moved from the mock `screens/Properties.tsx` into the live screen. No backend change.
+- The mock `AdminProperties`/`AdminPropertyDetail` components stay in `screens/Properties.tsx` but are no longer routed.
+- Not checked in the browser: approve / reject / revoke saving (only the reason check); a staff role without `properties.approve`.
+
+**Next task:** 7.3-B — next admin screen on live data (bookings/requests, matrix rows for admin requests & rentals), or property create/edit/archive (3.15) if the owner prefers.
