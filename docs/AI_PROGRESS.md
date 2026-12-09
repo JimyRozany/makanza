@@ -5,6 +5,7 @@
 **Current phase:** Phase 6 complete; Phase 7 is next after recording the XLSX/PDF library decisions.
 
 ## Stage A — Phase 1–6 frontend integration (2026-12-07)
+- **7.1 Stage D (2026-12-09):** admin Overview connected — new live block (`components/admin/overview/live.tsx`, client in `lib/api/admin.ts`) above the mock design cards (still labelled). Browser: admin sees KPIs, growth (30 days/12 weeks/12 months), recent activity; support agent sees no revenue/activity (permissions). `tsc` 0, build 0. 7.1 marked done. Next: 7.2.
 - **7.1 backend (2026-12-09):** admin dashboard completed (derived property status counts, recent activity from audit logs with `audit_logs.view` — D77, 60 s cache per D53) and new `GET /admin/dashboard/growth` (day/week/month). 5 new tests; suite 229/1835 passed. Commits before this: frontend `mohamed-gamal` branch, backend repo `main` c2c1b82. Next: Stage D for 7.1 (connect admin overview screen).
 - **Stage B accepted (2026-12-09, D76):** owner accepted the Phase 1–6 closure report. Stage C (Phase 7 backend) may start; PD1/PD2 library approval first for 7.4 exports.
 - **G14 decision (2026-12-09):** owner chose "treat 404 as no public reviews". `lib/owner/sync.ts` maps only a 404 from `GET /listings/{slug}/reviews` to an empty list; other errors still show. Rechecked in the browser as landlord: no banner; tsc 0. Next: owner acceptance of Stage B.

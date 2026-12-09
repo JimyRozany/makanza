@@ -772,3 +772,11 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Note: the cache means dashboard counts can lag up to 60 s after a change.
 
 **Next task:** 7.1 Stage D — connect the admin Overview screen in `jebril frontend/makanza` (currently mock, D71) to `GET /admin/dashboard` and `/admin/dashboard/growth`; keep the mock label on anything the API does not cover. Then 7.2.
+
+## 7.1 Stage D — admin Overview connected (2026-12-09)
+- Frontend (`jebril frontend/makanza`, branch `mohamed-gamal`, not committed yet): `src/lib/api/admin.ts` (types + `adminDashboard`, `adminGrowth`), new `src/components/admin/overview/live.tsx` (`LiveOverview`: people, supply, bookings, collected commissions per currency, growth chart with day/week/month, recent activity), `src/components/admin/screens/Overview.tsx` (mounts it; the design cards below are now labelled "Everything below: mock data").
+- Shows only what the API returns: revenue appears only with `dashboard.financial`, activity only with `audit_logs.view` (D77); a 403 on `/admin/dashboard` hides the live block; other errors show the standard LoadState retry.
+- Verified: `npx tsc --noEmit` 0; `npm run build` 0 (143 pages); browser on the dev API as admin (EN) and support agent (AR, RTL). Not covered: the dashboard 60 s cache lag, a staff role with no `dashboard.view`.
+- Remaining mock on the Overview: period comparisons, rent recorded, listings health, rental activity, geo, flags — they need later endpoints (7.3/7.4).
+
+**Next task:** 7.2 — user management (backend first), per `IMPLEMENTATION_PLAN.md`.
