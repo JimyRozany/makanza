@@ -884,3 +884,10 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Not checked in the browser: approve / reject / revoke saving (only the reason check); a staff role without `properties.approve`.
 
 **Next task:** 7.3-B — next admin screen on live data (bookings/requests, matrix rows for admin requests & rentals), or property create/edit/archive (3.15) if the owner prefers.
+
+## 7.3-B — admin requests & rentals live (2026-12-09)
+- Not committed yet (frontend `mohamed-gamal`): new `src/components/admin/props/LiveBookings.tsx`; `src/lib/api/admin.ts` (bookings, rentals, contracts calls); `src/lib/admin/labels.ts` (`BOOKING_API_ST`, `RENTAL_API_ST`, `CONTRACT_API_ST`); routes `app/[lang]/admin/requests/page.tsx` and `rentals/page.tsx`. No backend change.
+- The mock `AdminRequests` / `AdminRentals` stay in `screens/Properties.tsx` but are no longer routed.
+- Gaps: no admin appointments (viewing) API; admin rental cancel reuses the D63 reason codes.
+
+**Next task:** 7.3-C — admin money screens on live data (rent payments 5.23, commissions 5.25, refunds 5.27).
