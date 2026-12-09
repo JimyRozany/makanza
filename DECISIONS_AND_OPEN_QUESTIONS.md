@@ -91,6 +91,7 @@ Product identity: **student housing platform** (re-planned from a generic rental
 | D78 | **Decided (owner, 2026-12-09, answers Q26):** retention defaults — anonymize deleted students/owners **365 days** after delete; `login_history` **180 days**; `user_activities` **365 days**; exports **7 days**; verification documents are **kept while the account exists** and removed with the account's anonymization (7.2-E). Stored as `SettingsRegistry` defaults (`retention.*`), still changeable in settings | Q26 |
 | D79 | **Decided (owner, 2026-12-09, 7.2-E):** owners submit through `GET/POST /landlord/verification-requests` (types `owner_identity`, `property_ownership` + own `property_id`), same shape as the student endpoint. A property counts as verified when its latest `property_ownership` request is approved — no new column on `properties`. Documents: PDF/JPEG/PNG, ≤5 MB (`media.max_size_kb`), 1–5 per request; images re-encoded (min 800×600, same as other uploads). `needs_info` keeps the profile `pending`; the user submits a new request. A `pending` account may use its verification endpoints | Q7, D37 |
 | D80 | **Decided (owner, 2026-12-09, 7.2-E Stage D):** approved a new "Verification" card on the existing student profile (`/dashboard/profile`) and owner profile (`/owner/profile`) pages, in the same card design: lists the user's requests (status, review note) and sends a new one (owner chooses identity or a property). No new page/route | D37, D79 |
+| D81 | **Decided (owner, 2026-12-10, Phase 7 start):** (1) **PD1 XLSX = `phpoffice/phpspreadsheet`** (owner choice over the streaming writer; exports write in chunks and use cell caching to limit memory). (2) **PD2 PDF = `mpdf/mpdf`** (Arabic/RTL shaping, summary reports only per Q31). (3) Export requests and the "My exports" list live **inside the existing Analytics page** (no new page). (4) **New page `/admin/files`** approved for the 7.6 file catalog, in the admin design, gated by `files.view`. (5) Add **read-only** `GET /admin/appointments` and `GET /admin/appointments/{id}` (`bookings.view_all|requests.view_all`) so the admin Requests screen can show viewings; admins do not change appointments. (6) Admins **review only** properties (approve/reject/revoke/feature); no admin create/edit/archive of properties or units. (7) The Admins & permissions screen shows the **real backend permissions grouped by section** with checkboxes, in the same design. (8) Settings fields in the design with no backend key stay visible, disabled, marked "not available yet" (D67 pattern). | 7.3–7.7 |
 
 ## B. Open questions
 
@@ -142,8 +143,8 @@ Nothing is added in this documentation task. These are *anticipated* needs; the 
 
 | # | Need | Reason | Candidate approach | Decide at |
 |---|---|---|---|---|
-| PD1 | XLSX export | Requirement 14 (Excel export) | a streaming XLSX writer (low memory) | start of Phase 7 |
-| PD2 | PDF export | Requirement 14 (PDF export) | an HTML-to-PDF library, summary reports only | start of Phase 7 |
+| PD1 | XLSX export | Requirement 14 (Excel export) | **Decided D81: `phpoffice/phpspreadsheet`** | start of Phase 7 |
+| PD2 | PDF export | Requirement 14 (PDF export) | **Decided D81: `mpdf/mpdf`**, summary reports only | start of Phase 7 |
 | PD3 | Safe Markdown rendering on the website | D48, CMS pages | a Markdown renderer with raw HTML disabled | start of Phase 8 (Phase 4 uses placeholder text) |
 | PD4 | Push provider SDK | D43 | none now (interface + `log` driver) | after Q28 |
 | PD5 | i18n for the website (Arabic + English, RTL) | D54 | **Decided D57:** framework-native locale segments and server-side message objects; no added package | Phase 4 |
