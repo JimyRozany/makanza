@@ -839,3 +839,10 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Verified: pint; `php artisan test --compact` 250 passed / 1998 assertions; dev DB migrated.
 
 **Next task:** 7.2-C Stage D — "Delete" button in the user drawer (`users.delete`, confirm with optional reason, show 409 obligations); then 7.2-E verification requests.
+
+## 7.2-C Stage D — delete button (2026-12-09)
+- Frontend (branch `mohamed-gamal`, not committed yet): `src/lib/api/admin.ts` (`deleteUser`), `src/components/admin/people/LivePeople.tsx` (Delete in the drawer foot, `TextPrompt` with optional reason, list reloads after delete), `src/components/admin/people/UserForm.tsx` (obligation labels moved to exported `obligationText`, shared by edit and delete).
+- Dev DB: test account id 12 (`invite.check@example.test`) is now soft-deleted (anonymized after 365 days).
+- Verified: `tsc` 0, `npm run build` 0, browser as admin (refusal and success). Not checked: Arabic text in the browser; a staff role without `users.delete`.
+
+**Next task:** 7.2-E backend — verification requests + documents (`verification_requests`, private disk, approve/reject with `users.verify`/`properties.verify`; documents kept while the account exists, removed at anonymization per D78).
