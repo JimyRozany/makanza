@@ -64,7 +64,7 @@ class DashboardController extends Controller
         }
 
         $bookingStatuses = Booking::query()
-            ->whereHas('listing', fn ($query) => $query->where('created_by', $user->id))
+            ->whereHas('listing.unit.property', fn ($query) => $query->where('landlord_id', $user->id))
             ->select('status', DB::raw('count(*) as total'))
             ->groupBy('status')
             ->pluck('total', 'status')

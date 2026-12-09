@@ -1,11 +1,17 @@
 <?php
 
+use App\Enums\BookingStatus;
+use App\Enums\RentalListingStatus;
+use App\Enums\RentalStatus;
+use App\Models\Booking;
 use App\Models\Property;
 use App\Models\PropertyUnit;
 use App\Models\Rental;
 use App\Models\RentalListing;
 use App\Models\SupportCase;
 use Database\Seeders\RoleAndPermissionSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
@@ -19,13 +25,13 @@ beforeEach(function () {
         'rentable_type' => 'unit',
         'rentable_id' => $this->unit->id,
         'created_by' => $this->owner->id,
-        'status' => \App\Enums\RentalListingStatus::Published,
+        'status' => RentalListingStatus::Published,
         'published_at' => now(),
     ]);
-    $this->booking = \App\Models\Booking::factory()->create([
+    $this->booking = Booking::factory()->create([
         'rental_listing_id' => $this->listing->id,
         'tenant_id' => $this->student->id,
-        'status' => \App\Enums\BookingStatus::Completed,
+        'status' => BookingStatus::Completed,
     ]);
     $this->rental = Rental::factory()->create([
         'booking_id' => $this->booking->id,
@@ -34,7 +40,7 @@ beforeEach(function () {
         'property_id' => $this->property->id,
         'student_id' => $this->student->id,
         'owner_id' => $this->owner->id,
-        'status' => \App\Enums\RentalStatus::Active,
+        'status' => RentalStatus::Active,
     ]);
 });
 
@@ -131,4 +137,69 @@ test('type-scoped staff can assign message resolve reopen and close without leak
     $this->postJson("/api/v1/admin/support-cases/{$id}/status", [
         'status' => 'closed',
     ])->assertOk()->assertJsonPath('data.status', 'closed');
+});
+
+test('staff who are not a party can view a case and download its attachment through the admin routes', function () {
+    Storage::fake('private');
+    Sanctum::actingAs($this->student);
+    $id = $this->postJson('/api/v1/support-cases', [
+        'type' => 'ticket',
+        'subject' => 'Receipt question',
+        'description' => 'See the attached receipt.',
+    ])->assertCreated()->json('data.id');
+    $attachmentId = $this->post("/api/v1/support-cases/{$id}/attachments", [
+        'file' => UploadedFile::fake()->createWithContent('receipt.pdf', "%PDF-1.4\n%test\n"),
+    ], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+
+    Sanctum::actingAs(staffWithPermissions(['tickets.view']));
+    $this->getJson("/api/v1/admin/support-cases/{$id}")
+        ->assertOk()->assertJsonPath('data.id', $id);
+    $this->get("/api/v1/admin/support-attachments/{$attachmentId}/download")
+        ->assertOk();
+
+    Sanctum::actingAs(staffWithPermissions(['complaints.view']));
+    $this->getJson("/api/v1/admin/support-cases/{$id}")->assertForbidden();
+    $this->getJson("/api/v1/admin/support-attachments/{$attachmentId}/download")->assertForbidden();
+});
+
+test('case parties cannot write through the admin routes', function (string $action, array $payload) {
+    Sanctum::actingAs($this->student);
+    $id = $this->postJson('/api/v1/support-cases', [
+        'type' => 'ticket',
+        'subject' => 'Account help',
+        'description' => 'I need help with my account.',
+    ])->assertCreated()->json('data.id');
+
+    $this->postJson("/api/v1/admin/support-cases/{$id}/{$action}", $payload)->assertForbidden();
+    // The same answer for a case id that does not exist, so the route does not reveal which ids exist.
+    $this->postJson('/api/v1/admin/support-cases/999999/'.$action, $payload)->assertForbidden();
+
+    $case = SupportCase::findOrFail($id);
+    expect($case->messages()->count())->toBe(0)
+        ->and($case->attachments()->count())->toBe(0)
+        ->and($case->status->value)->toBe('open')
+        ->and($case->assigned_to)->toBeNull();
+})->with([
+    'messages' => ['messages', ['body' => 'Written as staff']],
+    'status' => ['status', ['status' => 'closed']],
+    'attachments' => ['attachments', []],
+    'assign' => ['assign', ['assignee_id' => 1]],
+]);
+
+test('staff need the manage permission of the case type to write to it', function () {
+    Storage::fake('private');
+    Sanctum::actingAs($this->student);
+    $id = $this->postJson('/api/v1/support-cases', [
+        'type' => 'ticket',
+        'subject' => 'Account help',
+        'description' => 'I need help with my account.',
+    ])->assertCreated()->json('data.id');
+
+    Sanctum::actingAs(staffWithPermissions(['complaints.view', 'complaints.manage']));
+    $this->postJson("/api/v1/admin/support-cases/{$id}/messages", ['body' => 'Wrong team'])->assertForbidden();
+    $this->post("/api/v1/admin/support-cases/{$id}/attachments", [
+        'file' => UploadedFile::fake()->createWithContent('note.pdf', "%PDF-1.4\n%test\n"),
+    ], ['Accept' => 'application/json'])->assertForbidden();
+
+    expect(SupportCase::findOrFail($id)->messages()->count())->toBe(0);
 });

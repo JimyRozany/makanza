@@ -77,3 +77,23 @@ test('admin report queue is permission gated and supports resolve or dismiss', f
     $this->postJson("/api/v1/admin/reports/{$id}/dismiss", ['note' => 'Duplicate'])
         ->assertStatus(422);
 });
+
+test('closed reports reject resolve and dismiss with the invalid_transition code', function () {
+    $closed = fn (string $status) => tap(AbuseReport::create([
+        'reporter_id' => $this->reporter->id,
+        'reportable_type' => 'property',
+        'reportable_id' => Property::factory()->create()->id,
+        'reason' => 'spam',
+    ]), fn (AbuseReport $report) => $report->forceFill(['status' => $status])->save());
+    $resolved = $closed('resolved');
+    $dismissed = $closed('dismissed');
+    Sanctum::actingAs(staffWithPermissions(['reports.view', 'reports.handle']));
+
+    foreach ([$resolved, $dismissed] as $report) {
+        $this->postJson("/api/v1/admin/reports/{$report->id}/resolve", ['note' => 'Again'])
+            ->assertUnprocessable()->assertJsonPath('code', 'invalid_transition');
+        $this->postJson("/api/v1/admin/reports/{$report->id}/dismiss")
+            ->assertUnprocessable()->assertJsonPath('code', 'invalid_transition');
+        expect($report->fresh()->status)->toBe($report->status);
+    }
+});

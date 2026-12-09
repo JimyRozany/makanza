@@ -249,6 +249,38 @@ test('admin moderation requires permission and records reasons, histories and au
         ->and(AuditLog::query()->where('auditable_type', 'listing')->where('auditable_id', $listing->id)->whereIn('action', ['listing.rejected', 'listing.approved', 'listing.suspended', 'listing.restored'])->count())->toBe(4);
 });
 
+test('owner cannot resume a listing an admin suspended, even after editing it, but the admin can restore it', function () {
+    createListingTestImage($this->property, $this->owner, $this->unit);
+    $listing = RentalListing::factory()->create([
+        'unit_id' => $this->unit->id,
+        'rentable_id' => $this->unit->id,
+        'created_by' => $this->owner->id,
+        'status' => RentalListingStatus::PendingReview,
+    ]);
+    app(ListingWorkflowService::class)->approve($listing, $this->admin);
+
+    Sanctum::actingAs($this->admin);
+    $this->postJson("/api/v1/admin/listings/{$listing->id}/suspend", ['reason' => 'Safety review required.'])
+        ->assertOk()->assertJsonPath('data.status', 'paused');
+
+    Sanctum::actingAs($this->owner);
+    $this->postJson("/api/v1/landlord/listings/{$listing->id}/resume")
+        ->assertUnprocessable()->assertJsonPath('code', 'invalid_transition');
+    $this->patchJson("/api/v1/landlord/listings/{$listing->id}", ['title' => 'Edited while suspended'])->assertOk();
+    $this->postJson("/api/v1/landlord/listings/{$listing->id}/resume")
+        ->assertUnprocessable()->assertJsonPath('code', 'invalid_transition');
+    expect($listing->refresh()->status)->toBe(RentalListingStatus::Paused);
+
+    Sanctum::actingAs($this->admin);
+    $this->postJson("/api/v1/admin/listings/{$listing->id}/restore")
+        ->assertOk()->assertJsonPath('data.status', 'published');
+
+    Sanctum::actingAs($this->owner);
+    $this->postJson("/api/v1/landlord/listings/{$listing->id}/pause")->assertOk();
+    $this->postJson("/api/v1/landlord/listings/{$listing->id}/resume")
+        ->assertOk()->assertJsonPath('data.status', 'published');
+});
+
 test('unit room and bed archiving is blocked while a matching non-terminal listing exists', function () {
     $roomUnit = PropertyUnit::factory()->create([
         'property_id' => $this->property->id,

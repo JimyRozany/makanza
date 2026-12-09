@@ -1,16 +1,21 @@
 <?php
 
 use App\Enums\RentalListingStatus;
+use App\Enums\RentalStatus;
 use App\Models\Booking;
+use App\Models\Commission;
 use App\Models\Currency;
 use App\Models\Property;
 use App\Models\PropertyUnit;
-use App\Models\RentPayment;
 use App\Models\Rental;
 use App\Models\RentalListing;
+use App\Models\RentPayment;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\CommissionService;
+use App\Support\SettingsRegistry;
 use Database\Seeders\RoleAndPermissionSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -51,7 +56,7 @@ function phase5Rental(Booking $booking, User $owner, array $dates = []): Rental
     ]);
     $r->assertSuccessful();
 
-    return Rental::query()->latest("id")->firstOrFail();
+    return Rental::query()->latest('id')->firstOrFail();
 }
 
 test('happy path: book, accept, complete, report paid, confirm', function () {
@@ -74,6 +79,65 @@ test('happy path: book, accept, complete, report paid, confirm', function () {
     // Dispatched after commit: both parties were notified.
     expect($this->owner->notifications()->count())->toBeGreaterThan(0)
         ->and($this->student->notifications()->count())->toBeGreaterThan(0);
+});
+
+test('owner rejects a reported payment with a note, the payment is due again and can be reported again', function () {
+    $rental = phase5Rental(Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id')), $this->owner);
+    $payment = RentPayment::query()->where('rental_id', $rental->id)->orderBy('id')->firstOrFail();
+
+    Sanctum::actingAs($this->student);
+    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/report-paid", ['paid_at' => now()->toDateString(), 'method' => 'instapay', 'reference' => 'TX-1'])
+        ->assertOk()->assertJsonPath('data.status', 'pending_confirmation');
+
+    Sanctum::actingAs($this->owner);
+    $this->postJson("/api/v1/landlord/rent-payments/{$payment->id}/reject")->assertUnprocessable()->assertJsonValidationErrors('note');
+    $this->postJson("/api/v1/landlord/rent-payments/{$payment->id}/reject", ['note' => 'No transfer received.'])
+        ->assertOk()->assertJsonPath('data.status', 'due')->assertJsonPath('data.reference', null)->assertJsonPath('data.note', 'No transfer received.');
+    $this->postJson("/api/v1/landlord/rent-payments/{$payment->id}/reject", ['note' => 'Again'])
+        ->assertUnprocessable()->assertJsonPath('code', 'invalid_transition');
+
+    Sanctum::actingAs($this->student);
+    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/report-paid", ['method' => 'cash'])
+        ->assertOk()->assertJsonPath('data.status', 'pending_confirmation');
+});
+
+test('owner adjusts a due payment schedule; only due payments are editable and other owners get 404', function () {
+    $rental = phase5Rental(Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id')), $this->owner);
+    $payment = RentPayment::query()->where('rental_id', $rental->id)->orderBy('id')->firstOrFail();
+    $newDate = now()->addDays(20)->toDateString();
+
+    $this->patchJson("/api/v1/landlord/rent-payments/{$payment->id}", ['due_date' => $newDate, 'amount' => '9000.50', 'note' => 'Adjusted'])
+        ->assertOk()->assertJsonPath('data.status', 'due')->assertJsonPath('data.due_date', $newDate)
+        ->assertJsonPath('data.amount.amount', '9000.500')->assertJsonPath('data.note', 'Adjusted');
+    $this->patchJson("/api/v1/landlord/rent-payments/{$payment->id}", ['due_date' => '20-01-2027', 'amount' => 'abc'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['due_date', 'amount']);
+    $this->patchJson("/api/v1/landlord/rent-payments/{$payment->id}", ['amount' => '0'])
+        ->assertUnprocessable()->assertJsonPath('code', 'invalid_amount');
+
+    Sanctum::actingAs(userWithRole('landlord'));
+    $this->patchJson("/api/v1/landlord/rent-payments/{$payment->id}", ['note' => 'x'])->assertNotFound();
+
+    Sanctum::actingAs($this->student);
+    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/report-paid", ['method' => 'cash'])->assertOk();
+    Sanctum::actingAs($this->owner);
+    $this->patchJson("/api/v1/landlord/rent-payments/{$payment->id}", ['note' => 'Too late'])
+        ->assertUnprocessable()->assertJsonPath('code', 'invalid_transition');
+});
+
+test('student cancels an upcoming rental with a reason; active rentals cannot be cancelled by the student', function () {
+    $rental = phase5Rental(Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id')), $this->owner);
+    expect($rental->status)->toBe(RentalStatus::Upcoming);
+
+    Sanctum::actingAs($this->student);
+    $this->postJson("/api/v1/tenant/rentals/{$rental->id}/cancel")->assertUnprocessable()->assertJsonValidationErrors('reason_code');
+    $this->postJson("/api/v1/tenant/rentals/{$rental->id}/cancel", ['reason_code' => 'found_other_place', 'note' => 'Closer to campus.'])
+        ->assertOk()->assertJsonPath('data.status', 'cancelled')
+        ->assertJsonPath('data.cancellation_reason_code', 'found_other_place')->assertJsonPath('data.cancellation_note', 'Closer to campus.');
+    expect(RentPayment::query()->where('rental_id', $rental->id)->where('status', 'due')->exists())->toBeFalse();
+
+    $active = Rental::factory()->create(['student_id' => $this->student->id, 'status' => RentalStatus::Active]);
+    $this->postJson("/api/v1/tenant/rentals/{$active->id}/cancel", ['reason_code' => 'changed_plans'])
+        ->assertUnprocessable()->assertJsonPath('code', 'invalid_transition');
 });
 
 test('duplicate active booking returns 409 and other students are not blocked', function () {
@@ -105,7 +169,7 @@ test('second completion for the same rentable cannot create another rental', fun
     // DB-level guard: a second non-terminal rental for the same rentable is impossible.
     $dup = Rental::query()->firstOrFail()->replicate(['booking_id']);
     $dup->forceFill(['booking_id' => $b2->id]);
-    expect(fn () => $dup->save())->toThrow(\Illuminate\Database\QueryException::class);
+    expect(fn () => $dup->save())->toThrow(QueryException::class);
     // Competing booking was cancelled by the winner's completion (D8).
     expect($b2->refresh()->status->value)->toBe('cancelled');
 });
@@ -258,12 +322,19 @@ test('refunds: only platform-collected payments, cumulative cap, staff permissio
         ->assertStatus(422)->assertJsonPath('code', 'refund_exceeds_payment');
     Sanctum::actingAs(userWithRole('tenant'));
     $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '1.00', 'reason' => 'idor'])->assertNotFound();
+    $this->getJson('/api/v1/tenant/refunds')->assertOk()->assertJsonCount(0, 'data');
+
+    Sanctum::actingAs($this->student);
+    $this->getJson('/api/v1/tenant/refunds')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.rent_payment_id', $payment->id)
+        ->assertJsonPath('data.0.status', 'requested')
+        ->assertJsonPath('data.0.reason', 'full');
 });
 
 test('commissions: none without settings, one row per payer with snapshot, idempotent', function () {
     $booking = Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id'));
     phase5Rental($booking, $this->owner);
-    expect(\App\Models\Commission::count())->toBe(0);
+    expect(Commission::count())->toBe(0);
 
     foreach ([
         'commission.payer' => 'both', 'commission.type' => 'percent', 'commission.student_value' => '5',
@@ -271,13 +342,13 @@ test('commissions: none without settings, one row per payer with snapshot, idemp
     ] as $k => $v) {
         Setting::query()->create(['key' => $k, 'value' => $v]);
     }
-    app(\App\Support\SettingsRegistry::class);
+    app(SettingsRegistry::class);
     $listing2 = phase5Listing($this->property, $this->owner);
     $b2 = Booking::findOrFail(phase5Book($this->student, $listing2)->json('data.id'));
     $rental = phase5Rental($b2, $this->owner);
-    expect(\App\Models\Commission::where('rental_id', $rental->id)->count())->toBe(2);
-    app(\App\Services\CommissionService::class)->generateForRental($rental);
-    expect(\App\Models\Commission::where('rental_id', $rental->id)->count())->toBe(2);
-    $row = \App\Models\Commission::where('rental_id', $rental->id)->where('payer_type', 'student')->first();
+    expect(Commission::where('rental_id', $rental->id)->count())->toBe(2);
+    app(CommissionService::class)->generateForRental($rental);
+    expect(Commission::where('rental_id', $rental->id)->count())->toBe(2);
+    $row = Commission::where('rental_id', $rental->id)->where('payer_type', 'student')->first();
     expect($row->calculation['configured_value'])->toBe('5');
 });

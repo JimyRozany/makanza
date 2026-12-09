@@ -1,10 +1,9 @@
 <?php
 
-use App\Http\Controllers\Api\V1\Admin\AmenityController as AdminAmenityController;
+use App\Http\Controllers\Api\V1\AbuseReportController;
 use App\Http\Controllers\Api\V1\Admin\AbuseReportController as AdminAbuseReportController;
-use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
-use App\Http\Controllers\Api\V1\Admin\MaintenanceRequestController as AdminMaintenanceRequestController;
-use App\Http\Controllers\Api\V1\Admin\SupportCaseController as AdminSupportCaseController;
+use App\Http\Controllers\Api\V1\Admin\AlertSubscriptionController;
+use App\Http\Controllers\Api\V1\Admin\AmenityController as AdminAmenityController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\BookingController as AdminBookingController;
 use App\Http\Controllers\Api\V1\Admin\CommissionController as AdminCommissionController;
@@ -14,7 +13,7 @@ use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardContr
 use App\Http\Controllers\Api\V1\Admin\FacultyController as AdminFacultyController;
 use App\Http\Controllers\Api\V1\Admin\ListingController as AdminListingController;
 use App\Http\Controllers\Api\V1\Admin\LocationController as AdminLocationController;
-use App\Http\Controllers\Api\V1\Admin\AlertSubscriptionController;
+use App\Http\Controllers\Api\V1\Admin\MaintenanceRequestController as AdminMaintenanceRequestController;
 use App\Http\Controllers\Api\V1\Admin\NearbyPlaceController as AdminNearbyPlaceController;
 use App\Http\Controllers\Api\V1\Admin\NotificationBroadcastController;
 use App\Http\Controllers\Api\V1\Admin\NotificationTemplateController;
@@ -24,6 +23,8 @@ use App\Http\Controllers\Api\V1\Admin\PropertyTypeController as AdminPropertyTyp
 use App\Http\Controllers\Api\V1\Admin\RefundController as AdminRefundController;
 use App\Http\Controllers\Api\V1\Admin\RentalController as AdminRentalController;
 use App\Http\Controllers\Api\V1\Admin\RentPaymentController as AdminRentPaymentController;
+use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
+use App\Http\Controllers\Api\V1\Admin\SupportCaseController as AdminSupportCaseController;
 use App\Http\Controllers\Api\V1\Admin\UniversityController as AdminUniversityController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
@@ -39,6 +40,8 @@ use App\Http\Controllers\Api\V1\Catalog\LocationController;
 use App\Http\Controllers\Api\V1\Catalog\NearbyPlaceController as PublicNearbyPlaceController;
 use App\Http\Controllers\Api\V1\Catalog\PropertyTypeController;
 use App\Http\Controllers\Api\V1\Catalog\UniversityController as PublicUniversityController;
+use App\Http\Controllers\Api\V1\ConversationController;
+use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\Landlord\AppointmentController as LandlordAppointmentController;
 use App\Http\Controllers\Api\V1\Landlord\BedController as AdminBedController;
 use App\Http\Controllers\Api\V1\Landlord\BedController as LandlordBedController;
@@ -47,6 +50,7 @@ use App\Http\Controllers\Api\V1\Landlord\CommissionController as LandlordCommiss
 use App\Http\Controllers\Api\V1\Landlord\ContractController as LandlordContractController;
 use App\Http\Controllers\Api\V1\Landlord\DashboardController as LandlordDashboardController;
 use App\Http\Controllers\Api\V1\Landlord\ListingController as LandlordListingController;
+use App\Http\Controllers\Api\V1\Landlord\MaintenanceRequestController as LandlordMaintenanceRequestController;
 use App\Http\Controllers\Api\V1\Landlord\PropertyController as LandlordPropertyController;
 use App\Http\Controllers\Api\V1\Landlord\PropertyImageController as AdminPropertyImageController;
 use App\Http\Controllers\Api\V1\Landlord\PropertyImageController as LandlordPropertyImageController;
@@ -56,25 +60,21 @@ use App\Http\Controllers\Api\V1\Landlord\RoomController as AdminRoomController;
 use App\Http\Controllers\Api\V1\Landlord\RoomController as LandlordRoomController;
 use App\Http\Controllers\Api\V1\Landlord\UnitController as AdminUnitController;
 use App\Http\Controllers\Api\V1\Landlord\UnitController as LandlordUnitController;
-use App\Http\Controllers\Api\V1\ConversationController;
-use App\Http\Controllers\Api\V1\DeviceTokenController;
-use App\Http\Controllers\Api\V1\AbuseReportController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\ReviewController;
-use App\Http\Controllers\Api\V1\SupportCaseController;
 use App\Http\Controllers\Api\V1\SettingsController;
+use App\Http\Controllers\Api\V1\SupportCaseController;
 use App\Http\Controllers\Api\V1\Tenant\AppointmentController as TenantAppointmentController;
 use App\Http\Controllers\Api\V1\Tenant\BookingController as TenantBookingController;
 use App\Http\Controllers\Api\V1\Tenant\CommissionController as TenantCommissionController;
 use App\Http\Controllers\Api\V1\Tenant\ContractController as TenantContractController;
 use App\Http\Controllers\Api\V1\Tenant\DashboardController as TenantDashboardController;
 use App\Http\Controllers\Api\V1\Tenant\FavoriteController as TenantFavoriteController;
+use App\Http\Controllers\Api\V1\Tenant\MaintenanceRequestController as TenantMaintenanceRequestController;
 use App\Http\Controllers\Api\V1\Tenant\RefundController as TenantRefundController;
 use App\Http\Controllers\Api\V1\Tenant\RentalController as TenantRentalController;
 use App\Http\Controllers\Api\V1\Tenant\RentPaymentController as TenantRentPaymentController;
 use App\Http\Controllers\Api\V1\Tenant\StudentProfileController;
-use App\Http\Controllers\Api\V1\Tenant\MaintenanceRequestController as TenantMaintenanceRequestController;
-use App\Http\Controllers\Api\V1\Landlord\MaintenanceRequestController as LandlordMaintenanceRequestController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -225,14 +225,18 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         });
         Route::middleware('permission:tickets.view|complaints.view|disputes.view')->group(function () {
             Route::get('support-cases', [AdminSupportCaseController::class, 'index']);
-            Route::get('support-cases/{supportCase}', [AdminSupportCaseController::class, 'show'])->whereNumber('supportCase');
-            Route::get('support-attachments/{supportAttachment}/download', [AdminSupportCaseController::class, 'download'])->whereNumber('supportAttachment');
+            // Staff routes load cases by id, not through the party-scoped `supportCase` binding (BE-1).
+            Route::get('support-cases/{supportCaseId}', [AdminSupportCaseController::class, 'show'])->whereNumber('supportCaseId');
+            Route::get('support-attachments/{supportAttachmentId}/download', [AdminSupportCaseController::class, 'download'])->whereNumber('supportAttachmentId');
         });
-        Route::middleware('throttle:writes')->group(function () {
+        // Staff-only writes: parties use the /support-cases routes (BE-2).
+        Route::middleware(['permission:tickets.manage|complaints.manage|disputes.manage', 'throttle:writes'])->group(function () {
             Route::post('support-cases/{supportCaseId}/messages', [AdminSupportCaseController::class, 'message'])->whereNumber('supportCaseId');
             Route::post('support-cases/{supportCaseId}/status', [AdminSupportCaseController::class, 'status'])->whereNumber('supportCaseId');
-            Route::post('support-cases/{supportCaseId}/assign', [AdminSupportCaseController::class, 'assign'])->whereNumber('supportCaseId');
             Route::post('support-cases/{supportCaseId}/attachments', [AdminSupportCaseController::class, 'attachment'])->whereNumber('supportCaseId')->middleware('throttle:uploads');
+        });
+        Route::middleware(['permission:support.assign', 'throttle:writes'])->group(function () {
+            Route::post('support-cases/{supportCaseId}/assign', [AdminSupportCaseController::class, 'assign'])->whereNumber('supportCaseId');
         });
         Route::middleware('permission:universities.manage')->group(function () {
             Route::get('universities', [AdminUniversityController::class, 'index']);

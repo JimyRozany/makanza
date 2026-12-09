@@ -3,6 +3,7 @@
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 
 test('password reset email links to the website reset page', function () {
@@ -47,4 +48,26 @@ test('verification email links to the website and the forwarded parts validate a
         ->assertOk();
 
     expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
+});
+
+test('reset password with the emailed token changes the password; a wrong token or confirmation is rejected', function () {
+    Notification::fake();
+    $user = User::factory()->create(['email' => 'reset2@example.com']);
+    $this->postJson('/api/v1/forgot-password', ['email' => 'reset2@example.com'])->assertOk();
+
+    $token = null;
+    Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use (&$token): bool {
+        $token = $notification->token;
+
+        return true;
+    });
+
+    $this->postJson('/api/v1/reset-password', ['token' => $token, 'email' => 'reset2@example.com', 'password' => 'new-secret-1', 'password_confirmation' => 'other-secret'])
+        ->assertUnprocessable()->assertJsonValidationErrors('password');
+    $this->postJson('/api/v1/reset-password', ['token' => 'wrong', 'email' => 'reset2@example.com', 'password' => 'new-secret-1', 'password_confirmation' => 'new-secret-1'])
+        ->assertUnprocessable()->assertJsonValidationErrors('email');
+    $this->postJson('/api/v1/reset-password', ['token' => $token, 'email' => 'reset2@example.com', 'password' => 'new-secret-1', 'password_confirmation' => 'new-secret-1'])
+        ->assertOk();
+
+    expect(Hash::check('new-secret-1', $user->fresh()->password))->toBeTrue();
 });

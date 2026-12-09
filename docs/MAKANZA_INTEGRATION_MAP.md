@@ -1,182 +1,107 @@
 # Makanza — Backend / Target Frontend Integration Map
 
-**Purpose:** navigation and implementation planning for connecting the Laravel backend to the Figma-built Next.js frontend.  
-**Audit basis:** static inspection of the supplied backend, documentation, and target frontend archives.  
-**Workspace paths:** backend/docs are under `files/`; target frontend is `jebril frontend/makanza`.  
-**Important:** this is an initial audit map, not a claim that every route or screen was runtime-tested. Verify the exact endpoint contract and current files before each task.
+**Purpose:** guide the integration of the Figma-built Next.js frontend with the Laravel backend. This is a static-audit navigation map, not a replacement for source code or official roadmap.
 
-## 1. Correct project boundaries
+## Correct project boundaries
 
-| Area | Correct path | Role |
+| Area | Path | Purpose |
 |---|---|---|
 | Laravel backend | `files/backend` | API, domain rules, authorization, database |
-| Project docs | `files/docs/docs` and `files/docs` | roadmap, API contract, decisions, handoff |
-| Target Next.js frontend | `jebril frontend/makanza` | Figma-built website to integrate |
-| Experimental/test frontend | Not the target | Used by the owner to test backend endpoints; do not integrate it |
+| Project docs | `files/docs/docs` and `files/docs` | roadmap, contracts, progress and decisions |
+| Target frontend | `jebril frontend/makanza` | Figma-built product frontend to integrate |
+| Experimental frontend | Not the target | Used by owner to test backend endpoints; do not integrate |
 
-Do not treat the experimental frontend as the product UI.
+## Current status from the supplied static audit
+The supplied `IMPLEMENTATION_PLAN.md`, progress and handoff documents report Phases 1–6 implemented and Phase 7 next. The current project objective is to integrate the frontend with completed backend functionality through Phase 6 BEFORE starting Phase 7.
 
-## 2. Current project status from the supplied roadmap
+The audit was static. It did not independently run Laravel tests, Next.js typecheck/build or browser E2E.
 
-The supplied `IMPLEMENTATION_PLAN.md` and AI progress/handoff documents report Phases 1–6 implemented and Phase 7 next. Phase 7 is gated by recording PD1 (XLSX library) and PD2 (PDF library) in `files/docs/DECISIONS_AND_OPEN_QUESTIONS.md`.
+## Status classifications
+- **READY TO INTEGRATE:** backend contract exists and target frontend surface exists.
+- **PARTIALLY INTEGRATED:** some real API connection exists but required flows/actions are incomplete.
+- **MOCK ONLY / DISCONNECTED:** screen exists but uses local/mock data or has no real API connection.
+- **BACKEND READY / FRONTEND SCREEN MISSING:** backend feature exists but target frontend has no suitable screen.
+- **WAITING FOR BACKEND PHASE:** frontend screen exists but required backend feature is not in completed Phase 1–6 or is explicitly future-phase work.
+- **BLOCKED BY CONTRACT:** required API behavior, permission, status or payload is undefined/inconsistent.
 
-Official Phase 7 work:
-- **7.1** Admin dashboard and growth analytics.
-- **7.2** User management.
-- **7.3** Connect admin screens to backend APIs.
-- **7.4** Analytics and exports.
+Do not label a feature integrated just because a page or API wrapper exists. Trace the actual UI call path.
 
-There are also follow-up verification items recorded outside the Phase 7 closure (for example manual browser verification of support screens and booking-flow E2E/manual pass). Do not silently erase these.
+## Findings from the initial static review
 
-## 3. Integration status legend
+### Public website
+- Public listings/search, listing detail, reference data, favorites and public reviews have API client/UI integration in the target frontend.
+- Verify filters, pagination, response field mapping, localization, authentication and error states against current backend contracts.
 
-- **Integrated / present:** frontend API calls and UI usage were found in the static source review.
-- **Partial:** some pieces exist, but coverage or screen usage is incomplete.
-- **Backend available; UI not connected:** backend controllers/routes exist, but the target frontend admin area is still primarily mock/local-data driven.
-- **Missing / future:** no complete backend/frontend path was established in the static review.
-- **Verify:** archive inspection alone cannot establish runtime behavior or exact API compatibility.
+### Authentication and profiles
+- Authentication and basic profile flows have real API client usage.
+- The roadmap notes owner profile update may remain unavailable (read-only `/me` and no dedicated update route). Verify current routes before treating profile editing as integrated.
 
-## 4. Public website
+### Student portal
+- Bookings, viewing appointments, rentals, payments, maintenance, notifications and favorites have API integration paths in the target frontend.
+- Contracts and refunds require end-to-end verification.
+- Messaging wrappers exist and some contact-owner flow calls startConversation; verify inbox fetching, message sending, read state and pagination in the actual screens.
 
-| Feature | Backend evidence | Target frontend evidence | Status / next action |
-|---|---|---|---|
-| Public listings/search | Catalog listing endpoints and listing resources | `src/lib/api/listings.ts`, `useListings.ts`, search/listing pages | Present; verify filters, pagination, empty/error states against API spec |
-| Listing details | Catalog listing endpoint/resources | listing detail routes/components | Present; verify all detail fields and availability rules |
-| Reference data (locations, types, amenities, currencies) | Catalog controllers and admin catalog controllers | API client/reference-data usage in public and owner flows | Present in core flows; verify localization and inactive-reference display |
-| Favorites | Tenant favorite controller | listing/favorite UI and portal APIs | Present; test auth and optimistic/error states |
-| Public reviews | Review API/resources | listing/public review UI integration | Present in part; verify published-only behavior and pagination |
-| Static pages / content | Static/placeholder pages; CMS is Phase 8 | about/contact/privacy/terms pages | Placeholder/static; do not build CMS in Phase 7 |
+### Owner portal
+- Properties/units/rooms/beds, images, listings, bookings, appointments, rentals, payments/commissions, maintenance and notifications have integration paths.
+- Contracts and profile editing need verification against exact routes.
+- Static review flagged `src/lib/owner/sync.ts` selecting one unit per property in a mapping path. Verify whether this hides other units; do not change without tracing consumers.
 
-## 5. Authentication and profiles
-
-| Feature | Backend evidence | Frontend evidence | Status / next action |
-|---|---|---|---|
-| Sign in / sign up / sign out | Auth controllers, Sanctum/session setup | `src/lib/api/auth.ts`, auth routes and guards | Present; run browser login/role redirect checks |
-| Password reset / email verification | Auth endpoints and email link handling | auth pages and flows | Present; verify real mail/config environment |
-| `/me` and profile basics | Auth profile controller | account/profile UI | Present |
-| Owner profile update | Roadmap records `GET/PUT /landlord/profile` not built; `/me` profile read-only | owner profile UI may show editable-looking fields | Backend gap; do not fake persistence. Confirm whether this follow-up is still open before scheduling |
-| Student profile / verification | Tenant student profile and verification-related backend features | student profile setup/account screens | Partial; map fields and workflow against API contract before extending |
-
-## 6. Student portal
-
-| Feature | Backend evidence | Target frontend evidence | Status / next action |
-|---|---|---|---|
-| Dashboard overview | Tenant dashboard controller | student dashboard/home | Present; verify metrics and loading/error handling |
-| Bookings | Tenant booking controller | `src/lib/api/bookings.ts` and student dashboard components | Present; verify all state transitions and conflict responses |
-| Viewing appointments | Tenant appointment controller | student request/booking UI | Present in core flow; verify cancel/reschedule behavior |
-| Rentals | Tenant rental controller | student portal API/sync and screens | Present; test lifecycle states |
-| Payments | Tenant rent payment controller | student money/payment screens | Present; currency display must remain grouped per currency |
-| Refund requests | Tenant refund controller | refund UI/API usage | Partial; verify end-to-end, eligibility, and validation |
-| Contracts | Tenant contract controller; private authorized file access | contract-related UI/API references | Partial; verify upload/download authorization and private file behavior |
-| Maintenance requests | Tenant maintenance controller | student maintenance UI | Present/partial; verify attachments and status history |
-| Notifications | Notification controller | student notification UI/API | Present |
-| Messaging | Conversation controller | `src/lib/api/messaging.ts`, conversations/contact-owner components and routes | Present; verify polling, cursor pagination, mark-read and error states |
-| Favorites | Tenant favorite controller | favorites UI | Present |
-
-## 7. Owner portal
-
-| Feature | Backend evidence | Target frontend evidence | Status / next action |
-|---|---|---|---|
-| Dashboard overview | Landlord dashboard controller | owner dashboard/home | Present; verify API metrics |
-| Properties / units / rooms / beds | Landlord property/unit/room/bed controllers | owner property and occupancy UI, owner API/sync | Present; inspect full hierarchy carefully |
-| Property images | Landlord property image controller | owner image management UI | Present; verify cover/reorder/delete and limits |
-| Listings / approval workflow | Landlord listing controller | owner listing screens/wizard | Present; verify pending/approved/rejected and pause behavior |
-| Bookings | Landlord booking controller | owner booking screens/actions | Present |
-| Viewing appointments | Landlord appointment controller | owner appointment screens | Present |
-| Rentals | Landlord rental controller | owner operations UI | Present |
-| Payments / commissions | Landlord payment and commission controllers | owner money screens/API | Present; never aggregate unlike currencies |
-| Contracts | Landlord contract controller | contract UI/API references | Partial; verify private access and lifecycle |
-| Maintenance | Landlord maintenance controller | owner operations UI | Present/partial; verify assignment/status/actions |
-| Notifications | shared notification controller | owner notifications UI/API | Present |
-| Messaging | Conversation controller | shared messaging API/components | Present |
-| Owner profile edit | No dedicated profile update route according to roadmap | profile/account screen | Backend gap; no fabricated save operation |
-
-**Known risk to verify:** `src/lib/owner/sync.ts` was observed selecting one unit per property for mapping. The database hierarchy is property → unit → room → bed. Confirm whether the UI intentionally selects one unit or whether additional units are being hidden. Do not “fix” without tracing the consuming screens and data contract.
-
-## 8. Admin portal — highest-priority integration gap
-
-### 8.1 Current frontend architecture
-
-The admin pages exist under:
-- `src/app/[lang]/admin/**`
-- `src/components/admin/**`
-- `src/lib/admin/**`
-
-The static audit found that the admin state/data path is largely local/mock:
+### Admin portal
+The admin frontend was found to rely heavily on local/mock state:
 - `src/lib/admin/store.ts`
 - `src/lib/admin/api.ts`
 - `src/lib/admin/data.ts`
 - `src/components/admin/AdminPortal.tsx`
 
-`createAdminDB()` and localStorage-backed state are used for admin data. Admin selectors/helpers operate on this local dataset rather than consistently calling the Laravel API. Therefore, the presence of a page does **not** mean the feature is integrated.
+Admin pages exist for overview, analytics, users, properties, bookings/requests, rentals, payments, revenue, maintenance, reviews, complaints/support, notifications, content, marketing, locations, logs and settings. Page existence does not prove API integration.
 
-### 8.2 Admin screen inventory and integration direction
+Backend admin APIs exist for some domains, but Phase 7 includes major admin dashboard, user-management and admin-integration work. Do not pull Phase 7 work into the current Phase 1–6 integration stage unless the official roadmap explicitly places a capability in Phase 1–6.
 
-| Admin screen / route | Backend availability found | Frontend status | Planned action |
-|---|---|---|---|
-| Overview `/admin` | Admin dashboard controller exists; Phase 7.1 analytics still planned | Mock/local dashboard data | Connect after confirming dashboard response contract and required metrics |
-| Analytics `/admin/analytics` | Full analytics endpoints are Phase 7.4 planned | Mock/local | Backend analytics first; then connect UI |
-| Admins `/admin/admins` | Staff/role management is Phase 7.2 planned | Mock/local | Implement staff and role APIs before UI |
-| Owners / Students / Users | User-management and verification work is Phase 7.2 | Mock/local | Implement user lifecycle APIs and then connect |
-| Properties | Admin property controller exists | Mock/local admin data | Connect listing/property/unit workflows; verify permissions and hierarchy |
-| Requests / bookings | Admin booking controller exists | Mock/local | Connect booking list/detail/actions |
-| Rentals | Admin rental controller exists | Mock/local | Connect rental views/actions |
-| Payments | Admin rent-payment controller exists | Mock/local | Connect payment records |
-| Revenue / commissions | Admin commission controller exists | Mock/local | Connect commissions; preserve per-currency totals |
-| Refunds | Admin refund controller exists | Mock/local | Connect refund review/actions |
-| Maintenance | Admin maintenance request controller exists | Mock/local | Connect queue/details/status |
-| Reviews | Admin review controller exists | Mock/local | Connect moderation actions and permission gates |
-| Complaints / support | Admin support-case and abuse-report controllers exist | Mock/local | Connect tickets/complaints/reports; respect private-message access decision |
-| Notifications | Admin notification broadcast/template/alert controllers exist | Mock/local | Connect templates, broadcasts, delivery history |
-| Locations | Admin location/catalog controllers exist | Mock/local | Connect reference-data management |
-| Logs | Admin audit-log controller exists | Mock/local | Connect audit log viewer and filters |
-| Content / Marketing | CMS and marketing are Phase 8 | Mock/local | Keep out of Phase 7 unless plan is explicitly revised |
-| Settings | Settings backend exists for selected settings; full admin settings surface needs mapping | Mock/local | Map each setting to typed backend registry; never expose secrets |
+### Cross-cutting technical risks
+- `student/sync.ts` and `owner/sync.ts` use safe wrappers that may turn API failures into empty arrays. Ensure real empty states are distinguishable from failures.
+- Search filtering is partly client-side although backend filters exist; assess rather than automatically refactor.
+- Frontend API base URL defaults to localhost if `NEXT_PUBLIC_API_URL` is absent; verify environment configuration.
+- Frontend README may be stale and describe a prototype despite existing API calls.
+- Backend archive supplied for audit contained `.env`; it was not inspected. Never include it in future archives; rotate credentials if real secrets were exposed. Frontend archive included `.git`; exclude from routine handoffs.
 
-### 8.3 Admin integration rules
-- Replace mock sources incrementally, one module per task.
-- Do not remove the mock store wholesale until each consuming screen has a verified API replacement.
-- Reuse the existing admin page/components and visual design unless the task requires a change.
-- Use real permission-aware navigation and API error/loading states.
-- UI visibility is not authorization; Laravel must enforce every permission.
-- Do not assume that an existing backend controller exposes every action shown in the UI. Inspect routes, Form Requests, Resources, Policies, and tests.
+## Correct execution order — Phase 7 must wait
 
-## 9. Cross-cutting risks to address during relevant tasks
+### Stage A — integrate completed backend Phases 1–6 (CURRENT)
+1. Confirm the exact Phase 1–6 scope from the official implementation plan and current code.
+2. Produce a complete matrix of each feature: backend route/method, validation, response, permissions, frontend page/component, API client, actual UI call path, status and tests.
+3. Prioritize features already present in both backend and frontend but disconnected or partially connected.
+4. Integrate one small module per task; test each against the real Laravel API.
+5. Mark frontend-only features that need future backend work as WAITING FOR BACKEND PHASE.
+6. Mark backend features without a screen as BACKEND READY / FRONTEND SCREEN MISSING. Ask the owner before creating new UI.
+7. Do not implement Phase 7 during this stage.
 
-1. **Silent empty fallbacks:** `student/sync.ts` and `owner/sync.ts` use safe wrappers that can substitute empty arrays when API calls fail. Ensure the UI distinguishes a real empty result from an API/network/authorization failure.
-2. **Owner hierarchy mapping:** verify the `owner/sync.ts` unit-selection behavior against property → unit → room → bed.
-3. **Search filtering:** some search filtering is client-side after listings load, while backend filters exist. Treat as an optimization/contract review, not an automatic blocker.
-4. **API base URL:** frontend client defaults to localhost if `NEXT_PUBLIC_API_URL` is unset. Confirm environment configuration in the intended runtime; do not hardcode deploy values.
-5. **Stale README:** frontend README describes a prototype/no-backend state despite API integration code. Update only when a documentation task is assigned.
-6. **Archive hygiene:** backend archive contained a real `.env` file. It was not inspected. Never include it in future archives; if it contained real credentials, rotate them. Frontend archive included `.git`; exclude it from routine task bundles.
+### Stage B — close Phase 1–6 integration
+Create a closure report covering all Phase 1–6 features, integration evidence, tests, missing screens, future-phase screens, contract blockers and remaining manual verification. Obtain owner acceptance.
 
-## 10. Recommended execution order
+### Stage C — Phase 7 backend
+Only after owner acceptance of Stage B, implement Phase 7 in official roadmap order. Resolve PD1/PD2 with owner approval before export dependencies or implementation.
 
-### Before Phase 7
-1. Run the Phase 6.7 manual browser verification and booking-flow E2E/manual follow-ups if still outstanding.
-2. Resolve PD1 and PD2 in `DECISIONS_AND_OPEN_QUESTIONS.md`. Compare options against existing installed packages and project constraints; owner approves. No dependency installation without approval.
+### Stage D — Phase 7 frontend
+After each Phase 7 backend module has a stable contract and passing backend tests, connect the corresponding existing frontend screen. Create new screens only with owner approval.
 
-### Phase 7
-1. **7.1 Admin dashboard and growth analytics** — backend aggregates/cache/permissions/tests; split backend and frontend as needed.
-2. **7.2 User management** — user lifecycle, verification, staff/roles/permissions, activity history; split by cohesive subtask.
-3. **7.3 Admin UI integration** — one domain module at a time, not the entire admin portal in one task.
-4. **7.4 Analytics and exports** — date-filtered analytics and export generation/download; XLSX/PDF choices must already be approved.
+## Integration task slicing
+Create small tasks per domain, for example:
+- Public listings/search and listing detail
+- Authentication/profile
+- Student bookings and viewing appointments
+- Student rentals/payments/contracts/refunds
+- Student maintenance/notifications/messaging
+- Owner properties and property hierarchy/images
+- Owner listings/bookings/appointments
+- Owner rentals/payments/commissions/contracts
+- Owner maintenance/notifications/messaging
 
-### Existing student/owner integrations
-Fix verified gaps only after mapping exact API/UI mismatch. Do not destabilize already-working flows while integrating admin.
+The audit task must decide which of these are genuinely in Phase 1–6 and which are already complete. Do not assume from these examples.
 
-## 11. Suggested task slicing for admin UI (Phase 7.3)
-
-Create a task per coherent module, for example:
-- 7.3-A properties and occupancy
-- 7.3-B bookings and rentals
-- 7.3-C payments, commissions, refunds
-- 7.3-D maintenance, reviews, support
-- 7.3-E notifications and audit logs
-- 7.3-F staff/users (only after 7.2 APIs are ready)
-
-Each task must list exact pages, API endpoints, permissions, tests, and acceptance criteria after inspecting the current source. Do not bundle all modules into one Claude Code request.
-
-## 12. Verification limitation
-
-This map came from static source inspection of supplied ZIPs. The audit did not run Laravel migrations/tests, Next.js typecheck/build, or browser E2E. The earlier project status document reports owner-run successful tests/build at checkpoints, but those results are not independently reproduced by this audit. Treat runtime verification as a separate step.
+## Definition of Phase 1–6 frontend integration complete
+- Every backend feature explicitly included through Phase 6 has a recorded frontend status.
+- Every in-scope feature with both a usable backend contract and an existing target frontend surface is connected.
+- Relevant API, authorization and UI flows have focused verification.
+- No mock/localStorage persistence is misrepresented as live backend integration.
+- All missing screens, future-phase work and unresolved contract decisions are documented.
+- Owner accepts the closure report.

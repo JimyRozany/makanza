@@ -14,6 +14,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class LoginController extends Controller
 {
@@ -57,9 +58,11 @@ class LoginController extends Controller
     {
         $user = $request->user();
 
-        // Revoke current Sanctum personal access token if present
-        if ($user && $user->currentAccessToken()) {
-            $user->currentAccessToken()->delete();
+        // Revoke the current Sanctum personal access token if present. A cookie (SPA) session carries a
+        // TransientToken, which cannot be deleted; that session is ended below.
+        $token = $user?->currentAccessToken();
+        if ($token instanceof PersonalAccessToken) {
+            $token->delete();
         }
 
         // Invalidate web session if present

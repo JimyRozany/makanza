@@ -1,17 +1,15 @@
 <?php
 
 use App\Enums\RentalListingStatus;
-use App\Models\Booking;
 use App\Models\Commission;
 use App\Models\Currency;
 use App\Models\Property;
 use App\Models\PropertyUnit;
 use App\Models\Refund;
-use App\Models\RentPayment;
 use App\Models\Rental;
 use App\Models\RentalListing;
+use App\Models\RentPayment;
 use App\Models\Setting;
-use App\Models\User;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Laravel\Sanctum\Sanctum;
 
@@ -54,6 +52,30 @@ test('appointments: student proposes, only the other party confirms, parties can
     $this->postJson("/api/v1/landlord/appointments/{$id}/confirm")->assertStatus(422);
     $this->postJson("/api/v1/landlord/appointments/{$id}/cancel", ['reason' => 'busy'])->assertOk();
     $this->postJson("/api/v1/landlord/appointments/{$id}/cancel")->assertStatus(422);
+});
+
+test('appointments: owner counter-proposes, student confirms, owner closes as done or no-show only after the start', function () {
+    Sanctum::actingAs($this->student);
+    $original = $this->postJson('/api/v1/tenant/appointments', ['listing_id' => $this->listing->id] + admSlot(3, 10))->assertCreated()->json('data.id');
+
+    Sanctum::actingAs($this->owner);
+    $done = $this->postJson('/api/v1/landlord/appointments', ['listing_id' => $this->listing->id, 'tenant_id' => $this->student->id, 'note' => 'Afternoon works better'] + admSlot(3, 14))
+        ->assertCreated()->assertJsonPath('data.status', 'proposed')->assertJsonPath('data.proposed_by', $this->owner->id)->json('data.id');
+    $this->postJson("/api/v1/landlord/appointments/{$original}/cancel", ['reason' => 'Afternoon works better'])->assertOk();
+    $this->postJson("/api/v1/landlord/appointments/{$done}/confirm")->assertStatus(422);
+    $missed = $this->postJson('/api/v1/landlord/appointments', ['listing_id' => $this->listing->id, 'tenant_id' => $this->student->id] + admSlot(4, 14))->assertCreated()->json('data.id');
+
+    Sanctum::actingAs($this->student);
+    $this->postJson("/api/v1/tenant/appointments/{$done}/confirm")->assertOk();
+    $this->postJson("/api/v1/tenant/appointments/{$missed}/confirm")->assertOk();
+
+    Sanctum::actingAs($this->owner);
+    $this->postJson("/api/v1/landlord/appointments/{$done}/complete")->assertStatus(422)->assertJsonPath('code', 'invalid_transition');
+
+    $this->travel(5)->days();
+    $this->postJson("/api/v1/landlord/appointments/{$done}/complete")->assertOk()->assertJsonPath('data.status', 'completed');
+    $this->postJson("/api/v1/landlord/appointments/{$missed}/no-show")->assertOk()->assertJsonPath('data.status', 'no_show');
+    $this->postJson("/api/v1/landlord/appointments/{$done}/no-show")->assertStatus(422)->assertJsonPath('code', 'invalid_transition');
 });
 
 test('appointments: overlap rejected, past slot rejected, validation enforced', function () {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AbuseReportResource;
 use App\Models\AbuseReport;
@@ -49,7 +50,7 @@ class AbuseReportController extends Controller
         ]);
 
         if (! in_array($report->status, ['open', 'reviewing'], true)) {
-            abort(422, 'invalid_transition');
+            throw new ApiException('invalid_transition', 'Only an open or reviewing report can be resolved.', 422);
         }
 
         $old = $report->attributesToArray();
@@ -71,7 +72,7 @@ class AbuseReportController extends Controller
         ]);
 
         if (! in_array($report->status, ['open', 'reviewing'], true)) {
-            abort(422, 'invalid_transition');
+            throw new ApiException('invalid_transition', 'Only an open or reviewing report can be dismissed.', 422);
         }
 
         $old = $report->attributesToArray();

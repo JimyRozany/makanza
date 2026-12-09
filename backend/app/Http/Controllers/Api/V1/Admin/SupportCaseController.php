@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Enums\SupportCaseStatus;
+use App\Enums\SupportCaseType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AssignSupportCaseRequest;
 use App\Http\Requests\StoreSupportMessageRequest;
@@ -32,9 +33,15 @@ class SupportCaseController extends Controller
             ->with(['opener', 'againstUser', 'assignedTo', 'messages.author', 'attachments'])
             ->where(function ($query) use ($request): void {
                 $visible = [];
-                if ($request->user()->hasPermissionTo('tickets.view')) $visible[] = 'ticket';
-                if ($request->user()->hasPermissionTo('complaints.view')) $visible[] = 'complaint';
-                if ($request->user()->hasPermissionTo('disputes.view')) $visible[] = 'dispute';
+                if ($request->user()->hasPermissionTo('tickets.view')) {
+                    $visible[] = 'ticket';
+                }
+                if ($request->user()->hasPermissionTo('complaints.view')) {
+                    $visible[] = 'complaint';
+                }
+                if ($request->user()->hasPermissionTo('disputes.view')) {
+                    $visible[] = 'dispute';
+                }
                 $query->whereIn('type', $visible ?: ['__none__']);
             })
             ->when($filter['type'] ?? null, fn ($query, $type) => $query->where('type', $type))
@@ -46,16 +53,11 @@ class SupportCaseController extends Controller
         return ApiResponse::paginated($cases, SupportCaseResource::class, $request);
     }
 
-    public function show(Request $request, SupportCase $supportCase): SupportCaseResource
+    public function show(Request $request): SupportCaseResource
     {
-        $permission = match ($supportCase->type) {
-            \App\Enums\SupportCaseType::Ticket => 'tickets.view',
-            \App\Enums\SupportCaseType::Complaint => 'complaints.view',
-            \App\Enums\SupportCaseType::Dispute => 'disputes.view',
-        };
-        if (! $request->user()->hasPermissionTo($permission)) {
-            abort(403);
-        }
+        $supportCase = SupportCase::query()->findOrFail((int) $request->route('supportCaseId'));
+        $this->authorizeView($request, $supportCase);
+
         return new SupportCaseResource($supportCase->load([
             'opener', 'againstUser', 'assignedTo', 'messages.author', 'attachments',
         ]));
@@ -64,6 +66,7 @@ class SupportCaseController extends Controller
     public function message(StoreSupportMessageRequest $request, SupportCaseService $service): JsonResponse
     {
         $supportCase = SupportCase::query()->findOrFail((int) $request->route('supportCaseId'));
+        $this->authorizeManage($request, $supportCase, $service);
         $message = $service->addMessage(
             $supportCase,
             $request->user(),
@@ -97,6 +100,7 @@ class SupportCaseController extends Controller
     {
         $supportCaseId = (int) $request->route('supportCaseId');
         $supportCase = SupportCase::query()->findOrFail($supportCaseId);
+
         return new SupportCaseResource($service->assign(
             $supportCase,
             $request->user(),
@@ -107,6 +111,7 @@ class SupportCaseController extends Controller
     public function attachment(Request $request, SupportCaseService $service): JsonResponse
     {
         $supportCase = SupportCase::query()->findOrFail((int) $request->route('supportCaseId'));
+        $this->authorizeManage($request, $supportCase, $service);
         $request->validate([
             'file' => ['required', 'file'],
             'support_case_message_id' => ['nullable', 'integer', 'min:1'],
@@ -127,16 +132,33 @@ class SupportCaseController extends Controller
         ]], 201);
     }
 
-    public function download(Request $request, SupportCaseAttachment $supportAttachment): StreamedResponse
+    public function download(Request $request): StreamedResponse
     {
-        $permission = match ($supportAttachment->supportCase->type) {
-            \App\Enums\SupportCaseType::Ticket => 'tickets.view',
-            \App\Enums\SupportCaseType::Complaint => 'complaints.view',
-            \App\Enums\SupportCaseType::Dispute => 'disputes.view',
+        $supportAttachment = SupportCaseAttachment::query()->with('supportCase')
+            ->findOrFail((int) $request->route('supportAttachmentId'));
+        $this->authorizeView($request, $supportAttachment->supportCase);
+
+        return PrivateFile::support($supportAttachment);
+    }
+
+    /** Staff may read a case only with the view permission of its type. */
+    private function authorizeView(Request $request, SupportCase $supportCase): void
+    {
+        $permission = match ($supportCase->type) {
+            SupportCaseType::Ticket => 'tickets.view',
+            SupportCaseType::Complaint => 'complaints.view',
+            SupportCaseType::Dispute => 'disputes.view',
         };
         if (! $request->user()->hasPermissionTo($permission)) {
             abort(403);
         }
-        return PrivateFile::support($supportAttachment);
+    }
+
+    /** Staff may write to a case only with the manage permission of its type (being a party is not enough here). */
+    private function authorizeManage(Request $request, SupportCase $supportCase, SupportCaseService $service): void
+    {
+        if (! $service->canManageType($supportCase, $request->user())) {
+            abort(403);
+        }
     }
 }

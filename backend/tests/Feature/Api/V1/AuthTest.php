@@ -218,3 +218,20 @@ test('logout revokes access and invalidates session', function () {
     $response = $this->postJson('/api/v1/logout');
     $response->assertStatus(204);
 });
+
+test('logout of a cookie (SPA) session ends the session without a token', function () {
+    $user = User::create([
+        'name' => 'Spa Logout User',
+        'email' => 'spa-logout@example.com',
+        'password' => Hash::make('Password123!'),
+        'status' => UserStatus::Active,
+    ]);
+    $user->assignRole('tenant');
+
+    // A cookie session gives the user a TransientToken, which cannot be deleted.
+    $this->actingAs($user, 'web');
+
+    $this->postJson('/api/v1/logout')->assertNoContent();
+
+    $this->assertGuest('web');
+});

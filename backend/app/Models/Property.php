@@ -4,8 +4,11 @@ namespace App\Models;
 
 use App\Enums\PropertyApprovalStatus;
 use App\Enums\RecordStatus;
+use App\Enums\RentalMode;
+use App\Enums\RentalStatus;
 use App\Models\Concerns\HasStatusHistory;
 use Database\Factories\PropertyFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class Property extends Model
 {
@@ -95,6 +99,39 @@ class Property extends Model
             return 'rejected';
         }
 
-        return 'rented';
+        return static::query()->whereKey($this->getKey())->withFreePlace()->exists() ? 'available' : 'rented';
+    }
+
+    /**
+     * Properties with at least one free place (BE-4, owner rule 2026-12-07). A place is what a unit rents out
+     * (`RentableAvailability::unitSummary`): the unit itself (whole_unit), its active rooms (per_room) or the
+     * active beds in its active rooms (per_bed), in an active unit. It is free when it has no upcoming or active rental.
+     *
+     * @param  Builder<Property>  $query
+     */
+    public function scopeWithFreePlace(Builder $query): void
+    {
+        $query->whereHas('units', function (Builder $units): void {
+            $units->where('status', RecordStatus::Active)->where(function (Builder $modes): void {
+                $modes->where(fn (Builder $unit) => $unit->where('rental_mode', RentalMode::WholeUnit)
+                    ->whereNotExists(fn (QueryBuilder $rental) => self::takingRentals($rental, 'unit', 'property_units.id')))
+                    ->orWhere(fn (Builder $unit) => $unit->where('rental_mode', RentalMode::PerRoom)
+                        ->whereHas('rooms', fn (Builder $room) => $room->where('status', RecordStatus::Active)
+                            ->whereNotExists(fn (QueryBuilder $rental) => self::takingRentals($rental, 'room', 'rooms.id'))))
+                    ->orWhere(fn (Builder $unit) => $unit->where('rental_mode', RentalMode::PerBed)
+                        ->whereHas('rooms', fn (Builder $room) => $room->where('status', RecordStatus::Active)
+                            ->whereHas('beds', fn (Builder $bed) => $bed->where('status', RecordStatus::Active)
+                                ->whereNotExists(fn (QueryBuilder $rental) => self::takingRentals($rental, 'bed', 'beds.id')))));
+            });
+        });
+    }
+
+    /** Upcoming or active rentals of the given place. */
+    private static function takingRentals(QueryBuilder $rental, string $rentableType, string $rentableIdColumn): void
+    {
+        $rental->selectRaw('1')->from('rentals')
+            ->where('rentals.rentable_type', $rentableType)
+            ->whereColumn('rentals.rentable_id', $rentableIdColumn)
+            ->whereIn('rentals.status', [RentalStatus::Upcoming->value, RentalStatus::Active->value]);
     }
 }

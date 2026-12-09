@@ -78,10 +78,13 @@ class PropertyController extends Controller
                     $query->where('status', RecordStatus::Archived);
                 } elseif (in_array($displayStatus, ['pending', 'rejected'], true)) {
                     $query->where('approval_status', $displayStatus);
-                } elseif ($displayStatus === 'available') {
-                    $query->whereRaw('1 = 0');
                 } else {
                     $query->where('status', RecordStatus::Active)->where('approval_status', PropertyApprovalStatus::Approved);
+                    if ($displayStatus === 'available') {
+                        $query->withFreePlace();
+                    } elseif ($displayStatus === 'rented') {
+                        $query->whereNot(fn ($approved) => $approved->withFreePlace());
+                    }
                 }
             })
             ->orderByDesc('created_at')->orderByDesc('id')

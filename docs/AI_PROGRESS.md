@@ -1,8 +1,110 @@
 # AI Progress Snapshot
 
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-07
 **Project:** Student Housing Platform
 **Current phase:** Phase 6 complete; Phase 7 is next after recording the XLSX/PDF library decisions.
+
+## Stage A — Phase 1–6 frontend integration (2026-12-07)
+- **Stage B accepted (2026-12-09, D76):** owner accepted the Phase 1–6 closure report. Stage C (Phase 7 backend) may start; PD1/PD2 library approval first for 7.4 exports.
+- **G14 decision (2026-12-09):** owner chose "treat 404 as no public reviews". `lib/owner/sync.ts` maps only a 404 from `GET /listings/{slug}/reviews` to an empty list; other errors still show. Rechecked in the browser as landlord: no banner; tsc 0. Next: owner acceptance of Stage B.
+- **4b Stage B browser pass (2026-12-09):** recorded per module (closure report §5b): public 17, student 19, owner 16, admin 21 + support-agent gates. Fixed G15 (backend `/logout` 500 for SPA sessions; test added; suite 224/224) and G16 (missing D71 mock labels on admin Admins/Settings/Revenue). G14 shows on every owner page. Write flows not covered. Next: owner decision on G14, then Stage B acceptance.
+- **4a Stage B closure fixes (2026-12-09):** G1 (wizard area = API locations, no silent fallback), G2 (`/me` non-401 ≠ guest), G4 (no optimistic rental), G5 (agreement row removed, `ended` label), G7 (all reviews, no silent 10 cap), D74 (priority hidden; dev `maintenance.categories` set, 422 verified). `tsc` + build passed. New gap G14 (owner reviews via public endpoint 404). Next: 4b.
+- **4 Stage B closure report (2026-12-08):** written (`PHASE1-6_STAGE_B_CLOSURE_REPORT.md`): 91 rows dispositioned, 0 verified; backend 223/223, `tsc` and `npm run build` passed. Owner: closure pass first (D72), D-N → manual checklist (D73), D-L option 1 (D74), missing screens deferred (D75). Not accepted yet. Next: 4a.
+- **3.1 admin API layer + Phase 6 admin screens (2026-12-07, D71):** COMPLETE in code. New `lib/api/admin.ts`; live Reviews (6.11), Maintenance (6.16), Complaints & support (6.18) and a new Abuse Reports queue (6.06). Typecheck passed; backend tests 20/20; API and browser checks recorded in AI_HANDOFF. Matrix rows now PARTIALLY INTEGRATED (assign is "to me" only; no staff list endpoint).
+- **D-A decided (2026-12-07, D71):** Stage A admin scope = Phase 6 Stage AC only (6.11 reviews, 6.16 maintenance, 6.18 support, 6.06 abuse-report queue); other admin screens deferred to 7.3/7.7 and stay visible with mock labels. Docs only, no code. Next: 3.1.
+- **INTEGRATION-01 audit (revision 2, 2026-12-07):** COMPLETE for the audit scope. Matrix: `PHASE1-6_FRONTEND_BACKEND_INTEGRATION_MATRIX.md`; report: `PHASE1-6_INTEGRATION_AUDIT_REPORT.md`; evidence: `audit/phase1-6/`. 91 capabilities: 0 integrated and verified, 35 partially integrated, 9 ready to integrate, 15 mock only, 20 backend ready / screen missing, 7 waiting for backend phase, 5 blocked by owner decision. Verification run: backend `php artisan test` on in-memory SQLite (204 passed, 1607 assertions); frontend `tsc --noEmit` passed. No application code changed. Backend defects BE-1 to BE-6 recorded (not fixed).
+- **INT-01 honest errors and results (2026-12-07):** COMPLETE in code; manual API/UI check pending. Frontend only:
+  - Dashboard loads report the sections that failed, and the new `LoadState` component shows them (loading, full error with retry, `account_pending`, failed-sections banner).
+  - `fetchListing` returns null only on 404; other errors show an error page or retry.
+  - Favorites, reviews and profile errors are now shown.
+  - Success toasts now wait for the API: student profile, profile setup, add room, request accept/reject, maintenance note/resolve, wizard listing submit, maintenance photo upload.
+  - Verification: `tsc --noEmit` passed; backend `PublicListingSearchTest` 6/6 passed (404 contract).
+  - Not run: `next build` and browser checks (no servers running).
+  - Not changed: PaymentModal (D-K) and the `'Resolved'` note (INT-05).
+- **INT-02 student profile save (2026-12-07):** COMPLETE in code; the manual API/UI check is pending. Frontend only.
+  - The Profile page uses API universities and faculties and saves with `PUT /tenant/student-profile`.
+  - Setup uses API universities.
+  - The Profile header shows `is_complete`.
+  - A booking refused with `student_profile_required` links to the profile.
+  - Verification: `tsc` passed; backend filter `StudentProfile|Universit|CatalogPublic|Faculty` 16/16 passed.
+  - Not run: browser checks and `next build`.
+- **INT-03 owner listing and hierarchy persistence (2026-12-07):** COMPLETE in code for the parts that have a screen; manual API/UI check pending. Frontend only.
+  - Submit after approval works.
+  - `pending_review` listings are no longer PATCHed.
+  - The Availability tab saves through listing PATCH; fields with no API field are marked "not stored".
+  - Room edit is persisted.
+  - Property restore button added.
+  - Verification: `tsc` passed; backend filter `ListingWorkflow|PropertyManagement|PropertyImage` 50/50 passed.
+  - BACKEND READY / FRONTEND SCREEN MISSING: room/bed restore, unit archive/restore, per-listing archive.
+- **INT-04 bookings and viewings actions (2026-12-07):** COMPLETE in code; manual API/UI check pending. Frontend only.
+  - Status mapping: `completed`, `no_show`, and `expired` derived from `cancel_reason_code`.
+  - Student: detail view, cancel of accepted bookings and confirmed viewings, confirm of owner-proposed viewings, two new error messages.
+  - Owner: cancel of accepted bookings and confirmed viewings; `proposed_by` guard.
+  - Verification: `tsc` passed; backend filter `Phase5BookingFlow|Phase5Appointment` 24/24 passed.
+- **INT-05 maintenance gaps (2026-12-07):** PARTIAL. Frontend only; manual API/UI check pending.
+  - Done: `room_id`/`bed_id` sent on create; attachment list and download (student and owner); owner file attach; file type/size checks and hints; the made-up `'Resolved'` note removed (a resolution note is now required); assignee shown.
+  - Not done: the assign control (no design and no staff-list endpoint for landlords; owner decision needed).
+  - Verification: `tsc` passed; backend filter `Maintenance` 3/3 passed. The backend has no attachment tests.
+- **INT-06 notifications (2026-12-07):** COMPLETE in code; manual API/UI check pending. Frontend only.
+  - Uses the server unread count.
+  - Pagination with "Load older notifications".
+  - Owner deep links (list pages) and categories; student refund category.
+- **INT-07 search on server filters (2026-12-07):** COMPLETE in code; manual API/UI check pending. Frontend only.
+  - Search uses `GET /listings` with filters, sort and server pagination ("Show more"); the count comes from `meta.total`.
+  - The 1000–15000 default price window is removed. University, location and amenity options come from the API.
+  - Filters with no backend field are shown disabled; they are not faked on the client.
+  - Verification: `tsc` passed; backend `PublicListingSearch` 6/6 passed. Browser check not run (no servers running).
+- **INT-08 property images (2026-12-07):** COMPLETE in code; manual API/UI check pending. Frontend only.
+  - Hints and file checks match the API: JPG/PNG/WebP, 5 MB, 800×600, 20 per upload, 30 per property.
+  - Alt-text editor (`PATCH …/images/{id}`). Dead `uploadLocalDemo` removed. The wizard copy is honest. A refused wizard upload is reported without losing the saved property.
+  - Verification: `tsc` passed; backend `PropertyImage` 29/29 passed. Browser check not run.
+- **BE-1+BE-2 admin support authorization (2026-12-07, D59):** COMPLETE. Backend only.
+  - BE-1: admin show/download no longer use the party-scoped bindings; staff with the type's view permission can open any case.
+  - BE-2: admin write routes need a manage permission (assign: `support.assign`); parties get 403 for any id.
+  - Verification: `SupportCaseTest` 9/9 (6 new tests fail on the old code); full suite 210/210; Pint run.
+- **BE-3 landlord dashboard booking scope (2026-12-07, D59):** COMPLETE. Backend only.
+  - `Landlord/DashboardController` counts bookings by property owner (`listing.unit.property.landlord_id`), not by listing creator.
+  - Verification: new `LandlordDashboardTest` 1/1 (fails on the old code: 2 pending instead of 1); full suite 211/211; Pint passed.
+- **INT-09 dashboards (2026-12-07):** COMPLETE in code; manual API/UI check pending.
+  - Owner overview counts and the student next-payment card come from `/landlord/dashboard` and `/tenant/dashboard`; a failed load is named, not faked.
+  - Backend: new `TenantDashboardTest` (contract test, no app code change).
+  - Verification: `tsc` passed; dashboard tests 4/4; full suite 213/213. Browser check not run.
+- **2.3h owner payment schedule edit (5.22) (2026-12-07):** COMPLETE in code; browser check pending. "Edit" action on `due` rows of the owner Payments table opens a due date / amount / note form (`PATCH /landlord/rent-payments/{id}`); server 422 field errors and codes (`invalid_transition`, `invalid_amount`) are shown as returned. New backend contract test for the PATCH. `tsc` passed; `Phase5BookingFlowTest` 18/18. Last approved 2.3 item (D70).
+- **2.3g student refunds (5.26) (2026-12-07):** COMPLETE in code; browser check pending. Refund list + request form on the student payment detail, only for paid platform-collected payments (D34). Backend refund test extended to cover the tenant refund list. `tsc` passed; `Phase5BookingFlowTest` 17/17.
+- **2.3f owner viewing actions (5.11) (2026-12-07):** COMPLETE in code; browser check pending. Owner request drawer: "Viewing done" / "Student didn't come" for confirmed viewings after their start, "Suggest another time" for student-proposed viewings (optionally declining the original). New backend test (owner propose → confirm → complete/no-show). `tsc` passed; `Phase5AppointmentAdminTest` 10/10; full suite 222/222.
+- **2.3e abuse report (6.05) (2026-12-07):** COMPLETE in code; browser check pending. "Report" flag button on real listings and a "Report" link on each listing review (not on your own review); sheet with the 5 backend reasons and optional details; 409 `duplicate_open_report` shown as "already reported". Property and user targets have no screen surface yet. `tsc` passed; `AbuseReportTest` 4/4.
+- **2.3d contracts (5.16) (2026-12-07):** COMPLETE in code; browser check pending. Contract list/upload/download on the student rental page and owner rental drawer. `tsc` passed; `Phase5BookingFlowTest` 17/17.
+- **2.3c support cases (6.17) (2026-12-07):** COMPLETE in code; browser check pending. Shared Help & support screen for students and owners. `tsc` passed; `SupportCaseTest` 9/9.
+- **2.3b student review form (6.07) (2026-12-07):** COMPLETE in code; browser check pending. Reviews of the place and landlord on the rental detail. `tsc` passed; `ReviewTest` 4/4.
+- **2.3 screens approved (D70); 2.3a conversations inbox (6.02) (2026-12-07):** COMPLETE in code; browser check pending. Shared Inbox for student and owner. `tsc` passed; `ConversationMessageTest` 10/10.
+- **2.2 reset-password and verify-email (2026-12-07, D68/D69):** COMPLETE in code; browser/live API check pending. New pages + redirects; `/verify` marked not available with a real resend-email link. `tsc` passed; new reset-password test; full suite 221/221.
+- **INT-11 / D67 backend-less features (2026-12-07):** COMPLETE in code (copy only). Review reply, roommates, phone change and receipt/data export marked "Not available yet"; recorded as FR-1–FR-4 under D67. `tsc` passed. **INT-11 (D61–D67) is complete in code; browser checks pending.**
+- **INT-11 / D66 one unit per property (2026-12-07):** COMPLETE in code; browser check pending. Property detail notice lists other units. `tsc` passed.
+- **INT-11 / D65 messaging buttons (2026-12-07):** COMPLETE in code; browser check pending. Student message → real conversation (reuse or open); owner message modals → contact details only. `tsc` passed. No inbox screen exists.
+- **INT-11 / D63 rental cancel reasons (2026-12-07):** COMPLETE in code; browser check pending. Shared `RENTAL_CANCEL_REASON` list; owner picks a reason; student can cancel `upcoming` rentals. `tsc` passed; new tenant-cancel test; full suite 220/220; Pint passed.
+- **INT-11 / D62 student-visible notes (2026-12-07):** COMPLETE in code (copy only). Booking/viewing note and maintenance notes are labelled as visible to the student. `tsc` passed; browser check pending.
+- **INT-11 / D61 rent payment flow (2026-12-07):** COMPLETE in code; browser check pending.
+  - Student reports a payment (`report-paid`) from the payment detail; owner confirms or rejects (note required) in a review modal. Fake owner "record payment" and local partial status removed; partial status hidden from filters, code kept.
+  - Verification: `tsc` passed; new reject contract test; full suite 219/219; Pint passed. No ESLint config exists in the frontend.
+- **Group 1 owner decisions (2026-12-07):** D-C, D-D, D-E, D-G, D-I, D-J, D-K decided and recorded as D61–D67. Frontend work pending (INT-11).
+- **BE-6 abuse-report error envelope (2026-12-07, D59):** COMPLETE. Backend only.
+  - Admin resolve/dismiss of a closed report returns `422` with `code: invalid_transition` through `ApiException` (was `abort(422)`, which rendered `code: validation_failed`).
+  - Verification: new `AbuseReportTest` case (fails on the old code); full suite 218/218; Pint passed. No frontend caller (admin console is mock-only, D-A).
+- **BE-4 property `available` display status (2026-12-07, D59, rule D60):** COMPLETE. Backend only.
+  - `display_status` is `available` when an approved active property has at least one free place (no upcoming/active rental), else `rented`; the admin filter uses the same scope.
+  - Verification: new `PropertyDisplayStatusTest` 3/3 (2 fail on the old code); full suite 217/217; Pint passed.
+- **BE-5 owner resume after admin suspend (2026-12-07, D59):** COMPLETE. Backend only.
+  - Owner `resume` returns `422 invalid_transition` when an admin suspend paused the listing; admin `restore` is the only way back.
+  - Admin `restore` now checks the latest pause action, so an owner edit after the suspend no longer blocks it.
+  - Verification: new `ListingWorkflowTest` case (fails on the old code: 200 instead of 422); `ListingWorkflowTest` 11/11; full suite 214/214; Pint run.
+- **INT-10 demo/sample labels (2026-12-07):** COMPLETE in code; browser check pending. Frontend only (copy plus the wizard photo guard).
+  - Demo/sample tags removed from screens that show API data (owner and student payments, owner overview rent card, reviews, property performance, student landlord card, site banner/footer).
+  - Wizard "Use sample photos (demo)" removed; the wizard uploads only device-picked photos, never bundled stock images.
+  - Local-only actions keep honest wording (review replies, profile photos, bed price without listing, schematic map). Message modals, phone SMS, verify code, admin mock labels unchanged (D-D, D-B/D-F, D-A).
+  - Verification: `tsc` passed. No frontend test runner/ESLint; `npm run build` not run. Browser check not run.
+  - The no-op "Mark as unread" is removed.
+  - Verification: `tsc` passed; backend filter `otification` 10/10 passed.
+- Phase 7 is ON HOLD until the owner accepts the Phase 1–6 integration closure report.
 
 ## Completed phases / batches
 - Phase 1–5: complete as recorded in `IMPLEMENTATION_PLAN.md` (Phase 5 verified by the owner on MySQL: `migrate:fresh --seed`, Pest, `npm run build`).

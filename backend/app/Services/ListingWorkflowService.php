@@ -150,12 +150,7 @@ class ListingWorkflowService
     {
         return DB::transaction(function () use ($listing, $admin): RentalListing {
             $locked = RentalListing::query()->lockForUpdate()->findOrFail($listing->id);
-            $lastModerationAction = DB::table('audit_logs')
-                ->where('auditable_type', 'listing')
-                ->where('auditable_id', $locked->id)
-                ->orderByDesc('id')
-                ->value('action');
-            if ($lastModerationAction !== 'listing.suspended') {
+            if (! $this->isSuspendedByAdmin($locked)) {
                 $this->invalidTransition();
             }
 
@@ -175,18 +170,25 @@ class ListingWorkflowService
         return $this->transition($listing, $owner, [RentalListingStatus::Published], RentalListingStatus::Paused, [], 'listing.paused');
     }
 
+    /** Only the admin restore path may republish a listing an admin suspended (BE-5, D59). */
     public function resume(RentalListing $listing, User $owner): RentalListing
     {
-        $this->assertAvailableForResume($listing);
+        return DB::transaction(function () use ($listing, $owner): RentalListing {
+            $locked = RentalListing::query()->lockForUpdate()->findOrFail($listing->id);
+            if ($this->isSuspendedByAdmin($locked)) {
+                $this->invalidTransition();
+            }
+            $this->assertAvailableForResume($locked);
 
-        return $this->transitionWithEligibleRentable(
-            $listing,
-            $owner,
-            [RentalListingStatus::Paused],
-            RentalListingStatus::Published,
-            [],
-            'listing.resumed',
-        );
+            return $this->transitionWithEligibleRentable(
+                $locked,
+                $owner,
+                [RentalListingStatus::Paused],
+                RentalListingStatus::Published,
+                [],
+                'listing.resumed',
+            );
+        });
     }
 
     public function archive(RentalListing $listing, User $owner): RentalListing
@@ -220,7 +222,8 @@ class ListingWorkflowService
     }
 
     public function pausePublishedForProperty(Property $property, ?User $actor = null, string $note = 'Property is no longer eligible for listings.'): void
-    {        $listings = RentalListing::query()->where('status', RentalListingStatus::Published)->whereHas('unit', fn ($query) => $query->where('property_id', $property->id))->lockForUpdate()->get();
+    {
+        $listings = RentalListing::query()->where('status', RentalListingStatus::Published)->whereHas('unit', fn ($query) => $query->where('property_id', $property->id))->lockForUpdate()->get();
 
         foreach ($listings as $listing) {
             $from = $listing->status;
@@ -389,6 +392,26 @@ class ListingWorkflowService
         if (! $hasImage) {
             throw ValidationException::withMessages(['images' => ['At least one property image is required before submitting a listing.']]);
         }
+    }
+
+    /**
+     * Whether a paused listing was paused by an admin suspend. Only the latest pause action counts, so edits
+     * or other audit events after the suspend do not change who paused it.
+     */
+    private function isSuspendedByAdmin(RentalListing $listing): bool
+    {
+        if ($listing->status !== RentalListingStatus::Paused) {
+            return false;
+        }
+
+        $lastPauseAction = DB::table('audit_logs')
+            ->where('auditable_type', 'listing')
+            ->where('auditable_id', $listing->id)
+            ->whereIn('action', ['listing.suspended', 'listing.paused', 'listing.system_paused'])
+            ->orderByDesc('id')
+            ->value('action');
+
+        return $lastPauseAction === 'listing.suspended';
     }
 
     private function assertAvailableForResume(RentalListing $listing): void
