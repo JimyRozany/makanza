@@ -1,6 +1,6 @@
 # AI Handoff
 
-**Last updated:** 2026-12-07
+**Last updated:** 2026-12-10
 **Project state:** Phase 5 closed; Phase 6 restarted. 6.1 through 6.6 are closed; 6.7 backend and website source are implemented and await owner migration/test verification.
 
 ## 6.3 handoff (2026-11-30)
@@ -891,3 +891,10 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Gaps: no admin appointments (viewing) API; admin rental cancel reuses the D63 reason codes.
 
 **Next task:** 7.3-C — admin money screens on live data (rent payments 5.23, commissions 5.25, refunds 5.27).
+
+
+## Phase 7 handoff — 7.3 to 7.7 complete (2026-12-10)
+Done: 7.3 admin operations screens (properties review, requests/rentals, payments/revenue, viewings, notifications), 7.4 analytics + exports (D81/D82), 7.5 staff & roles (scenario 23), 7.6 file catalog + `/admin/files` page, 7.7 live settings. Verification: full backend suite 279/279 pass; frontend `tsc` 0 and `npm run build` OK; each part checked in the browser as the seeded admin.
+Deploy notes: run `composer install` (new: `shuchkin/simplexlsxgen` MIT, `mpdf/mpdf` GPL-2.0-only) and `php artisan migrate` (`report_exports`) and `php artisan db:seed --class=RoleAndPermissionSeeder` (new `analytics.*`, `exports.*`, `staff.manage`, `files.*`); `storage/app/mpdf` writable; scheduler runs `exports:expire` (daily 03:00) and `files:cleanup-orphans` (weekly Sun 04:00); queue worker `--timeout=600`.
+Open items for the owner: notification templates (matrix 6.20) have no screen — needs approval to build one; Phase 8 screens (content, marketing) stay mock; `composer audit` lists advisories in laravel/framework and symfony packages that predate Phase 7 (update separately); mPDF licence is GPL-2.0-only (fine for a server-side app that is not distributed).
+Next task: owner acceptance of Phase 7, then the Phase 8 roadmap.
