@@ -804,3 +804,11 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Verified: pint; `php artisan test --compact` 239 passed / 1918 assertions. Invite email not checked in a real mailbox.
 
 **Next task:** 7.2-B Stage D — "Add user" and "Edit" in the live People screens (`components/admin/people/LivePeople.tsx`), shown only for `users.create` / `users.update`; then 7.2-C (needs Q26 retention decision) or 7.2-D.
+
+## 7.2-B Stage D — invite and edit forms (2026-12-09)
+- Frontend (branch `mohamed-gamal`, not committed yet): `src/lib/api/admin.ts` (`inviteUser`, `updateUser`), new `src/components/admin/people/UserForm.tsx` (one modal for invite and edit: name, email on invite only, phone unless hidden for the role, email language, account type; 422 errors per field; 409 obligations listed in words), `src/components/admin/people/LivePeople.tsx` ("Add student/owner/user" in the page head with `users.create`; "Edit" in the drawer with `users.update`).
+- Verified: `tsc` 0, `npm run build` 0; browser as admin on the dev API (log mailer): duplicate email shows "The email has already been taken."; invite creates a Pending row and a toast; role change on Demo Tenant shows "…upcoming or active rentals, commissions due." with no change; editing the invited test account's name saves.
+- Dev DB now has a test account `invite.check@example.test` ("Invite Check Edited", pending). Delete it later if not wanted (7.2-C will add delete).
+- Note: the history note for an invite is the backend text "invited" (not translated).
+
+**Next task:** 7.2-D backend — `login_history` + `user_activities` (D39), `GET /admin/users/{id}/activity`, `GET /admin/login-history`. 7.2-C waits for the Q26 retention decision.
