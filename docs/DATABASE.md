@@ -572,7 +572,7 @@ Indexes: (type,status,created_at), (assigned_to,status), (opened_by), (against_u
 ### contact_messages [new, 8, #40] — implemented 2026-12-10 (adds `phone` VARCHAR(32) null: the website form asks for a mobile)
 `name` · `email` · `subject` null · `message` TEXT (max 2000) · `user_id` FK null · `status` ENUM('new','read','replied','spam') · `handled_by` FK null · `handled_at` · `ip_address` VARCHAR(45). Index (status,created_at). Public form is throttled and has a honeypot field.
 
-### campaigns [new, 8, #41]
+### campaigns [new, 8, #41] — implemented 2026-12-10 (with `properties.featured_until` / `featured_campaign_id`)
 `name` · `description` TEXT null · `type` ENUM('discount','featured','announcement') · `status` ENUM('draft','scheduled','active','ended','cancelled') · `starts_at`, `ends_at` · `created_by` FK. Index (status,starts_at).
 ### coupons [new, 8, #42]
 `code` VARCHAR(40) UNIQUE · `campaign_id` FK null · `discount_type` ENUM('fixed','percent') · `value` DECIMAL(14,3) · `currency_code` CHAR(3) null (fixed only) · `target` ENUM('commission') default 'commission' (Q21) · `max_redemptions` INT null · `per_user_limit` SMALLINT null · `redemptions_count` INT UNSIGNED default 0 (updated under a row lock) · `valid_from`, `valid_until` null · `status` ENUM('active','disabled') · `source` ENUM('manual','referral') · `issued_to_user_id` FK null · `created_by` FK.

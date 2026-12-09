@@ -98,6 +98,11 @@ class RoleAndPermissionSeeder extends Seeder
             'faqs.manage',
             'banners.manage',
             'contact_messages.manage',
+            // Phase 8 marketing
+            'campaigns.manage',
+            'coupons.manage',
+            'referrals.view',
+            'marketing_analytics.view',
         ];
 
         foreach ($permissions as $permission) {
@@ -122,7 +127,7 @@ class RoleAndPermissionSeeder extends Seeder
                 'commissions.manage', 'refunds.view', 'refunds.manage', 'settings.commission.manage',
                 'analytics.financial', 'exports.create',
             ],
-            'content_manager' => ['universities.manage', 'nearby_places.manage', 'notification_templates.manage', 'cms_pages.manage', 'faqs.manage', 'banners.manage'],
+            'content_manager' => ['universities.manage', 'nearby_places.manage', 'notification_templates.manage', 'cms_pages.manage', 'faqs.manage', 'banners.manage', 'campaigns.manage', 'marketing_analytics.view'],
         ];
         foreach ($staffPermissions as $roleName => $rolePermissions) {
             $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);

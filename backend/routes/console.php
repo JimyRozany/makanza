@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\UserActivity;
 use App\Services\Analytics\ReportExportService;
 use App\Services\BookingService;
+use App\Services\CampaignService;
 use App\Services\Files\FileCatalog;
 use App\Services\NotificationBroadcastService;
 use App\Services\RentalService;
@@ -25,6 +26,11 @@ Artisan::command('inspire', function () {
 Artisan::command('bookings:expire', function (BookingService $s) {
     $this->info('Expired bookings: '.$s->expirePastDue());
 })->purpose('Expire pending bookings past their deadline');
+
+Artisan::command('campaigns:tick', function (CampaignService $s) {
+    $r = $s->tick();
+    $this->info("Campaigns started: {$r['started']}, ended: {$r['ended']}; featured placements expired: {$r['unfeatured']}");
+})->purpose('Start/end due campaigns and expire featured placements (8.2)');
 
 Artisan::command('rentals:activate', function (RentalService $s) {
     $this->info('Activated rentals: '.$s->activateDueRentals());
@@ -80,6 +86,7 @@ Artisan::command('notifications:dispatch-scheduled', function (NotificationBroad
 })->purpose('Dispatch scheduled notification broadcasts that are due');
 
 Schedule::command('notifications:dispatch-scheduled')->everyMinute()->withoutOverlapping();
+Schedule::command('campaigns:tick')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('bookings:expire')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('rentals:activate')->hourly()->withoutOverlapping();
 Schedule::command('rentals:end')->hourly()->withoutOverlapping();

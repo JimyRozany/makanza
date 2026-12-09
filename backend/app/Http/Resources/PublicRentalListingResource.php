@@ -4,8 +4,8 @@ namespace App\Http\Resources;
 
 use App\Models\Amenity;
 use App\Models\RentalListing;
-use App\Models\Room;
 use App\Models\Review;
+use App\Services\RentableAvailability;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Collection;
@@ -45,7 +45,7 @@ class PublicRentalListingResource extends JsonResource
                 'location' => $property->location ? new LocationResource($property->location) : null,
                 'address_line' => $property->hide_exact_address ? null : $property->address_line,
                 'hide_exact_address' => (bool) $property->hide_exact_address,
-                'is_featured' => (bool) $property->is_featured,
+                'is_featured' => (bool) $property->is_featured && ($property->featured_until === null || $property->featured_until->isFuture()),
                 'cover_image' => $cover ? [
                     'url' => $cover->url(),
                     'alt_text' => $cover->alt_text,
@@ -107,7 +107,7 @@ class PublicRentalListingResource extends JsonResource
             return null;
         }
 
-        $summary = app(\App\Services\RentableAvailability::class)->unitSummary($unit);
+        $summary = app(RentableAvailability::class)->unitSummary($unit);
 
         return [
             'type' => $this->rentable_type,

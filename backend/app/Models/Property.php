@@ -38,6 +38,7 @@ class Property extends Model
             'is_featured' => 'boolean',
             'approval_reviewed_at' => 'datetime',
             'featured_at' => 'datetime',
+            'featured_until' => 'datetime',
         ];
     }
 
@@ -133,5 +134,11 @@ class Property extends Model
             ->where('rentals.rentable_type', $rentableType)
             ->whereColumn('rentals.rentable_id', $rentableIdColumn)
             ->whereIn('rentals.status', [RentalStatus::Upcoming->value, RentalStatus::Active->value]);
+    }
+
+    /** Campaign that placed this property in featured (8.2, #44). */
+    public function featuredCampaign(): BelongsTo
+    {
+        return $this->belongsTo(Campaign::class, 'featured_campaign_id');
     }
 }

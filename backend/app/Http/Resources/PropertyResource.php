@@ -32,6 +32,8 @@ class PropertyResource extends JsonResource
             'approval_rejection_reason' => $p->approval_rejection_reason,
             'is_featured' => (bool) $p->is_featured,
             'featured_at' => $p->featured_at?->toIso8601String(),
+            'featured_until' => $p->featured_until?->toIso8601String(),
+            'featured_campaign_id' => $p->featured_campaign_id,
             'display_status' => $p->display_status,
             'amenities' => AmenityResource::collection($this->whenLoaded('amenities')),
             'nearby_places' => NearbyPlaceResource::collection($this->whenLoaded('nearbyPlaces')),

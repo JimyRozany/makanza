@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\RejectPropertyRequest;
 use App\Http\Requests\Landlord\SavePropertyRequest;
 use App\Http\Resources\PropertyResource;
+use App\Models\Campaign;
 use App\Models\Property;
 use App\Models\User;
 use App\Services\ListingWorkflowService;
@@ -18,6 +19,7 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -43,7 +45,14 @@ class PropertyController extends Controller
 
     public function feature(Request $request, Property $property, PropertyApprovalService $approval): PropertyResource
     {
-        return new PropertyResource($approval->setFeatured($property, true, $request->user()));
+        $data = $request->validate([
+            'featured_until' => ['nullable', 'date', 'after:now'],
+            'campaign_id' => ['nullable', 'integer', 'exists:campaigns,id'],
+        ]);
+        $campaign = isset($data['campaign_id']) ? Campaign::query()->find($data['campaign_id']) : null;
+        $until = isset($data['featured_until']) ? Carbon::parse($data['featured_until']) : null;
+
+        return new PropertyResource($approval->setFeatured($property, true, $request->user(), $until, $campaign));
     }
 
     public function unfeature(Request $request, Property $property, PropertyApprovalService $approval): PropertyResource

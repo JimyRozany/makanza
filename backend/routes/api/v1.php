@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\Admin\AppointmentController as AdminAppointmentC
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\BannerController as AdminBannerController;
 use App\Http\Controllers\Api\V1\Admin\BookingController as AdminBookingController;
+use App\Http\Controllers\Api\V1\Admin\CampaignController as AdminCampaignController;
 use App\Http\Controllers\Api\V1\Admin\CmsPageController as AdminCmsPageController;
 use App\Http\Controllers\Api\V1\Admin\CommissionController as AdminCommissionController;
 use App\Http\Controllers\Api\V1\Admin\ContactMessageController as AdminContactMessageController;
@@ -495,6 +496,15 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('properties/{property}/approve', [AdminPropertyController::class, 'approve'])->whereNumber('property');
             Route::post('properties/{property}/reject', [AdminPropertyController::class, 'reject'])->whereNumber('property');
             Route::post('properties/{property}/revoke', [AdminPropertyController::class, 'revoke'])->whereNumber('property');
+        });
+        // 8.2 campaigns (#41)
+        Route::middleware('permission:campaigns.manage')->group(function () {
+            Route::get('campaigns', [AdminCampaignController::class, 'index']);
+            Route::post('campaigns', [AdminCampaignController::class, 'store']);
+            Route::get('campaigns/{campaign}', [AdminCampaignController::class, 'show'])->whereNumber('campaign');
+            Route::match(['put', 'patch'], 'campaigns/{campaign}', [AdminCampaignController::class, 'update'])->whereNumber('campaign');
+            Route::post('campaigns/{campaign}/start', [AdminCampaignController::class, 'start'])->whereNumber('campaign');
+            Route::post('campaigns/{campaign}/end', [AdminCampaignController::class, 'end'])->whereNumber('campaign');
         });
         Route::middleware('permission:properties.feature')->group(function () {
             Route::post('properties/{property}/feature', [AdminPropertyController::class, 'feature'])->whereNumber('property');

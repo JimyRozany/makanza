@@ -152,7 +152,9 @@ class ListingSearch
         }
 
         return $query
-            ->when(isset($filters['featured']), fn (Builder $query) => $query->whereHas('unit.property', fn (Builder $property) => $property->where('is_featured', filter_var($filters['featured'], FILTER_VALIDATE_BOOLEAN))))
+            ->when(isset($filters['featured']), fn (Builder $query) => $query->whereHas('unit.property', fn (Builder $property) => filter_var($filters['featured'], FILTER_VALIDATE_BOOLEAN)
+                ? $property->where('is_featured', true)->where(fn (Builder $q) => $q->whereNull('featured_until')->orWhere('featured_until', '>', now()))
+                : $property->where(fn (Builder $q) => $q->where('is_featured', false)->orWhere('featured_until', '<=', now()))))
             ->when($filters['q'] ?? null, fn (Builder $query, string $term) => $query->where(function (Builder $search) use ($term): void {
                 $like = '%'.addcslashes($term, '%_\\').'%';
                 $search->where('title', 'like', $like)
@@ -161,6 +163,6 @@ class ListingSearch
             ->when(($filters['sort'] ?? 'featured') === 'price_asc', fn (Builder $query) => $query->orderBy('price_amount')->orderBy('id'))
             ->when(($filters['sort'] ?? 'featured') === 'price_desc', fn (Builder $query) => $query->orderByDesc('price_amount')->orderByDesc('id'))
             ->when(($filters['sort'] ?? 'featured') === 'newest', fn (Builder $query) => $query->orderByDesc('published_at')->orderByDesc('id'))
-            ->when(($filters['sort'] ?? 'featured') === 'featured', fn (Builder $query) => $query->orderByRaw('(SELECT p.is_featured FROM properties p WHERE p.id = (SELECT u.property_id FROM property_units u WHERE u.id = rental_listings.unit_id)) DESC')->orderByDesc('published_at')->orderByDesc('id'));
+            ->when(($filters['sort'] ?? 'featured') === 'featured', fn (Builder $query) => $query->orderByRaw('(SELECT CASE WHEN p.is_featured = 1 AND (p.featured_until IS NULL OR p.featured_until > ?) THEN 1 ELSE 0 END FROM properties p WHERE p.id = (SELECT u.property_id FROM property_units u WHERE u.id = rental_listings.unit_id)) DESC', [now()])->orderByDesc('published_at')->orderByDesc('id'));
     }
 }
