@@ -830,3 +830,12 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Verified: `tsc` 0, `npm run build` 0; browser as admin: Sign-ins shows the admin's own sign-in; the drawer activity for tenant4 lists its two status changes with the reason. Not checked: a staff role without `users.view_activity`/`login_history.view` in the browser.
 
 **Next task:** 7.2-C backend — `DELETE /admin/users/{id}` (soft delete, 409 with obligations via `UserAccountService::activeObligations`) + anonymization job (inert until `retention.user_anonymize_after_days` is set, Q26).
+
+## 7.2-C backend — delete and anonymization (2026-12-09)
+- Not committed yet. Owner answered Q26 → **D78**: `SettingsRegistry` defaults `retention.user_anonymize_after_days` 365, `login_history_days` 180, `activity_days` 365, `export_days` 7 (a stored null still turns a job off). Verification documents: kept while the account exists, removed at anonymization (for 7.2-E). `files.exports_retention_days` is a separate older key, still null — reconcile in 7.4.
+- New: migration `2026_12_09_194128_add_anonymized_at_to_users_table.php` (#45); `tests/Feature/Api/V1/AdminUserDeleteTest.php` (4).
+- Changed: `UserAccountService` (`delete()`, `anonymize()`), `Admin/UserController::destroy`, `routes/api/v1.php` (`DELETE admin/users/{user}`, `users.delete`, `throttle:writes`), `routes/console.php` (`users:anonymize` daily 02:45), `User` cast `anonymized_at`, `SettingsRegistry` defaults, `AdminUserActivityTest` (test renamed only).
+- Choices to confirm later: owners cannot be deleted while any property is not archived; `reason` is optional; status is not changed on delete (soft delete alone blocks sign-in); avatar file not deleted (no avatar upload exists yet, path is cleared).
+- Verified: pint; `php artisan test --compact` 250 passed / 1998 assertions; dev DB migrated.
+
+**Next task:** 7.2-C Stage D — "Delete" button in the user drawer (`users.delete`, confirm with optional reason, show 409 obligations); then 7.2-E verification requests.

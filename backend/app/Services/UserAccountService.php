@@ -124,6 +124,54 @@ class UserAccountService
     }
 
     /**
+     * Soft-deletes a student or owner (D38): refused with 409 while obligations remain (owners also with
+     * properties that are not archived); revokes tokens. Personal data is cleared later by `users:anonymize`.
+     */
+    public function delete(User $user, User $actor, ?string $reason = null): void
+    {
+        DB::transaction(function () use ($user, $actor, $reason): void {
+            $locked = User::query()->lockForUpdate()->findOrFail($user->id);
+            $obligations = $this->activeObligations($locked, $locked->hasRole('landlord'));
+            if ($obligations !== []) {
+                throw new ApiException('user_has_active_obligations', 'The account cannot be deleted while it has active obligations.', 409, ['obligations' => $obligations]);
+            }
+
+            if ($locked->tokens()->delete() > 0) {
+                app(LoginHistoryRecorder::class)->record('token_revoked', $locked, 'sanctum');
+            }
+            $this->auditLogger->record('user.deleted', $locked, null, array_filter(['reason' => $reason]), $actor);
+            $locked->delete();
+        });
+    }
+
+    /**
+     * Clears the personal data of one soft-deleted account (D38, retention job). Ids, financial and audit
+     * rows stay; the email becomes a non-routable placeholder so the address can be registered again.
+     */
+    public function anonymize(User $user): void
+    {
+        DB::transaction(function () use ($user): void {
+            $locked = User::withTrashed()->lockForUpdate()->findOrFail($user->id);
+            if ($locked->anonymized_at !== null || $locked->deleted_at === null) {
+                return;
+            }
+
+            $locked->forceFill([
+                'name' => 'Deleted user',
+                'email' => "deleted-user-{$locked->id}@anonymized.invalid",
+                'phone' => null,
+                'avatar_path' => null,
+                'password' => Hash::make(Str::random(64)),
+                'remember_token' => null,
+                'anonymized_at' => now(),
+            ])->saveQuietly();
+            LandlordProfile::query()->where('user_id', $locked->id)->update(['display_name' => 'Deleted owner', 'bio' => null, 'contact_phone' => null, 'contact_email' => null]);
+            $locked->studentProfile()->update(['student_number' => null]);
+            $this->auditLogger->record('user.anonymized', $locked, null, null, null);
+        });
+    }
+
+    /**
      * Non-terminal obligations (D38): open bookings, upcoming/active rentals (as student or owner), open
      * disputes and due platform commissions; with `$asOwner`, also properties that are not archived.
      *

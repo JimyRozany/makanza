@@ -49,10 +49,11 @@ class SettingsRegistry
             'files.exports_retention_days' => ['group' => 'files', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:1', 'max:3650']],
             'files.exports_max_rows' => ['group' => 'files', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:1', 'max:10000000']],
 
-            'retention.user_anonymize_after_days' => ['group' => 'retention', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:1', 'max:36500']],
-            'retention.login_history_days' => ['group' => 'retention', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:1', 'max:36500']],
-            'retention.activity_days' => ['group' => 'retention', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:1', 'max:36500']],
-            'retention.export_days' => ['group' => 'retention', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:1', 'max:36500']],
+            // Q26 answered 2026-12-09 (D78): anonymize 365 days after delete, login history 180, activity 365, exports 7.
+            'retention.user_anonymize_after_days' => ['group' => 'retention', 'type' => 'integer', 'default' => 365, 'rules' => ['nullable', 'integer', 'min:1', 'max:36500']],
+            'retention.login_history_days' => ['group' => 'retention', 'type' => 'integer', 'default' => 180, 'rules' => ['nullable', 'integer', 'min:1', 'max:36500']],
+            'retention.activity_days' => ['group' => 'retention', 'type' => 'integer', 'default' => 365, 'rules' => ['nullable', 'integer', 'min:1', 'max:36500']],
+            'retention.export_days' => ['group' => 'retention', 'type' => 'integer', 'default' => 7, 'rules' => ['nullable', 'integer', 'min:1', 'max:36500']],
 
             'general.platform_name' => ['group' => 'general', 'type' => 'string', 'default' => null, 'rules' => ['nullable', 'string', 'max:120'], 'public' => true],
             'general.support_email' => ['group' => 'general', 'type' => 'string', 'default' => null, 'rules' => ['nullable', 'email', 'max:254'], 'public' => true],

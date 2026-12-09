@@ -91,7 +91,7 @@ test('activity needs users.view_activity', function () {
     $this->getJson("/api/v1/admin/users/{$student->id}/activity")->assertForbidden();
 });
 
-test('the prune command keeps everything until retention is set', function () {
+test('the prune command follows the retention settings', function () {
     $student = userWithRole('tenant');
     LoginHistory::query()->create(['user_id' => $student->id, 'event' => 'login', 'guard' => 'web', 'created_at' => now()->subDays(40)]);
     UserActivity::query()->create(['user_id' => $student->id, 'action' => 'booking.created', 'created_at' => now()->subDays(40)]);

@@ -2,11 +2,13 @@
 
 use App\Jobs\SendNotificationBroadcast;
 use App\Models\LoginHistory;
+use App\Models\User;
 use App\Models\UserActivity;
 use App\Services\BookingService;
 use App\Services\NotificationBroadcastService;
 use App\Services\RentalService;
 use App\Services\RentPaymentService;
+use App\Services\UserAccountService;
 use App\Support\SettingsRegistry;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -33,6 +35,25 @@ Artisan::command('payments:mark-overdue', function (RentPaymentService $s) {
     $this->info('Overdue payments: '.$s->markOverdue());
 })->purpose('Mark unpaid rent payments past due date as overdue');
 
+Artisan::command('users:anonymize', function (SettingsRegistry $settings, UserAccountService $accounts) {
+    // 7.2-C (D38): clear personal data of accounts deleted more than `retention.user_anonymize_after_days` ago.
+    $days = $settings->value('retention.user_anonymize_after_days');
+    if (! is_int($days) || $days < 1) {
+        $this->info('retention.user_anonymize_after_days unset, nothing anonymized');
+
+        return;
+    }
+    $count = 0;
+    User::onlyTrashed()->whereNull('anonymized_at')->where('deleted_at', '<', now()->subDays($days))
+        ->chunkById(100, function ($users) use ($accounts, &$count) {
+            foreach ($users as $user) {
+                $accounts->anonymize($user);
+                $count++;
+            }
+        });
+    $this->info("{$count} anonymized");
+})->purpose('Anonymize soft-deleted users after the retention period');
+
 Artisan::command('activity:prune', function (SettingsRegistry $settings) {
     // 7.2-D: retention for login_history / user_activities (unset setting = keep everything).
     foreach (['retention.login_history_days' => LoginHistory::class, 'retention.activity_days' => UserActivity::class] as $key => $model) {
@@ -56,3 +77,4 @@ Schedule::command('rentals:activate')->hourly()->withoutOverlapping();
 Schedule::command('rentals:end')->hourly()->withoutOverlapping();
 Schedule::command('payments:mark-overdue')->dailyAt('01:00')->withoutOverlapping();
 Schedule::command('activity:prune')->dailyAt('02:30')->withoutOverlapping();
+Schedule::command('users:anonymize')->dailyAt('02:45')->withoutOverlapping();

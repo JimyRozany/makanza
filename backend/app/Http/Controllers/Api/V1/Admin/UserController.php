@@ -12,6 +12,7 @@ use App\Support\ApiResponse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -87,6 +88,14 @@ class UserController extends Controller
         ]);
 
         return $this->fresh($accounts->update($this->find($user), $data, $request->user()));
+    }
+
+    public function destroy(Request $request, int $user, UserAccountService $accounts): Response
+    {
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
+        $accounts->delete($this->find($user), $request->user(), $data['reason'] ?? null);
+
+        return response()->noContent();
     }
 
     public function suspend(Request $request, int $user, UserStatusService $service): UserResource

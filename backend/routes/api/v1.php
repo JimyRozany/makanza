@@ -203,6 +203,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('login-history', [UserActivityController::class, 'loginHistory'])->middleware('permission:login_history.view');
         Route::post('users', [AdminUserController::class, 'store'])->middleware(['permission:users.create', 'throttle:writes']);
         Route::patch('users/{user}', [AdminUserController::class, 'update'])->whereNumber('user')->middleware(['permission:users.update', 'throttle:writes']);
+        Route::delete('users/{user}', [AdminUserController::class, 'destroy'])->whereNumber('user')->middleware(['permission:users.delete', 'throttle:writes']);
         Route::middleware(['permission:users.manage', 'throttle:writes'])->group(function () {
             Route::post('users/{user}/suspend', [AdminUserController::class, 'suspend'])->whereNumber('user');
             Route::post('users/{user}/activate', [AdminUserController::class, 'activate'])->whereNumber('user');

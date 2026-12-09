@@ -333,7 +333,7 @@ Laravel's standard `notifications` table (UUID PK, `type`, `notifiable_type/id`,
 | notification | enabled channels, quiet hours (unset), `push_enabled` (default false) |
 | security | small runtime subset only (password policy, throttles); sessions and token expiry stay env (Q27) |
 | files | `contract_max_kb`, `contract_mime_types` (default PDF), `exports_retention_days`, `exports_max_rows` (unset = config default) |
-| retention | `user_anonymize_after_days`, `login_history_days`, `activity_days`, `export_days` (unset = jobs do nothing) |
+| retention | `user_anonymize_after_days`, `login_history_days`, `activity_days`, `export_days` (defaults 365/180/365/7 per D78; explicitly null = job does nothing) |
 | general | `platform_name`, `support_email`, `support_phone`, `default_currency`, `timezone`, `locales`; a whitelisted subset is public |
 | maintenance / support | category key lists (placeholders until confirmed) |
 | student_profile | `required_fields` |
@@ -726,7 +726,7 @@ Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is re
 | 42 | `coupons`, `coupon_redemptions` | 8 | planned |
 | 43 | `referral_codes`, `referrals` | 8 | planned |
 | 44 | additive: `commissions.coupon_id/discount_amount`, `properties.featured_until/featured_campaign_id` | 8 | planned |
-| 45 | `users.anonymized_at` | 7 | planned |
+| 45 | `users.anonymized_at` | 7 | done (2026-12-09, 7.2-C) |
 
 **Execution order:** done (1–9, 11) → C: 19, 20, 21, 22, 23 → 3d: 15, 18b, 18a, 10 → 3e: 24, 25, 26 → 5: 12, 13, 14, 17(notifications), 27–31 → 6: 16, 18c, 32–36 → 7: 37, 38, 39, 45 → 8: 40–44.
 No circular dependencies: every FK points to a table executed earlier; polymorphic references have no FK. Forward references are avoided by adding late columns in separate migrations (#44). Migrations are append-only once shared; fix mistakes with new migrations. Each migration is tested on MySQL 8 and SQLite, including rollback and re-migrate.
