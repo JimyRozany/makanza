@@ -167,6 +167,7 @@ class UserAccountService
             ])->saveQuietly();
             LandlordProfile::query()->where('user_id', $locked->id)->update(['display_name' => 'Deleted owner', 'bio' => null, 'contact_phone' => null, 'contact_email' => null]);
             $locked->studentProfile()->update(['student_number' => null]);
+            app(VerificationService::class)->purgeDocumentsOf($locked); // D78: documents go with the account's anonymization.
             $this->auditLogger->record('user.anonymized', $locked, null, null, null);
         });
     }

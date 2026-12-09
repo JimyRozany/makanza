@@ -2,9 +2,10 @@
 
 namespace App\Support;
 
-use App\Models\RentalContract;
 use App\Models\MaintenanceAttachment;
+use App\Models\RentalContract;
 use App\Models\SupportCaseAttachment;
+use App\Models\VerificationDocument;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -48,6 +49,20 @@ final class PrivateFile
             echo $disk->get($attachment->path);
         }, $attachment->original_name, [
             'Content-Type' => $attachment->mime_type,
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    public static function verification(VerificationDocument $document): StreamedResponse
+    {
+        $disk = Storage::disk($document->disk);
+        abort_unless($disk->exists($document->path), 404);
+
+        return response()->streamDownload(function () use ($disk, $document): void {
+            echo $disk->get($document->path);
+        }, $document->original_name, [
+            'Content-Type' => $document->mime_type,
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);

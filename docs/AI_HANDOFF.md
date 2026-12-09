@@ -846,3 +846,12 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Verified: `tsc` 0, `npm run build` 0, browser as admin (refusal and success). Not checked: Arabic text in the browser; a staff role without `users.delete`.
 
 **Next task:** 7.2-E backend — verification requests + documents (`verification_requests`, private disk, approve/reject with `users.verify`/`properties.verify`; documents kept while the account exists, removed at anonymization per D78).
+
+## 7.2-E backend — verification requests (2026-12-09)
+- Not committed yet. Owner decisions recorded as **D79**.
+- New: migration `*_create_verification_requests_table.php` (both tables, #38); models `VerificationRequest`, `VerificationDocument` (morph alias `verification_request`); `VerificationService` (submit, decide, purgeDocumentsOf); `StoreVerificationRequest`; `VerificationRequestResource`; controllers `Api/V1/VerificationRequestController` (student + owner) and `Admin/VerificationRequestController`; `PrivateFile::verification`; tests `tests/Feature/Api/V1/VerificationRequestTest.php` (6).
+- Changed: `routes/api/v1.php` (2 tenant, 2 landlord, 6 admin routes), `EnsureUserIsActive` (pending may reach both verification endpoints), `AppServiceProvider` (morph alias), `UserAccountService::anonymize` (purges documents).
+- Not done / follow-ups: no notification to the user after a decision (no template yet); property "verified" is not yet exposed on property/listing resources; MySQL 8 migration not checked.
+- Verified: pint; `php artisan test --compact` 256 passed / 2058 assertions.
+
+**Next task:** 7.2-E Stage D — check which target screens exist (admin verification queue, student/owner verification upload) and connect them; then 7.3.

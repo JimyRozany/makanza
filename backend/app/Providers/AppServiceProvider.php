@@ -23,6 +23,7 @@ use App\Models\Room;
 use App\Models\SupportCase;
 use App\Models\SupportCaseAttachment;
 use App\Models\User;
+use App\Models\VerificationRequest;
 use App\Models\ViewingAppointment;
 use App\Policies\ConversationPolicy;
 use App\Services\LoginHistoryRecorder;
@@ -78,6 +79,7 @@ class AppServiceProvider extends ServiceProvider
             'maintenance_request' => MaintenanceRequest::class,
             'support_case' => SupportCase::class,
             'appointment' => ViewingAppointment::class,
+            'verification_request' => VerificationRequest::class,
         ]);
 
         // 7.2-D: user activity feed (D39).

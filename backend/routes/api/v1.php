@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\V1\Admin\SupportCaseController as AdminSupportCaseC
 use App\Http\Controllers\Api\V1\Admin\UniversityController as AdminUniversityController;
 use App\Http\Controllers\Api\V1\Admin\UserActivityController;
 use App\Http\Controllers\Api\V1\Admin\UserController as AdminUserController;
+use App\Http\Controllers\Api\V1\Admin\VerificationRequestController as AdminVerificationRequestController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
@@ -78,6 +79,7 @@ use App\Http\Controllers\Api\V1\Tenant\RefundController as TenantRefundControlle
 use App\Http\Controllers\Api\V1\Tenant\RentalController as TenantRentalController;
 use App\Http\Controllers\Api\V1\Tenant\RentPaymentController as TenantRentPaymentController;
 use App\Http\Controllers\Api\V1\Tenant\StudentProfileController;
+use App\Http\Controllers\Api\V1\VerificationRequestController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -198,6 +200,16 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::middleware('permission:users.view')->group(function () {
             Route::get('users', [AdminUserController::class, 'index']);
             Route::get('users/{user}', [AdminUserController::class, 'show'])->whereNumber('user');
+        });
+        Route::middleware('permission:users.verify|properties.verify')->group(function () {
+            Route::get('verification-requests', [AdminVerificationRequestController::class, 'index']);
+            Route::get('verification-requests/{verification}', [AdminVerificationRequestController::class, 'show'])->whereNumber('verification');
+            Route::get('verification-requests/{verification}/documents/{document}', [AdminVerificationRequestController::class, 'document'])->whereNumber(['verification', 'document']);
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('verification-requests/{verification}/approve', [AdminVerificationRequestController::class, 'approve'])->whereNumber('verification');
+                Route::post('verification-requests/{verification}/reject', [AdminVerificationRequestController::class, 'reject'])->whereNumber('verification');
+                Route::post('verification-requests/{verification}/request-info', [AdminVerificationRequestController::class, 'requestInfo'])->whereNumber('verification');
+            });
         });
         Route::get('users/{user}/activity', [UserActivityController::class, 'activity'])->whereNumber('user')->middleware('permission:users.view_activity');
         Route::get('login-history', [UserActivityController::class, 'loginHistory'])->middleware('permission:login_history.view');
@@ -449,6 +461,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
 
     Route::prefix('landlord')->middleware(['role:landlord', 'throttle:writes'])->group(function () {
+        Route::get('verification-requests', [VerificationRequestController::class, 'index']);
+        Route::post('verification-requests', [VerificationRequestController::class, 'store'])->middleware('throttle:uploads');
         Route::get('/ping', fn () => response()->json(['data' => ['message' => 'landlord pong']]));
 
         Route::get('dashboard', LandlordDashboardController::class);
@@ -530,6 +544,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
 
     Route::prefix('tenant')->middleware(['role:tenant'])->group(function () {
+        Route::get('verification-requests', [VerificationRequestController::class, 'index']);
+        Route::post('verification-requests', [VerificationRequestController::class, 'store'])->middleware(['throttle:writes', 'throttle:uploads']);
         Route::get('/ping', fn () => response()->json(['data' => ['message' => 'tenant pong']]));
 
         Route::get('dashboard', TenantDashboardController::class);

@@ -556,9 +556,9 @@ Indexes: (type,status,created_at), (assigned_to,status), (opened_by), (against_u
 `user_id` FK users SET NULL null · `identifier_hash` CHAR(64) null (hash of the attempted email for unknown users) · `event` ENUM('login','logout','failed','token_issued','token_revoked','password_reset','locked_out') · `guard` VARCHAR(20) · `ip_address` VARCHAR(45) · `user_agent` VARCHAR(255) · `request_id` CHAR(36) · `created_at`. Indexes (user_id,created_at), (event,created_at), (ip_address,created_at). Append-only; pruned by retention setting.
 ### user_activities [done, 7, #37]
 `user_id` FK users RESTRICT · `action` VARCHAR(100) (e.g. `booking.created`) · `subject_type`, `subject_id` null · `metadata` JSON null (ids only, no PII) · `created_at`. Indexes (user_id,created_at), (action,created_at). Append-only; pruned by retention.
-### verification_requests [new, 7, #38]
+### verification_requests [done, 7, #38]
 `subject_type` ENUM('user','property') · `subject_id` · `type` VARCHAR(30) (`student`, `owner_identity`, `property_ownership`) · `status` ENUM('pending','approved','rejected','needs_info') · `submitted_by` FK users · `reviewed_by` FK null · `reviewed_at` · `review_note` VARCHAR(500) null. Indexes (status,created_at), (subject_type,subject_id,type). One pending request per subject+type is checked in the service under a lock on the subject row (no portable DB guard).
-### verification_documents [new, 7, #38]
+### verification_documents [done, 7, #38]
 `verification_request_id` FK RESTRICT · `uploaded_by` FK · `disk` (private) · `path` · `original_name` · `mime_type` · `size_bytes` · `sha256` · `created_at`.
 ### report_exports [new, 7, #39]
 `requested_by` FK users RESTRICT · `report_key` VARCHAR(50) (`users`, `properties`, `occupancy`, `bookings`, `financial`, `maintenance`) · `format` ENUM('csv','xlsx','pdf') · `filters` JSON · `status` ENUM('queued','processing','ready','failed','expired') · `disk` · `path` null · `size_bytes` null · `row_count` null · `error` VARCHAR(500) null · `started_at`, `finished_at`, `expires_at`. Indexes (requested_by,created_at), (status,expires_at).
@@ -719,7 +719,7 @@ Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is re
 | 35 | `notification_templates`, `notification_broadcasts`, `notification_deliveries` | 6 | planned |
 | 36 | `device_tokens` | 6 | planned |
 | 37 | `login_history`, `user_activities` | 7 | done (2026-12-09, 7.2-D) |
-| 38 | `verification_requests`, `verification_documents` | 7 | planned |
+| 38 | `verification_requests`, `verification_documents` | 7 | done (2026-12-09, 7.2-E) |
 | 39 | `report_exports` | 7 | planned |
 | 40 | `cms_pages`, `faqs`, `banners`, `contact_messages` | 8 | planned |
 | 41 | `campaigns` | 8 | planned |

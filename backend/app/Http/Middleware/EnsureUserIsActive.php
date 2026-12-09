@@ -25,7 +25,10 @@ class EnsureUserIsActive
             $profileOrVerificationRoute = $path === 'api/v1/me'
                 || str_starts_with($path, 'api/v1/me/')
                 || str_starts_with($path, 'api/v1/email/')
-                || $path === 'api/v1/logout';
+                || $path === 'api/v1/logout'
+                // 7.2-E: a pending student/owner may submit and follow verification (scenario 24).
+                || $path === 'api/v1/tenant/verification-requests'
+                || $path === 'api/v1/landlord/verification-requests';
 
             if ($profileOrVerificationRoute) {
                 return $next($request);
