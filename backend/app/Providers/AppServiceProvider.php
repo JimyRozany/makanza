@@ -42,6 +42,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Spatie\Permission\Models\Role;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -82,6 +83,7 @@ class AppServiceProvider extends ServiceProvider
             'appointment' => ViewingAppointment::class,
             'verification_request' => VerificationRequest::class,
             'report_export' => ReportExport::class,
+            'role' => Role::class,
         ]);
 
         // 7.2-D: user activity feed (D39).

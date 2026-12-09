@@ -244,6 +244,7 @@ All admin mutations write `audit_logs` + `status_histories`. Lists are paginated
 | `PUT /admin/staff/{id}/roles` `{roles[]}` | `staff.manage` | anti-escalation (`422 role_escalation`, `422 last_platform_owner`) |
 | `GET/POST /admin/roles`, `GET/PUT/DELETE /admin/roles/{id}`, `GET /admin/permissions` | `roles.manage` | system roles (`platform_owner`, `tenant`, `landlord`) are read-only; permission sets limited to those the caller holds |
 | `GET /admin/staff/{id}/activity` | `staff.manage` | `audit_logs` where actor = staff |
+| **Implemented 7.5 (2026-12-10).** Staff item `{id, name, email, phone, locale, status, roles[], permissions[], last_login_at, created_at}`; list filters `filter[status\|role\|q]`; invite = `pending` + set-password email (`user.invited`), `422 invalid_role` for unknown/portal roles; `403` on own roles/status; `422 role_escalation` when granting a role with permissions the caller lacks **or** managing a staff member who holds such permissions; `422 last_platform_owner` when suspending/demoting the last active owner. Role item `{id, name, is_system, permissions[], users_count}`; name `^[a-z][a-z0-9_]{2,49}$`; `422 role_read_only` for system roles; `409 role_in_use` on delete; `GET /admin/permissions` → `[{name, group}]`. Audits: `staff.updated`, `staff.roles_changed`, `role.created/updated/deleted`. | | |
 
 ### 6.2 Properties, units, listings
 | Endpoint | Permission | Notes |

@@ -28,6 +28,8 @@ use App\Http\Controllers\Api\V1\Admin\RentalController as AdminRentalController;
 use App\Http\Controllers\Api\V1\Admin\RentPaymentController as AdminRentPaymentController;
 use App\Http\Controllers\Api\V1\Admin\ReportExportController as AdminReportExportController;
 use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
+use App\Http\Controllers\Api\V1\Admin\RoleController as AdminRoleController;
+use App\Http\Controllers\Api\V1\Admin\StaffController as AdminStaffController;
 use App\Http\Controllers\Api\V1\Admin\SupportCaseController as AdminSupportCaseController;
 use App\Http\Controllers\Api\V1\Admin\UniversityController as AdminUniversityController;
 use App\Http\Controllers\Api\V1\Admin\UserActivityController;
@@ -320,6 +322,30 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('reject', [AdminListingController::class, 'reject']);
             Route::post('suspend', [AdminListingController::class, 'suspend']);
             Route::post('restore', [AdminListingController::class, 'restore']);
+        });
+
+        // 7.5 staff accounts and roles (anti-escalation in StaffService / RoleService, D50).
+        Route::middleware('permission:staff.manage')->group(function () {
+            Route::get('staff', [AdminStaffController::class, 'index']);
+            Route::get('staff/{staff}', [AdminStaffController::class, 'show'])->whereNumber('staff');
+            Route::get('staff/{staff}/activity', [AdminStaffController::class, 'activity'])->whereNumber('staff');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('staff', [AdminStaffController::class, 'store']);
+                Route::patch('staff/{staff}', [AdminStaffController::class, 'update'])->whereNumber('staff');
+                Route::post('staff/{staff}/suspend', [AdminStaffController::class, 'suspend'])->whereNumber('staff');
+                Route::post('staff/{staff}/activate', [AdminStaffController::class, 'activate'])->whereNumber('staff');
+                Route::put('staff/{staff}/roles', [AdminStaffController::class, 'roles'])->whereNumber('staff');
+            });
+        });
+        Route::middleware('permission:roles.manage')->group(function () {
+            Route::get('roles', [AdminRoleController::class, 'index']);
+            Route::get('roles/{role}', [AdminRoleController::class, 'show'])->whereNumber('role');
+            Route::get('permissions', [AdminRoleController::class, 'permissions']);
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('roles', [AdminRoleController::class, 'store']);
+                Route::put('roles/{role}', [AdminRoleController::class, 'update'])->whereNumber('role');
+                Route::delete('roles/{role}', [AdminRoleController::class, 'destroy'])->whereNumber('role');
+            });
         });
 
         // 7.4 analytics and exports (per-report `analytics.*` permission is checked in the controllers).
