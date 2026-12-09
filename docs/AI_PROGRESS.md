@@ -5,6 +5,7 @@
 **Current phase:** Phase 6 complete; Phase 7 is next after recording the XLSX/PDF library decisions.
 
 ## Stage A — Phase 1–6 frontend integration (2026-12-07)
+- **7.1 backend (2026-12-09):** admin dashboard completed (derived property status counts, recent activity from audit logs with `audit_logs.view` — D77, 60 s cache per D53) and new `GET /admin/dashboard/growth` (day/week/month). 5 new tests; suite 229/1835 passed. Commits before this: frontend `mohamed-gamal` branch, backend repo `main` c2c1b82. Next: Stage D for 7.1 (connect admin overview screen).
 - **Stage B accepted (2026-12-09, D76):** owner accepted the Phase 1–6 closure report. Stage C (Phase 7 backend) may start; PD1/PD2 library approval first for 7.4 exports.
 - **G14 decision (2026-12-09):** owner chose "treat 404 as no public reviews". `lib/owner/sync.ts` maps only a 404 from `GET /listings/{slug}/reviews` to an empty list; other errors still show. Rechecked in the browser as landlord: no banner; tsc 0. Next: owner acceptance of Stage B.
 - **4b Stage B browser pass (2026-12-09):** recorded per module (closure report §5b): public 17, student 19, owner 16, admin 21 + support-agent gates. Fixed G15 (backend `/logout` 500 for SPA sessions; test added; suite 224/224) and G16 (missing D71 mock labels on admin Admins/Settings/Revenue). G14 shows on every owner page. Write flows not covered. Next: owner decision on G14, then Stage B acceptance.

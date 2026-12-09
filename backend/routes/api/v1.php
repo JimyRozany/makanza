@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Admin\CommissionController as AdminCommissionCon
 use App\Http\Controllers\Api\V1\Admin\ContractController as AdminContractController;
 use App\Http\Controllers\Api\V1\Admin\CurrencyController as AdminCurrencyController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Api\V1\Admin\DashboardGrowthController;
 use App\Http\Controllers\Api\V1\Admin\FacultyController as AdminFacultyController;
 use App\Http\Controllers\Api\V1\Admin\ListingController as AdminListingController;
 use App\Http\Controllers\Api\V1\Admin\LocationController as AdminLocationController;
@@ -191,6 +192,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::prefix('admin')->group(function () {
         Route::get('audit-logs', [AuditLogController::class, 'index'])->middleware('permission:audit_logs.view');
         Route::get('dashboard', AdminDashboardController::class)->middleware('permission:dashboard.view');
+        Route::get('dashboard/growth', DashboardGrowthController::class)->middleware('permission:dashboard.view');
         Route::middleware('permission:reports.view')->group(function () {
             Route::get('reports', [AdminAbuseReportController::class, 'index']);
             Route::get('reports/{report}', [AdminAbuseReportController::class, 'show'])->whereNumber('report');

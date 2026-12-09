@@ -763,3 +763,12 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 - Carried forward (not blockers): write flows not browser-checked, deferred screens (D75), D-H open, `maintenance.categories` to set in production.
 
 **Next task:** Stage C — Phase 7 backend, starting with 7.1 (admin dashboard and growth analytics) per `IMPLEMENTATION_PLAN.md`. Ask the owner for PD1 (XLSX) and PD2 (PDF) library approval before 7.4 exports or any dependency install.
+
+## 7.1 backend — admin dashboard and growth (2026-12-09)
+- Git: Stage A/B work committed before 7.1 — frontend repo branch `mohamed-gamal` (pushed), backend/docs repo `main` commit `c2c1b82` (pushed). 7.1 changes below are not committed yet.
+- Changed: `backend/app/Http/Controllers/Api/V1/Admin/DashboardController.php` (adds `properties.by_display_status`, `recent_activity` only with `audit_logs.view` per D77, 60 s cache per D53; revenue block unchanged in shape), new `Admin/DashboardGrowthController.php`, `routes/api/v1.php` (`GET admin/dashboard/growth`, `dashboard.view`), new `tests/Feature/Api/V1/AdminDashboardTest.php`.
+- Contract: `docs/API_SPECIFICATION.md` §6.1 rows updated (defaults 30 days / `day`; max 366 days for `day`, 1096 for `week`/`month`; series zero-filled, UTC).
+- Verified: `vendor/bin/pint --dirty`; `php artisan test --compact` 229 passed / 1835 assertions. Not checked against the live dev API in a browser.
+- Note: the cache means dashboard counts can lag up to 60 s after a change.
+
+**Next task:** 7.1 Stage D — connect the admin Overview screen in `jebril frontend/makanza` (currently mock, D71) to `GET /admin/dashboard` and `/admin/dashboard/growth`; keep the mock label on anything the API does not cover. Then 7.2.
