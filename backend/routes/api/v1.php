@@ -7,13 +7,17 @@ use App\Http\Controllers\Api\V1\Admin\AmenityController as AdminAmenityControlle
 use App\Http\Controllers\Api\V1\Admin\AnalyticsController as AdminAnalyticsController;
 use App\Http\Controllers\Api\V1\Admin\AppointmentController as AdminAppointmentController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
+use App\Http\Controllers\Api\V1\Admin\BannerController as AdminBannerController;
 use App\Http\Controllers\Api\V1\Admin\BookingController as AdminBookingController;
+use App\Http\Controllers\Api\V1\Admin\CmsPageController as AdminCmsPageController;
 use App\Http\Controllers\Api\V1\Admin\CommissionController as AdminCommissionController;
+use App\Http\Controllers\Api\V1\Admin\ContactMessageController as AdminContactMessageController;
 use App\Http\Controllers\Api\V1\Admin\ContractController as AdminContractController;
 use App\Http\Controllers\Api\V1\Admin\CurrencyController as AdminCurrencyController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\V1\Admin\DashboardGrowthController;
 use App\Http\Controllers\Api\V1\Admin\FacultyController as AdminFacultyController;
+use App\Http\Controllers\Api\V1\Admin\FaqController as AdminFaqController;
 use App\Http\Controllers\Api\V1\Admin\FileController as AdminFileController;
 use App\Http\Controllers\Api\V1\Admin\ListingController as AdminListingController;
 use App\Http\Controllers\Api\V1\Admin\LocationController as AdminLocationController;
@@ -50,6 +54,7 @@ use App\Http\Controllers\Api\V1\Catalog\LocationController;
 use App\Http\Controllers\Api\V1\Catalog\NearbyPlaceController as PublicNearbyPlaceController;
 use App\Http\Controllers\Api\V1\Catalog\PropertyTypeController;
 use App\Http\Controllers\Api\V1\Catalog\UniversityController as PublicUniversityController;
+use App\Http\Controllers\Api\V1\CmsController;
 use App\Http\Controllers\Api\V1\ConversationController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\Landlord\AppointmentController as LandlordAppointmentController;
@@ -121,6 +126,11 @@ Route::get('/health', function () {
 // Public reference data (active records only)
 Route::middleware(['throttle:api'])->group(function () {
     Route::get('/settings/public', [SettingsController::class, 'public']);
+    // 8.1 CMS (published/active only, localized by Accept-Language)
+    Route::get('/cms/pages/{key}', [CmsController::class, 'page'])->where('key', '[a-z0-9-]{1,190}');
+    Route::get('/faqs', [CmsController::class, 'faqs']);
+    Route::get('/banners', [CmsController::class, 'banners']);
+    Route::post('/contact-messages', [CmsController::class, 'contact'])->middleware('throttle:contact');
     Route::get('/locations', [LocationController::class, 'index']);
     Route::get('/locations/{id}', [LocationController::class, 'show'])->whereNumber('id');
     Route::get('/property-types', [PropertyTypeController::class, 'index']);
@@ -323,6 +333,42 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('reject', [AdminListingController::class, 'reject']);
             Route::post('suspend', [AdminListingController::class, 'suspend']);
             Route::post('restore', [AdminListingController::class, 'restore']);
+        });
+
+        // 8.1 CMS administration
+        Route::middleware('permission:cms_pages.manage')->group(function () {
+            Route::get('cms-pages', [AdminCmsPageController::class, 'index']);
+            Route::get('cms-pages/{cmsPage}', [AdminCmsPageController::class, 'show'])->whereNumber('cmsPage');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('cms-pages', [AdminCmsPageController::class, 'store']);
+                Route::match(['put', 'patch'], 'cms-pages/{cmsPage}', [AdminCmsPageController::class, 'update'])->whereNumber('cmsPage');
+                Route::delete('cms-pages/{cmsPage}', [AdminCmsPageController::class, 'destroy'])->whereNumber('cmsPage');
+            });
+        });
+        Route::middleware('permission:faqs.manage')->group(function () {
+            Route::get('faqs', [AdminFaqController::class, 'index']);
+            Route::get('faqs/{faq}', [AdminFaqController::class, 'show'])->whereNumber('faq');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('faqs', [AdminFaqController::class, 'store']);
+                Route::put('faqs/order', [AdminFaqController::class, 'order']);
+                Route::match(['put', 'patch'], 'faqs/{faq}', [AdminFaqController::class, 'update'])->whereNumber('faq');
+                Route::delete('faqs/{faq}', [AdminFaqController::class, 'destroy'])->whereNumber('faq');
+            });
+        });
+        Route::middleware('permission:banners.manage')->group(function () {
+            Route::get('banners', [AdminBannerController::class, 'index']);
+            Route::get('banners/{banner}', [AdminBannerController::class, 'show'])->whereNumber('banner');
+            Route::post('banners', [AdminBannerController::class, 'store'])->middleware('throttle:uploads');
+            Route::post('banners/{banner}/image', [AdminBannerController::class, 'image'])->whereNumber('banner')->middleware('throttle:uploads');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::match(['put', 'patch'], 'banners/{banner}', [AdminBannerController::class, 'update'])->whereNumber('banner');
+                Route::delete('banners/{banner}', [AdminBannerController::class, 'destroy'])->whereNumber('banner');
+            });
+        });
+        Route::middleware('permission:contact_messages.manage')->group(function () {
+            Route::get('contact-messages', [AdminContactMessageController::class, 'index']);
+            Route::get('contact-messages/{contactMessage}', [AdminContactMessageController::class, 'show'])->whereNumber('contactMessage');
+            Route::post('contact-messages/{contactMessage}/status', [AdminContactMessageController::class, 'status'])->whereNumber('contactMessage')->middleware('throttle:writes');
         });
 
         // 7.6 file catalog (no paths/URLs; only property images and finished exports can be deleted by hand).

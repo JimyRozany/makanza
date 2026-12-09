@@ -93,6 +93,11 @@ class RoleAndPermissionSeeder extends Seeder
             'staff.manage',
             'files.view',
             'files.delete',
+            // Phase 8.1 CMS
+            'cms_pages.manage',
+            'faqs.manage',
+            'banners.manage',
+            'contact_messages.manage',
         ];
 
         foreach ($permissions as $permission) {
@@ -108,7 +113,7 @@ class RoleAndPermissionSeeder extends Seeder
             'support_agent' => [
                 'dashboard.view', 'users.view', 'bookings.view_all', 'requests.view_all', 'rentals.view_all',
                 'occupancy.view', 'contracts.view', 'payments.view', 'maintenance.view_all', 'maintenance.manage', 'maintenance.assign',
-                'tickets.view', 'tickets.manage', 'complaints.view', 'complaints.manage', 'disputes.view', 'disputes.manage', 'support.assign', 'alerts.receive',
+                'tickets.view', 'tickets.manage', 'complaints.view', 'complaints.manage', 'disputes.view', 'disputes.manage', 'support.assign', 'alerts.receive', 'contact_messages.manage',
             ],
             'moderator' => ['dashboard.view', 'users.view', 'properties.view_all', 'properties.approve', 'properties.verify', 'users.verify', 'listings.view_all', 'listings.moderate', 'reviews.view', 'reviews.moderate', 'alerts.receive'],
             'finance' => [
@@ -117,7 +122,7 @@ class RoleAndPermissionSeeder extends Seeder
                 'commissions.manage', 'refunds.view', 'refunds.manage', 'settings.commission.manage',
                 'analytics.financial', 'exports.create',
             ],
-            'content_manager' => ['universities.manage', 'nearby_places.manage', 'notification_templates.manage'],
+            'content_manager' => ['universities.manage', 'nearby_places.manage', 'notification_templates.manage', 'cms_pages.manage', 'faqs.manage', 'banners.manage'],
         ];
         foreach ($staffPermissions as $roleName => $rolePermissions) {
             $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);

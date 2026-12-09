@@ -3,11 +3,15 @@
 namespace App\Providers;
 
 use App\Contracts\PushSender;
+use App\Models\Banner;
 use App\Models\Bed;
 use App\Models\Booking;
+use App\Models\CmsPage;
 use App\Models\Commission;
+use App\Models\ContactMessage;
 use App\Models\Conversation;
 use App\Models\DeviceToken;
+use App\Models\Faq;
 use App\Models\MaintenanceAttachment;
 use App\Models\MaintenanceRequest;
 use App\Models\NearbyPlace;
@@ -84,6 +88,10 @@ class AppServiceProvider extends ServiceProvider
             'verification_request' => VerificationRequest::class,
             'report_export' => ReportExport::class,
             'role' => Role::class,
+            'cms_page' => CmsPage::class,
+            'faq' => Faq::class,
+            'banner' => Banner::class,
+            'contact_message' => ContactMessage::class,
         ]);
 
         // 7.2-D: user activity feed (D39).
@@ -203,6 +211,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Bulk notification sends: 5/min per staff user (plus the recipients guard in the service).
         RateLimiter::for('broadcasts', fn (Request $request) => Limit::perMinute(5)->by($request->user()?->id ?: $request->ip()));
+
+        // Public contact form: 5/min and 20/day per IP (plus a honeypot in the controller).
+        RateLimiter::for('contact', fn (Request $request) => [Limit::perMinute(5)->by($request->ip()), Limit::perDay(20)->by($request->ip())]);
 
         // Image uploads are CPU heavy: 20/min per user.
         RateLimiter::for('uploads', fn (Request $request) => Limit::perMinute(20)->by($request->user()?->id ?: $request->ip()));

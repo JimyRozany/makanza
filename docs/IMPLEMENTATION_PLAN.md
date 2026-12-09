@@ -173,7 +173,7 @@ Depends on: P5, P6 (data), 3d (audit/settings). Record the XLSX and PDF library 
 
 ## Phase 8: CMS and marketing
 Depends on: P4, P7. Record the Markdown renderer dependency (PD3) first.
-- [ ] 8.1 CMS (#40): pages (system pages protected), FAQs, banners/promos (images through `ImageProcessor`), contact messages + public form (throttle, honeypot); website pages consume the API and replace Phase 4 placeholders. **T:** draft not public, localization, upload security.
+- [x] 8.1 CMS (#40) — **done 2026-12-10** (migration `create_cms_tables`, `CmsPage`/`Faq`/`Banner`/`ContactMessage`, public `CmsController`, admin page/FAQ/banner/contact controllers, `CmsSeeder` (4 system pages as drafts + design FAQs), `CmsTest` 6 tests; website: privacy/terms/about/contact show published CMS text (404 → design placeholder), contact info from public settings, home FAQs from the API, real contact form; admin Content screen live). Original: pages (system pages protected), FAQs, banners/promos (images through `ImageProcessor`), contact messages + public form (throttle, honeypot); website pages consume the API and replace Phase 4 placeholders. **T:** draft not public, localization, upload security.
 - [ ] 8.2 Campaigns (#41) and featured scheduling (#44: `featured_until`, `featured_campaign_id`, expiry job). **T:** schedule/expiry, search ordering.
 - [ ] 8.3 Coupons and redemptions (#42; `commissions.coupon_id/discount_amount` in #44): redeem against a `due` commission under row lock. **T:** scenario 28, limits under concurrency.
 - [ ] 8.4 Referral program (#43): codes, referral qualification (setting), reward coupon issuance, self-referral rejected. **T:** scenario 28.

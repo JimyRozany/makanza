@@ -15,6 +15,7 @@ class DatabaseSeeder extends Seeder
             RoleAndPermissionSeeder::class,
             ReferenceDataSeeder::class,
             NotificationTemplateSeeder::class,
+            CmsSeeder::class,
         ]);
 
         if (app()->environment(['local', 'testing'])) {

@@ -569,7 +569,7 @@ Indexes: (type,status,created_at), (assigned_to,status), (opened_by), (against_u
 `question` · `answer` TEXT · `translations` JSON null · `category` VARCHAR(50) null · `sort_order` SMALLINT · `is_active` · `updated_by` FK. Index (is_active,sort_order).
 ### banners [new, 8, #40]
 `type` ENUM('banner','promo') · `title` · `translations` JSON null · `image_disk` ('public') · `image_path` · `alt_text` null · `link_url` VARCHAR(500) null (validated: https or site-relative) · `placement` VARCHAR(30) · `starts_at`, `ends_at` null · `sort_order` · `is_active` · `created_by` FK. Index (placement,is_active,starts_at,ends_at). Images pass through `ImageProcessor`.
-### contact_messages [new, 8, #40]
+### contact_messages [new, 8, #40] — implemented 2026-12-10 (adds `phone` VARCHAR(32) null: the website form asks for a mobile)
 `name` · `email` · `subject` null · `message` TEXT (max 2000) · `user_id` FK null · `status` ENUM('new','read','replied','spam') · `handled_by` FK null · `handled_at` · `ip_address` VARCHAR(45). Index (status,created_at). Public form is throttled and has a honeypot field.
 
 ### campaigns [new, 8, #41]
