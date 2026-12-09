@@ -265,6 +265,7 @@ All admin mutations write `audit_logs` + `status_histories`. Lists are paginated
 | Endpoint | Permission | Notes |
 |---|---|---|
 | `GET /admin/bookings`, `GET …/{id}` | `bookings.view_all` (legacy alias `requests.view_all`) | `filter[status]`, `filter[student_id]`, `filter[property_id]`, dates |
+| `GET /admin/appointments`, `GET …/{id}` (**Implemented 7.3-D, D81**) | `bookings.view_all` or `requests.view_all` | read only; `filter[status]`, `filter[student_id]`, `filter[property_id]`, `filter[starts_from]`, `filter[starts_to]`; same `AppointmentResource` as the portals |
 | `POST /admin/bookings/{id}/accept`, `/reject`, `/cancel`, `/complete` | `bookings.manage` | on behalf of the owner; same state machine; audited |
 | `GET /admin/rentals`, `GET …/{id}` | `rentals.view_all` | `filter[status]`, `filter[student_id]`, `filter[owner_id]`, `filter[property_id]`, `filter[period_from/to]`; detail has `history[]` |
 | `POST /admin/rentals/{id}/end`, `/cancel` | `rentals.manage` | reason required |

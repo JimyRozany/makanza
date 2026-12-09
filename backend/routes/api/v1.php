@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AbuseReportController;
 use App\Http\Controllers\Api\V1\Admin\AbuseReportController as AdminAbuseReportController;
 use App\Http\Controllers\Api\V1\Admin\AlertSubscriptionController;
 use App\Http\Controllers\Api\V1\Admin\AmenityController as AdminAmenityController;
+use App\Http\Controllers\Api\V1\Admin\AppointmentController as AdminAppointmentController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\BookingController as AdminBookingController;
 use App\Http\Controllers\Api\V1\Admin\CommissionController as AdminCommissionController;
@@ -322,6 +323,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::middleware('permission:bookings.view_all|requests.view_all')->group(function () {
             Route::get('bookings', [AdminBookingController::class, 'index']);
             Route::get('bookings/{booking}', [AdminBookingController::class, 'show'])->whereNumber('booking');
+            Route::get('appointments', [AdminAppointmentController::class, 'index']);
+            Route::get('appointments/{appointment}', [AdminAppointmentController::class, 'show'])->whereNumber('appointment');
         });
         Route::middleware(['permission:bookings.manage', 'throttle:writes'])->prefix('bookings/{booking}')->whereNumber('booking')->group(function () {
             Route::post('accept', [AdminBookingController::class, 'accept']);
