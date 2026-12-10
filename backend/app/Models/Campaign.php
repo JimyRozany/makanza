@@ -33,6 +33,11 @@ class Campaign extends Model
         return $this->hasMany(Property::class, 'featured_campaign_id');
     }
 
+    public function coupons(): HasMany
+    {
+        return $this->hasMany(Coupon::class);
+    }
+
     public function isEditable(): bool
     {
         return in_array($this->status, ['draft', 'scheduled', 'active'], true);

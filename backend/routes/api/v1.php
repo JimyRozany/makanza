@@ -502,6 +502,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('properties/{property}/reject', [AdminPropertyController::class, 'reject'])->whereNumber('property');
             Route::post('properties/{property}/revoke', [AdminPropertyController::class, 'revoke'])->whereNumber('property');
         });
+        // 8.5 campaign analytics
+        Route::get('marketing/campaigns/{campaign}/analytics', [AdminCampaignController::class, 'analytics'])->whereNumber('campaign')->middleware('permission:marketing_analytics.view');
         // 8.4 referrals (#43)
         Route::middleware('permission:referrals.view')->group(function () {
             Route::get('referrals', [AdminReferralController::class, 'index']);

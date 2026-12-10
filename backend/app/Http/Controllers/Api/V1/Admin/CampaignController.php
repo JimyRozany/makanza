@@ -6,6 +6,7 @@ use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Admin\CampaignResource;
 use App\Models\Campaign;
+use App\Services\Analytics\CampaignAnalyticsService;
 use App\Services\AuditLogger;
 use App\Services\CampaignService;
 use App\Support\ApiResponse;
@@ -79,6 +80,12 @@ class CampaignController extends Controller
     public function end(Request $request, Campaign $campaign): CampaignResource
     {
         return $this->show($this->campaigns->end($campaign, $request->user()));
+    }
+
+    /** 8.5: `GET /admin/marketing/campaigns/{id}/analytics` (`marketing_analytics.view`). */
+    public function analytics(Campaign $campaign, CampaignAnalyticsService $analytics): JsonResponse
+    {
+        return response()->json(['data' => $analytics->forCampaign($campaign)]);
     }
 
     /** @return array<string, mixed> */
