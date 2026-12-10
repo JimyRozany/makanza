@@ -7,18 +7,12 @@ use App\Models\Bed;
 use App\Models\PropertyUnit;
 use App\Models\Rental;
 use App\Models\RentalListing;
-use App\Models\Room;
-use Illuminate\Support\Facades\Schema;
 
 /** Derived availability: Occupied = active rental, Reserved = upcoming rental, else Available. */
 class RentableAvailability
 {
     public function state(string $rentableType, int $rentableId): string
     {
-        if (! Schema::hasTable('rentals')) {
-            return 'available';
-        }
-
         $statuses = Rental::query()
             ->where('rentable_type', $rentableType)
             ->where('rentable_id', $rentableId)
@@ -63,15 +57,13 @@ class RentableAvailability
             default => [$unit->id],
         };
 
-        $rentalStatuses = Schema::hasTable('rentals')
-            ? Rental::query()
-                ->where('rentable_type', $type)
-                ->whereIn('rentable_id', $rentableIds)
-                ->whereIn('status', [RentalStatus::Upcoming, RentalStatus::Active])
-                ->get(['rentable_id', 'status'])
-                ->groupBy('rentable_id')
-                ->map(fn ($rentals) => $rentals->contains(fn (Rental $rental) => $rental->status === RentalStatus::Active) ? 'occupied' : 'reserved')
-            : collect();
+        $rentalStatuses = Rental::query()
+            ->where('rentable_type', $type)
+            ->whereIn('rentable_id', $rentableIds)
+            ->whereIn('status', [RentalStatus::Upcoming, RentalStatus::Active])
+            ->get(['rentable_id', 'status'])
+            ->groupBy('rentable_id')
+            ->map(fn ($rentals) => $rentals->contains(fn (Rental $rental) => $rental->status === RentalStatus::Active) ? 'occupied' : 'reserved');
 
         $available = 0;
         $reserved = 0;
@@ -87,9 +79,7 @@ class RentableAvailability
 
         $unitState = $available > 0 ? 'available' : ($reserved > 0 ? 'reserved' : ($total > 0 ? 'occupied' : 'available'));
 
-        $occupants = Schema::hasTable('rentals')
-            ? (int) Rental::query()->where('unit_id', $unit->id)->where('status', RentalStatus::Active)->sum('occupants_count')
-            : 0;
+        $occupants = (int) Rental::query()->where('unit_id', $unit->id)->where('status', RentalStatus::Active)->sum('occupants_count');
 
         $capacity = match ($type) {
             'room' => $unit->rooms()->where('status', 'active')->sum('capacity') ?: null,

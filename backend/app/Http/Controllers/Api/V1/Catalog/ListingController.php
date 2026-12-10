@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Catalog;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PublicRentalListingResource;
+use App\Http\Resources\ReviewResource;
 use App\Models\RentalListing;
 use App\Models\Review;
 use App\Models\University;
@@ -90,19 +91,9 @@ class ListingController extends Controller
             ->orderByDesc('created_at')
             ->paginate(ApiResponse::perPage($request));
 
-        $summary = Review::query()
-            ->where('reviewable_type', 'property')
-            ->where('reviewable_id', $propertyId)
-            ->where('status', 'published');
+        ['average' => $average, 'count' => $count, 'distribution' => $distribution] = Review::publishedSummaryForProperty($propertyId);
 
-        $count = (clone $summary)->count();
-        $average = $count > 0 ? round((float) (clone $summary)->avg('rating'), 2) : null;
-        $distribution = [];
-        for ($rating = 1; $rating <= 5; $rating++) {
-            $distribution[$rating] = (clone $summary)->where('rating', $rating)->count();
-        }
-
-        $response = ApiResponse::paginated($reviews, \App\Http\Resources\ReviewResource::class, $request);
+        $response = ApiResponse::paginated($reviews, ReviewResource::class, $request);
         $body = $response->getData(true);
         $body['meta']['average'] = $average;
         $body['meta']['count'] = $count;

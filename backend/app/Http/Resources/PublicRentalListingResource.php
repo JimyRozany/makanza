@@ -79,19 +79,7 @@ class PublicRentalListingResource extends JsonResource
             return ['average' => null, 'count' => 0, 'distribution' => [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0]];
         }
 
-        $query = Review::query()
-            ->where('reviewable_type', 'property')
-            ->where('reviewable_id', $propertyId)
-            ->where('status', 'published');
-
-        $count = (clone $query)->count();
-        $average = $count > 0 ? round((float) (clone $query)->avg('rating'), 2) : null;
-        $distribution = [];
-        for ($rating = 1; $rating <= 5; $rating++) {
-            $distribution[$rating] = (clone $query)->where('rating', $rating)->count();
-        }
-
-        return ['average' => $average, 'count' => $count, 'distribution' => $distribution];
+        return Review::publishedSummaryForProperty($propertyId);
     }
 
     /**
