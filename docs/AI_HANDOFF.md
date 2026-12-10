@@ -1,7 +1,14 @@
 # AI Handoff
 
 **Last updated:** 2026-12-10
-**Project state:** Phase 5 closed; Phase 6 restarted. 6.1 through 6.6 are closed; 6.7 backend and website source are implemented and await owner migration/test verification.
+**Project state:** Phases 1–7 closed; Phase 8 (marketing & CMS) implemented 2026-12-10 and awaits owner acceptance.
+
+## Phase 8 handoff (2026-12-10) — Marketing & CMS complete
+Done: 8.1 CMS (pages/FAQs/banners/contact), 8.2 campaigns + scheduled featured placements, 8.3 coupons on student commissions, 8.4 referrals, 8.5 campaign analytics. Backend full suite 300/300; website `tsc` 0 and `npm run build` OK (built with the API stopped; privacy/terms/about/contact are per-request).
+Owner runs (backend): `php artisan migrate`, `php artisan db:seed --class=RoleAndPermissionSeeder`, `php artisan db:seed --class=CmsSeeder` (existing DBs), keep the scheduler running (`campaigns:tick` every 5 min).
+Owner to-do: write and publish About/Contact/Privacy/Terms (Content screen; legal text needs a lawyer); set referral reward terms in Marketing → Referrals → rules (unset = no reward coupon, D85); set support email/phone in Settings.
+Open/limits: banners have no website placement in the design (BACKEND READY / WEBSITE SURFACE MISSING); impressions/clicks not tracked (Q32); coupon concurrency relies on row locks + UNIQUE `commission_id` (not exercised in parallel tests, SQLite).
+Dev data left: one ended test campaign "Browser test campaign"; `tenant@` now has referral code `T6MXRJUK`. Demo commission #1 was restored after the coupon test.
 
 ## 6.3 handoff (2026-11-30)
 Owner runs (backend dir): `composer dump-autoload && php artisan optimize:clear`, `php artisan migrate:fresh --seed`, `php artisan test --filter=DeviceTokenTest`, then `php artisan test` (the push-channel change touches `NotificationManagementTest`, so run the whole suite). Optional manual check: `POST /api/v1/devices` with a Sanctum token and `{"platform":"android","token":"some-long-token-1234"}`; calling it twice returns 201 then 200 with the same id.
