@@ -202,3 +202,4 @@ Modified: `routes/api/v1.php`, `app/Providers/AppServiceProvider.php` (policy + 
 ## Update instructions
 After every AI task, update this file with evidence-backed status; details go in `AI_HANDOFF.md`.
 - **Phase 8 accepted (2026-12-10, D86):** owner accepted 8.1–8.5 and the D85 choices. Next: Phase 9.
+- **Phase 9 pre-decisions (2026-12-10, D87):** Q18 default accepted (commission settings set before launch), Q19 record-keeping only, Q26 D78 values confirmed. Phase 9 can start.

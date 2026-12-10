@@ -906,3 +906,4 @@ Deploy notes: run `composer install` (new: `shuchkin/simplexlsxgen` MIT, `mpdf/m
 Open items for the owner: notification templates screen approved and built (D83, Templates view in Notifications); Phase 8 screens (content, marketing) stay mock; `composer audit` lists advisories in laravel/framework and symfony packages that predate Phase 7 (update separately); mPDF licence is GPL-2.0-only (fine for a server-side app that is not distributed).
 Phase 7 accepted by the owner (2026-12-10). Next: Phase 8 (CMS and marketing) after the PD3 and Phase 8 scope decisions.
 Phase 8 accepted by the owner (2026-12-10, D86), including the D85 choices. Next: Phase 9 (hardening and launch); answer or accept defaults for Q18/Q19/Q26 first.
+Phase 9 DoD questions closed (D87): Q18 default accepted (launch checklist: set `commission.*`), Q19 no gateway at launch, Q26 D78 values confirmed (enable retention jobs). Next: Phase 9.
