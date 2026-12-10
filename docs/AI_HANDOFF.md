@@ -914,3 +914,4 @@ Phase 9 DoD questions closed (D87): Q18 default accepted (launch checklist: set 
 - Docs: `RUNBOOK.md` (new), `audit/PHASE9_NEGATIVE_SCENARIOS.md` (new), scenario 23 verb fixed to `PUT`.
 - Deploy: run `php artisan migrate` (indexes).
 **Next:** owner runs the launch checklist (`RUNBOOK.md` §1) incl. restore drill and production deploy; optional: CSP, export load test on production-sized data, manual screen-reader pass.
+Phase 9 code work accepted by the owner (2026-12-10, D88). Next: owner launch checklist (`RUNBOOK.md` §1). Optional follow-ups: CSP, export load test, manual screen-reader pass; later phases per `IMPLEMENTATION_PLAN.md` need a design update and decision first.

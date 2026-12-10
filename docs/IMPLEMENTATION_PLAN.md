@@ -186,6 +186,7 @@ Depends on: P4, P7. Record the Markdown renderer dependency (PD3) first.
 - [-] Accessibility audit; AR/RTL review; backup/restore drill (database **and** private disk); monitoring/logging; queue worker and scheduler supervision; retention jobs enabled with confirmed values (Q26) — **2026-12-10:** retention jobs scheduled with D78 defaults (D87); automated scan of public pages, sign-in/sign-up and admin in AR/EN (lang/dir, one h1, alt text, named controls, labelled inputs): no issues; supervision, monitoring and backup/restore steps written in `RUNBOOK.md`. Open: restore drill on the production host, manual screen-reader/keyboard pass.
 - [ ] Production deploy per `DEPLOYMENT.md` (owner; checklist in `RUNBOOK.md` §1)
 DoD: all negative scenarios automated; restore tested; runbook written; open questions Q18/Q19/Q26 answered or their defaults explicitly accepted.
+**Phase 9 code work accepted by the owner 2026-12-10 (D88).** Restore drill and production deploy remain owner launch steps (`RUNBOOK.md` §1).
 
 ## Later phases
 Payment gateway, e-signature, agencies/co-owners, subscriptions, saved searches, real-time messaging, staff 2FA: each starts with a design update to these docs and a decision recorded in `DECISIONS_AND_OPEN_QUESTIONS.md`.
