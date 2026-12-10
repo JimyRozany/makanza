@@ -907,3 +907,10 @@ Open items for the owner: notification templates screen approved and built (D83,
 Phase 7 accepted by the owner (2026-12-10). Next: Phase 8 (CMS and marketing) after the PD3 and Phase 8 scope decisions.
 Phase 8 accepted by the owner (2026-12-10, D86), including the D85 choices. Next: Phase 9 (hardening and launch); answer or accept defaults for Q18/Q19/Q26 first.
 Phase 9 DoD questions closed (D87): Q18 default accepted (launch checklist: set `commission.*`), Q19 no gateway at launch, Q26 D78 values confirmed (enable retention jobs). Next: Phase 9.
+
+## Phase 9 — hardening (2026-12-10)
+- Backend: `composer.lock` (laravel/framework 13.46, symfony 7.4.24+, carbon 3.15.2; no new packages), `config/filesystems.php` (`local.serve=false`), `Review::publishedSummaryForProperty` used by `PublicRentalListingResource` and `Catalog/ListingController@reviews`, `RentableAvailability` without `Schema::hasTable`, migration `add_phase9_performance_indexes` (properties.status; rentals start_date,id; rent_payments due_date,id; bookings created_at,id; commissions created_at,id), tests `Phase9NegativeScenariosTest.php` (43) + review-summary test.
+- Frontend: `next.config.ts` security headers, `poweredByHeader: false`. Note `X-Frame-Options: DENY` blocks framing the site, even same-origin.
+- Docs: `RUNBOOK.md` (new), `audit/PHASE9_NEGATIVE_SCENARIOS.md` (new), scenario 23 verb fixed to `PUT`.
+- Deploy: run `php artisan migrate` (indexes).
+**Next:** owner runs the launch checklist (`RUNBOOK.md` §1) incl. restore drill and production deploy; optional: CSP, export load test on production-sized data, manual screen-reader pass.

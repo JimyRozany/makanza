@@ -181,10 +181,10 @@ Depends on: P4, P7. Record the Markdown renderer dependency (PD3) first.
 **Phase 8 closed — owner accepted 2026-12-10 (D86).**
 
 ## Phase 9: Hardening and launch
-- [ ] Security review (OWASP checklist), authorization test sweep over **all** negative scenarios 1–29, dependency audit, private-file access review (no public path to any private file)
-- [ ] Performance & index review with `EXPLAIN` on search, dashboards, rentals/payments queries; export load test
-- [ ] Accessibility audit; AR/RTL review; backup/restore drill (database **and** private disk); monitoring/logging; queue worker and scheduler supervision; retention jobs enabled with confirmed values (Q26)
-- [ ] Production deploy per `DEPLOYMENT.md`
+- [x] Security review (OWASP checklist), authorization test sweep over **all** negative scenarios 1–29, dependency audit, private-file access review (no public path to any private file) — **done 2026-12-10** (97 sub-clauses mapped, 40 new tests in `Phase9NegativeScenariosTest.php`, map in `audit/PHASE9_NEGATIVE_SCENARIOS.md`; `composer audit` 0 after patch updates of laravel/framework, symfony/*, nesbot/carbon; `npm audit --omit=dev` 0; local disk no longer serves signed storage routes; guessed private-file URLs → 403/404 tested; website security headers in `next.config.ts`; CSP is a follow-up)
+- [-] Performance & index review with `EXPLAIN` on search, dashboards, rentals/payments queries; export load test — **EXPLAIN review done 2026-12-10** (public search 62→~20 queries: review summary one grouped query, no per-listing `information_schema` check; new indexes for admin list sorts and dashboard property count). Export load test not run (needs production-sized data).
+- [-] Accessibility audit; AR/RTL review; backup/restore drill (database **and** private disk); monitoring/logging; queue worker and scheduler supervision; retention jobs enabled with confirmed values (Q26) — **2026-12-10:** retention jobs scheduled with D78 defaults (D87); automated scan of public pages, sign-in/sign-up and admin in AR/EN (lang/dir, one h1, alt text, named controls, labelled inputs): no issues; supervision, monitoring and backup/restore steps written in `RUNBOOK.md`. Open: restore drill on the production host, manual screen-reader/keyboard pass.
+- [ ] Production deploy per `DEPLOYMENT.md` (owner; checklist in `RUNBOOK.md` §1)
 DoD: all negative scenarios automated; restore tested; runbook written; open questions Q18/Q19/Q26 answered or their defaults explicitly accepted.
 
 ## Later phases
