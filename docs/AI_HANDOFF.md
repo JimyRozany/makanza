@@ -915,3 +915,19 @@ Phase 9 DoD questions closed (D87): Q18 default accepted (launch checklist: set 
 - Deploy: run `php artisan migrate` (indexes).
 **Next:** owner runs the launch checklist (`RUNBOOK.md` §1) incl. restore drill and production deploy; optional: CSP, export load test on production-sized data, manual screen-reader pass.
 Phase 9 code work accepted by the owner (2026-12-10, D88). Next: owner launch checklist (`RUNBOOK.md` §1). Optional follow-ups: CSP, export load test, manual screen-reader pass; later phases per `IMPLEMENTATION_PLAN.md` need a design update and decision first.
+
+## Stage A fix — 3.17 admin listing moderation (2026-12-22)
+- Cause of "ads not published after approval": property approval and listing approval are separate API steps; the frontend only had property approval, so listings stayed `pending_review`.
+- Frontend (not committed): `src/components/admin/props/LiveProperties.tsx` (Listings section in the property drawer, approve/reject), `src/lib/api/admin.ts`, `src/lib/admin/labels.ts`. No backend change.
+- Verified: `tsc` 0; `ListingWorkflowTest` 11/11. Not run: browser check as admin.
+**Next task:** browser check as admin on `/admin/properties` → open a property with a `pending_review` listing → Approve & publish → it appears on `GET /listings`. Optional: list-level "listings awaiting review" indicator; suspend/restore buttons.
+
+## Listing submit with pending property (2026-12-22)
+- Owner decision: listings go to review with their pending property (one owner submit). Admin approves the property, then the listing (drawer). Backend: `app/Services/ListingWorkflowService.php`, `tests/Feature/ListingWorkflowTest.php`. Frontend: `src/lib/owner/create.ts`, `src/lib/owner/sync.ts`, `src/components/owner/props/usePropActions.tsx`. Not committed.
+**Next task:** browser check — owner creates and submits a property → admin approves property and listing → listing on the home page. Existing draft listings (#9, #10) are submitted with the property page's Submit button.
+
+## Owner listing review UX (2026-12-22)
+- Backend (not committed): `app/Services/ListingWorkflowService.php`, `app/Services/PropertyApprovalService.php`, `app/Models/Property.php`, `app/Http/Controllers/Api/V1/Admin/PropertyController.php`, `app/Http/Resources/PropertyResource.php`, `tests/Feature/ListingWorkflowTest.php`.
+- Frontend (not committed): `src/components/owner/PropertyDetail.tsx`, `src/components/owner/NewProperty.tsx`, `src/lib/owner/sync.ts`, `src/lib/owner/types.ts`, `src/components/admin/props/LiveProperties.tsx`, `src/lib/api/admin.ts`.
+- Notification texts are English (as all backend notifications); the owner UI shows them as sent.
+**Next task:** owner checks the full flow in the browser (new property → submit → admin approves property then listing → notification → listing on the home page), then commit both repos.

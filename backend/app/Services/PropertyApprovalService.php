@@ -15,6 +15,7 @@ class PropertyApprovalService
         private StatusHistoryRecorder $historyRecorder,
         private AuditLogger $auditLogger,
         private ListingWorkflowService $listingWorkflow,
+        private Notifier $notifier,
     ) {}
 
     public function approve(Property $property, User $actor): Property
@@ -75,6 +76,20 @@ class PropertyApprovalService
         });
     }
 
+    /** Tell the owner about a review decision on their property (resubmission is the owner's own action). */
+    private function notifyOwner(Property $property, string $action, ?string $reason): void
+    {
+        [$title, $body] = match ($action) {
+            'property.approved' => ['Property approved', "\"{$property->title}\" was approved. Its listings are published once MAKANZA approves them."],
+            'property.rejected' => ['Property not approved', "\"{$property->title}\" was not approved: {$reason} Edit it and submit it again."],
+            'property.approval_revoked' => ['Property approval withdrawn', "\"{$property->title}\" is no longer approved: {$reason} Its listings are hidden until it is approved again."],
+            default => [null, null],
+        };
+        if ($title !== null) {
+            $this->notifier->send($property->landlord, $action, $title, $body, ['property_id' => $property->id]);
+        }
+    }
+
     /** @param list<PropertyApprovalStatus> $allowedFrom */
     private function transition(
         Property $property,
@@ -109,6 +124,10 @@ class PropertyApprovalService
             if ($from === PropertyApprovalStatus::Approved && $to !== PropertyApprovalStatus::Approved) {
                 $this->listingWorkflow->pausePublishedForProperty($lockedProperty, $actor, 'Property approval was revoked.');
             }
+            if ($to === PropertyApprovalStatus::Rejected) {
+                $this->listingWorkflow->returnPendingToDraftForProperty($lockedProperty, $actor, $note ?? 'The property was rejected.');
+            }
+            $this->notifyOwner($lockedProperty, $action, $note);
 
             return $lockedProperty->refresh();
         });

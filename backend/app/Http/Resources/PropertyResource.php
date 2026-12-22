@@ -40,6 +40,7 @@ class PropertyResource extends JsonResource
             'cover_image' => $this->whenLoaded('coverImage', fn () => $p->coverImage ? new PropertyImageResource($p->coverImage) : null),
             'images' => PropertyImageResource::collection($this->whenLoaded('images')),
             'units_count' => $this->whenCounted('units'),
+            'pending_listings_count' => $this->whenHas('pending_listings_count'),
             'units' => PropertyUnitResource::collection($this->whenLoaded('units')),
             'landlord' => $this->whenLoaded('landlord', fn () => ['id' => $p->landlord->id, 'name' => $p->landlord->name]),
             'created_at' => $p->created_at?->toIso8601String(),

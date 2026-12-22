@@ -27,6 +27,7 @@ class ListingWorkflowService
     public function __construct(
         private StatusHistoryRecorder $historyRecorder,
         private AuditLogger $auditLogger,
+        private Notifier $notifier,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -97,6 +98,10 @@ class ListingWorkflowService
         });
     }
 
+    /**
+     * A listing may be submitted together with its property while the property awaits review, so the owner
+     * submits once. It still cannot be published before the property is approved (see approve()).
+     */
     public function submit(RentalListing $listing, User $owner): RentalListing
     {
         return $this->transitionWithEligibleRentable(
@@ -105,24 +110,25 @@ class ListingWorkflowService
             [RentalListingStatus::Draft, RentalListingStatus::Rejected],
             RentalListingStatus::PendingReview,
             ['submitted_at' => now(), 'rejection_reason' => null, 'reviewed_by' => null, 'reviewed_at' => null],
+            allowPendingProperty: true,
         );
     }
 
     public function approve(RentalListing $listing, User $admin): RentalListing
     {
-        return $this->transitionWithEligibleRentable(
+        return $this->notifyOwner($this->transitionWithEligibleRentable(
             $listing,
             $admin,
             [RentalListingStatus::PendingReview],
             RentalListingStatus::Published,
             ['published_at' => now(), 'reviewed_by' => $admin->id, 'reviewed_at' => now(), 'rejection_reason' => null],
             'listing.approved',
-        );
+        ), 'listing.approved', 'Listing published', 'is now published and visible to students.');
     }
 
     public function reject(RentalListing $listing, User $admin, string $reason): RentalListing
     {
-        return $this->transition(
+        return $this->notifyOwner($this->transition(
             $listing,
             $admin,
             [RentalListingStatus::PendingReview],
@@ -130,12 +136,12 @@ class ListingWorkflowService
             ['reviewed_by' => $admin->id, 'reviewed_at' => now(), 'rejection_reason' => $reason],
             'listing.rejected',
             $reason,
-        );
+        ), 'listing.rejected', 'Listing not approved', "was not approved: {$reason} Edit it and submit it again.");
     }
 
     public function suspend(RentalListing $listing, User $admin, string $reason): RentalListing
     {
-        return $this->transition(
+        return $this->notifyOwner($this->transition(
             $listing,
             $admin,
             [RentalListingStatus::Published],
@@ -143,7 +149,7 @@ class ListingWorkflowService
             ['reviewed_by' => $admin->id, 'reviewed_at' => now()],
             'listing.suspended',
             $reason,
-        );
+        ), 'listing.suspended', 'Listing suspended', "was suspended by MAKANZA: {$reason}");
     }
 
     public function restore(RentalListing $listing, User $admin): RentalListing
@@ -234,6 +240,21 @@ class ListingWorkflowService
         }
     }
 
+    /**
+     * When the property is rejected (or its approval revoked), listings awaiting review go back to draft so the
+     * owner can edit them and submit them again with the property.
+     */
+    public function returnPendingToDraftForProperty(Property $property, ?User $actor = null, string $note = 'The property was rejected.'): void
+    {
+        $listings = RentalListing::query()->where('status', RentalListingStatus::PendingReview)->whereHas('unit', fn ($query) => $query->where('property_id', $property->id))->lockForUpdate()->get();
+
+        foreach ($listings as $listing) {
+            $listing->forceFill(['status' => RentalListingStatus::Draft, 'submitted_at' => null])->save();
+            $this->recordStatus($listing, RentalListingStatus::PendingReview, RentalListingStatus::Draft, $actor, $note);
+            $this->auditLogger->record('listing.returned_to_draft', $listing, ['status' => RentalListingStatus::PendingReview->value], ['status' => RentalListingStatus::Draft->value], $actor);
+        }
+    }
+
     public function assertCanArchiveUnit(PropertyUnit $unit): void
     {
         $hasListing = RentalListing::query()->where('unit_id', $unit->id)->nonTerminal()->exists();
@@ -273,13 +294,19 @@ class ListingWorkflowService
         RentalListingStatus $to,
         array $changes,
         ?string $action = null,
+        bool $allowPendingProperty = false,
     ): RentalListing {
-        return DB::transaction(function () use ($listing, $actor, $allowedFrom, $to, $changes, $action): RentalListing {
+        return DB::transaction(function () use ($listing, $actor, $allowedFrom, $to, $changes, $action, $allowPendingProperty): RentalListing {
             $unlocked = RentalListing::query()->findOrFail($listing->id);
             [$property, $unit, $rentable] = $this->lockRentableForOwner($unlocked->rentable_type, $unlocked->rentable_id, $unlocked->createdBy);
             $this->assertPropertyAndRentableWritable($property, $unit, $rentable);
-            if ($property->approval_status !== PropertyApprovalStatus::Approved) {
-                throw new ApiException('property_not_approved', 'The property must be approved before its listing can be submitted.', 422);
+            $eligibleApproval = $allowPendingProperty
+                ? [PropertyApprovalStatus::Approved, PropertyApprovalStatus::Pending]
+                : [PropertyApprovalStatus::Approved];
+            if (! in_array($property->approval_status, $eligibleApproval, true)) {
+                throw new ApiException('property_not_approved', $allowPendingProperty
+                    ? 'The property was rejected. Resubmit the property before submitting its listing.'
+                    : 'The property must be approved before its listing can be published.', 422);
             }
             $this->assertModeMatches($unlocked->rentable_type, $unit);
             $this->assertHasImage($property, $unit);
@@ -429,6 +456,17 @@ class ListingWorkflowService
         }
 
         return $base;
+    }
+
+    /** Tell the listing's owner about an admin decision; returns the listing for chaining. */
+    private function notifyOwner(RentalListing $listing, string $type, string $title, string $sentence): RentalListing
+    {
+        $this->notifier->send($listing->createdBy, $type, $title, "\"{$listing->title}\" {$sentence}", [
+            'listing_id' => $listing->id,
+            'property_id' => $listing->unit?->property_id,
+        ]);
+
+        return $listing;
     }
 
     private function recordStatus(RentalListing $listing, RentalListingStatus $from, RentalListingStatus $to, ?User $actor, ?string $note = null): void

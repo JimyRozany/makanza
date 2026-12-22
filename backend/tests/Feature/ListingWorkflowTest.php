@@ -125,7 +125,7 @@ test('listing rental periods follow a configured allowlist', function () {
     expect(RentalListing::query()->count())->toBe(0);
 });
 
-test('submission requires an approved property and at least one property image', function () {
+test('submission requires at least one property image and a property that is not rejected', function () {
     $listing = $this->postJson('/api/v1/landlord/listings', listingPayload('unit', $this->unit->id))
         ->assertCreated()->json('data.id');
 
@@ -134,10 +134,33 @@ test('submission requires an approved property and at least one property image',
     expect(RentalListing::findOrFail($listing)->status)->toBe(RentalListingStatus::Draft);
 
     createListingTestImage($this->property, $this->owner, $this->unit);
-    $this->property->approval_status = PropertyApprovalStatus::Pending;
+    $this->property->approval_status = PropertyApprovalStatus::Rejected;
     $this->property->save();
     $this->postJson("/api/v1/landlord/listings/{$listing}/submit")
         ->assertUnprocessable()->assertJsonPath('code', 'property_not_approved');
+    expect(RentalListing::findOrFail($listing)->status)->toBe(RentalListingStatus::Draft);
+});
+
+test('a listing is submitted with its pending property but is published only after the property is approved', function () {
+    createListingTestImage($this->property, $this->owner, $this->unit);
+    $this->property->approval_status = PropertyApprovalStatus::Pending;
+    $this->property->save();
+    $listing = $this->postJson('/api/v1/landlord/listings', listingPayload('unit', $this->unit->id))
+        ->assertCreated()->json('data.id');
+
+    $this->postJson("/api/v1/landlord/listings/{$listing}/submit")
+        ->assertOk()->assertJsonPath('data.status', 'pending_review');
+
+    Sanctum::actingAs($this->admin);
+    $this->postJson("/api/v1/admin/listings/{$listing}/approve")
+        ->assertUnprocessable()->assertJsonPath('code', 'property_not_approved');
+    expect(RentalListing::findOrFail($listing)->status)->toBe(RentalListingStatus::PendingReview);
+    $this->getJson('/api/v1/listings')->assertOk()->assertJsonCount(0, 'data');
+
+    $this->property->approval_status = PropertyApprovalStatus::Approved;
+    $this->property->save();
+    $this->postJson("/api/v1/admin/listings/{$listing}/approve")
+        ->assertOk()->assertJsonPath('data.status', 'published');
 });
 
 test('listing follows valid transitions, records histories and rejects illegal transitions', function () {
@@ -314,4 +337,47 @@ test('unit room and bed archiving is blocked while a matching non-terminal listi
         ->and($roomUnit->refresh()->status->value)->toBe('active')
         ->and($room->refresh()->status->value)->toBe('active')
         ->and($bed->refresh()->status->value)->toBe('active');
+});
+
+test('rejecting or revoking the property returns its listings awaiting review to draft', function () {
+    createListingTestImage($this->property, $this->owner, $this->unit);
+    $this->property->approval_status = PropertyApprovalStatus::Pending;
+    $this->property->save();
+    $listing = $this->postJson('/api/v1/landlord/listings', listingPayload('unit', $this->unit->id))->assertCreated()->json('data.id');
+    $this->postJson("/api/v1/landlord/listings/{$listing}/submit")->assertOk()->assertJsonPath('data.status', 'pending_review');
+
+    Sanctum::actingAs($this->admin);
+    $this->postJson("/api/v1/admin/properties/{$this->property->id}/reject", ['reason' => 'Blurry photos.'])->assertOk();
+
+    $draft = RentalListing::findOrFail($listing);
+    expect($draft->status)->toBe(RentalListingStatus::Draft)
+        ->and($draft->submitted_at)->toBeNull()
+        ->and(AuditLog::query()->where('auditable_type', 'listing')->where('auditable_id', $listing)->where('action', 'listing.returned_to_draft')->exists())->toBeTrue();
+
+    Sanctum::actingAs($this->owner);
+    $this->patchJson("/api/v1/landlord/listings/{$listing}", ['price_amount' => '4500'])->assertOk();
+    $this->postJson("/api/v1/landlord/properties/{$this->property->id}/resubmit")->assertOk();
+    $this->postJson("/api/v1/landlord/listings/{$listing}/submit")->assertOk()->assertJsonPath('data.status', 'pending_review');
+
+    app(PropertyApprovalService::class)->approve($this->property->refresh(), $this->admin);
+    app(PropertyApprovalService::class)->revoke($this->property->refresh(), $this->admin, 'Ownership dispute.');
+    expect(RentalListing::findOrFail($listing)->status)->toBe(RentalListingStatus::Draft);
+});
+
+test('the owner is notified of property and listing review decisions', function () {
+    createListingTestImage($this->property, $this->owner, $this->unit);
+    $this->property->approval_status = PropertyApprovalStatus::Pending;
+    $this->property->save();
+    $listing = $this->postJson('/api/v1/landlord/listings', listingPayload('unit', $this->unit->id))->assertCreated()->json('data.id');
+    $this->postJson("/api/v1/landlord/listings/{$listing}/submit")->assertOk();
+
+    Sanctum::actingAs($this->admin);
+    $row = collect($this->getJson('/api/v1/admin/properties')->assertOk()->json('data'))->firstWhere('id', $this->property->id);
+    expect($row['pending_listings_count'])->toBe(1);
+    $this->postJson("/api/v1/admin/properties/{$this->property->id}/approve")->assertOk();
+    $this->postJson("/api/v1/admin/listings/{$listing}/approve")->assertOk();
+
+    $types = $this->owner->refresh()->notifications()->pluck('data')->map(fn ($data) => [$data['type'] ?? null, $data['property_id'] ?? null])->all();
+    expect($types)->toContain(['property.approved', $this->property->id])
+        ->and($types)->toContain(['listing.approved', $this->property->id]);
 });

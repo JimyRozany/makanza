@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Enums\PropertyApprovalStatus;
 use App\Enums\RecordStatus;
+use App\Enums\RentalListingStatus;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\RejectPropertyRequest;
@@ -75,7 +76,7 @@ class PropertyController extends Controller
 
         $properties = Property::query()
             ->with(['propertyType', 'location', 'landlord'])
-            ->withCount('units')
+            ->withCount(['units', 'listings as pending_listings_count' => fn ($q) => $q->where('rental_listings.status', RentalListingStatus::PendingReview)])
             ->when($filter['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
             ->when($filter['landlord_id'] ?? null, fn ($q, $v) => $q->where('landlord_id', (int) $v))
             ->when($filter['location_id'] ?? null, fn ($q, $v) => $q->where('location_id', (int) $v))
