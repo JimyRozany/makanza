@@ -8,6 +8,7 @@ use App\Http\Requests\Landlord\StoreSubscriptionRequest;
 use App\Http\Resources\PlanResource;
 use App\Http\Resources\SubscriptionRequestResource;
 use App\Http\Resources\SubscriptionResource;
+use App\Models\Plan;
 use App\Models\SubscriptionRequest;
 use App\Services\ListingQuota;
 use App\Services\PlanResolver;
@@ -17,6 +18,7 @@ use App\Support\PrivateFile;
 use App\Support\SettingsRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Stage R R5: the advertiser's plan, usage and subscription requests (D90, D92, D98). */
@@ -38,6 +40,20 @@ class SubscriptionController extends Controller
             'payment_methods' => array_values($settings->value('subscription.payment_methods') ?? []),
             'cycle_days' => SubscriptionService::CYCLE_DAYS,
             'grace_days' => (int) ($settings->value('subscription.grace_days') ?? 3),
+        ]]);
+    }
+
+    /** What a request for this plan would be: the server-derived kind and the amount to transfer (D98 proration). */
+    public function quote(Request $request, SubscriptionService $service): JsonResponse
+    {
+        $data = $request->validate(['plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where(fn ($query) => $query->where('is_active', true)->where('price_amount', '>', 0))]]);
+        $plan = Plan::query()->findOrFail($data['plan_id']);
+        $quote = $service->quote($request->user(), $plan);
+
+        return response()->json(['data' => [
+            'plan' => new PlanResource($plan),
+            'kind' => $quote['kind']->value,
+            'amount' => ['amount' => $quote['amount'], 'currency' => $plan->currency_code],
         ]]);
     }
 

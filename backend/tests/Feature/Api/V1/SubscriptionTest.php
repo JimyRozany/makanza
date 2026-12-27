@@ -161,6 +161,12 @@ test('approving a new request starts a 30-day cycle and restores listings paused
 
 test('an upgrade costs the prorated difference and keeps the end date', function () {
     $subscription = subActive($this->owner, $this->plans['starter'], daysLeft: 15);
+    Sanctum::actingAs($this->owner);
+    $this->getJson("/api/v1/landlord/subscription/quote?plan_id={$this->plans['growth']->id}")->assertOk()
+        ->assertJsonPath('data.kind', 'upgrade')
+        ->assertJsonPath('data.amount', ['amount' => '75.000', 'currency' => 'EGP'])
+        ->assertJsonPath('data.plan.key', 'growth');
+    $this->getJson("/api/v1/landlord/subscription/quote?plan_id={$this->plans['free']->id}")->assertUnprocessable()->assertJsonValidationErrors(['plan_id']);
     $id = subRequest($this->owner, $this->plans['growth']);
 
     $request = SubscriptionRequest::query()->findOrFail($id);

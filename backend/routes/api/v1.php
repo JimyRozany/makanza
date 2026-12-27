@@ -578,6 +578,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('dashboard', LandlordDashboardController::class);
         // Stage R R5 (D90, D92, D98): plan, usage and manual subscription requests; buying a plan needs verification (D106).
         Route::get('subscription', [LandlordSubscriptionController::class, 'show']);
+        Route::get('subscription/quote', [LandlordSubscriptionController::class, 'quote']);
         Route::post('subscription/keep-listing', [LandlordSubscriptionController::class, 'keepListing']);
         Route::get('subscription-requests', [LandlordSubscriptionController::class, 'requests']);
         Route::post('subscription-requests', [LandlordSubscriptionController::class, 'store'])->middleware(['advertiser.verified', 'throttle:uploads']);
