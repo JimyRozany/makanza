@@ -26,6 +26,7 @@ class SupportCaseResource extends JsonResource
             'subject' => $this->subject,
             'description' => $this->description,
             'status' => $this->status->value,
+            'priority' => $this->priority?->value ?? 'normal',
             'opened_by' => $this->opener ? ['id' => $this->opener->id, 'name' => $this->opener->name] : null,
             'against_user' => $this->againstUser ? ['id' => $this->againstUser->id, 'name' => $this->againstUser->name] : null,
             'rental_id' => $this->rental_id,

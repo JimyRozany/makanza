@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\PlanSupportLevel;
 use App\Enums\SupportCaseStatus;
 use App\Enums\SupportCaseType;
 use App\Exceptions\ApiException;
@@ -23,6 +24,7 @@ class SupportCaseService
         private StatusHistoryRecorder $history,
         private AuditLogger $audit,
         private ImageProcessor $images,
+        private PlanResolver $plans,
     ) {}
 
     /** @param array<string,mixed> $data */
@@ -45,7 +47,7 @@ class SupportCaseService
                 throw new ApiException('support_target_invalid', 'The selected counterparty does not exist.', 422);
             }
 
-            $case = new SupportCase();
+            $case = new SupportCase;
             $case->forceFill([
                 'type' => $type,
                 'reference' => $this->reference(),
@@ -58,6 +60,8 @@ class SupportCaseService
                 'subject' => $data['subject'],
                 'description' => $data['description'],
                 'status' => SupportCaseStatus::Open,
+                // Stage R D97: Business/Premium subscribers are flagged priority/premium from their plan.
+                'priority' => $this->plans->effectivePlan($opener)?->support_level ?? PlanSupportLevel::Normal,
             ]);
             $case->save();
 

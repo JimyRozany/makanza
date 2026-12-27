@@ -4,11 +4,14 @@ use App\Enums\BookingStatus;
 use App\Enums\RentalListingStatus;
 use App\Enums\RentalStatus;
 use App\Models\Booking;
+use App\Models\Plan;
 use App\Models\Property;
 use App\Models\PropertyUnit;
 use App\Models\Rental;
 use App\Models\RentalListing;
+use App\Models\Subscription;
 use App\Models\SupportCase;
+use Database\Seeders\PlanSeeder;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -200,4 +203,30 @@ test('staff need the manage permission of the case type to write to it', functio
     ], ['Accept' => 'application/json'])->assertForbidden();
 
     expect(SupportCase::findOrFail($id)->messages()->count())->toBe(0);
+});
+
+test('cases opened by Business and Premium subscribers are flagged and listed first (D97)', function () {
+    $this->seed(PlanSeeder::class);
+    $plans = Plan::query()->get()->keyBy('key');
+    $business = userWithRole('landlord');
+    $premium = userWithRole('landlord');
+    foreach ([[$business, 'business'], [$premium, 'premium']] as [$user, $key]) {
+        Subscription::factory()->create(['user_id' => $user->id, 'plan_id' => $plans[$key]->id, 'starts_at' => now()->subDay(), 'ends_at' => now()->addDays(29)]);
+    }
+    $open = fn ($user, string $subject) => $this->actingAs($user)->postJson('/api/v1/support-cases', [
+        'type' => 'ticket', 'subject' => $subject, 'description' => 'Help needed.',
+    ])->assertCreated();
+
+    $open($premium, 'Premium')->assertJsonPath('data.priority', 'premium');
+    $this->travel(1)->minutes();
+    $open($business, 'Business')->assertJsonPath('data.priority', 'priority');
+    $this->travel(1)->minutes();
+    $open($this->owner, 'Free')->assertJsonPath('data.priority', 'normal');
+
+    Sanctum::actingAs(staffWithPermissions(['tickets.view']));
+    $this->getJson('/api/v1/admin/support-cases?filter[type]=ticket')->assertOk()
+        ->assertJsonPath('data.0.subject', 'Premium')
+        ->assertJsonPath('data.1.subject', 'Business')
+        ->assertJsonPath('data.2.subject', 'Free');
+    $this->getJson('/api/v1/admin/support-cases?filter[priority]=priority')->assertOk()->assertJsonCount(1, 'data');
 });

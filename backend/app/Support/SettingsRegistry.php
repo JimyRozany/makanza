@@ -63,6 +63,8 @@ class SettingsRegistry
             'retention.login_history_days' => ['group' => 'retention', 'type' => 'integer', 'default' => 180, 'rules' => ['nullable', 'integer', 'min:1', 'max:36500']],
             'retention.activity_days' => ['group' => 'retention', 'type' => 'integer', 'default' => 365, 'rules' => ['nullable', 'integer', 'min:1', 'max:36500']],
             'retention.export_days' => ['group' => 'retention', 'type' => 'integer', 'default' => 7, 'rules' => ['nullable', 'integer', 'min:1', 'max:36500']],
+            // Stage R R7: daily listing view counts older than this are deleted by listing-views:prune.
+            'retention.listing_views_days' => ['group' => 'retention', 'type' => 'integer', 'default' => 365, 'rules' => ['nullable', 'integer', 'min:30', 'max:36500']],
 
             'general.platform_name' => ['group' => 'general', 'type' => 'string', 'default' => null, 'rules' => ['nullable', 'string', 'max:120'], 'public' => true],
             'general.support_email' => ['group' => 'general', 'type' => 'string', 'default' => null, 'rules' => ['nullable', 'email', 'max:254'], 'public' => true],

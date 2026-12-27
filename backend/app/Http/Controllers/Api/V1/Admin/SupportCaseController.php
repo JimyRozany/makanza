@@ -26,6 +26,7 @@ class SupportCaseController extends Controller
             'filter.type' => ['nullable', 'in:ticket,complaint,dispute'],
             'filter.status' => ['nullable', 'in:open,in_progress,resolved,closed'],
             'filter.assigned_to' => ['nullable', 'integer', 'min:1'],
+            'filter.priority' => ['nullable', 'in:normal,priority,premium'],
         ]);
         $filter = (array) $request->query('filter', []);
 
@@ -47,6 +48,9 @@ class SupportCaseController extends Controller
             ->when($filter['type'] ?? null, fn ($query, $type) => $query->where('type', $type))
             ->when($filter['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
             ->when($filter['assigned_to'] ?? null, fn ($query, $assigneeId) => $query->where('assigned_to', $assigneeId))
+            ->when($filter['priority'] ?? null, fn ($query, $priority) => $query->where('priority', $priority))
+            // Stage R D97: premium, then priority, then normal; newest first within each.
+            ->orderByRaw("CASE priority WHEN 'premium' THEN 2 WHEN 'priority' THEN 1 ELSE 0 END DESC")
             ->orderByDesc('created_at')
             ->paginate(ApiResponse::perPage($request));
 

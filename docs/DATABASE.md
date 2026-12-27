@@ -541,6 +541,7 @@ Indexes: (property_id,status), (student_id,status), (assigned_to,status), (statu
 | subject | VARCHAR(190) | no | |
 | description | TEXT | no | |
 | status | ENUM('open','in_progress','resolved','closed') | no | default 'open' |
+| **priority** | ENUM('normal','priority','premium') | no | **[Stage R R7, D97]** default 'normal'; copied from the opener's effective plan `support_level` when the case is opened; index (priority, created_at); the admin list orders premium → priority → normal, newest first |
 | assigned_to | BIGINT UNSIGNED | yes | FK users; must hold the type's `*.manage` permission |
 | assigned_by / assigned_at | FK users / TIMESTAMP | yes | |
 | resolution_note | TEXT | yes | required to resolve a dispute |
@@ -600,6 +601,12 @@ Indexes: (type,status,created_at), (assigned_to,status), (opened_by), (against_u
 
 ### subscriptions [new, Stage R R5 (D92, D98)]
 One row per paid subscription run: `user_id` FK users RESTRICT · `plan_id` FK plans RESTRICT (current plan) · `status` ENUM('active','grace','ended') · `starts_at`, `ends_at` (30-day cycles; renewals extend `ends_at`) · `grace_ends_at` null · `ended_at` null · `next_plan_id` FK plans null (scheduled downgrade, applied at `ends_at`) · `keep_listing_id` FK rental_listings null SET NULL (kept published when the plan ends) · `activated_by_request_id` FK subscription_requests null · `reminded_at` null (one reminder per cycle) · timestamps · `open_user_id` generated (= `user_id` while `active` or `grace`) **UNIQUE**: one open subscription per advertiser. Indexes (status,ends_at), (status,grace_ends_at), (user_id,status). Free advertisers have no row: their plan is the default plan.
+
+### listing_view_visits [new, Stage R R7, migration `2026_12_27_144553_create_listing_statistics_and_support_priority` (D96)]
+Dedupe of listing views: `listing_id` FK rental_listings CASCADE · `visitor_key` CHAR(64) = HMAC-SHA256 (app key) of `u:<user id>` or `v:<random first-party cookie id>` — **never an IP** · `view_date` DATE · `created_at`. UNIQUE (listing_id, visitor_key, view_date); index (view_date). Rows of past days are deleted daily by `listing-views:prune`.
+
+### listing_daily_stats [new, Stage R R7 (D96)]
+`listing_id` FK rental_listings CASCADE · `date` DATE · `views` INT UNSIGNED default 0. UNIQUE (listing_id, date); index (date). Days older than `retention.listing_views_days` (default 365) are deleted by `listing-views:prune` (daily 02:50). Favorites and requests are counted from `favorites`, `bookings`, `viewing_appointments` and `conversations` (`created_at`).
 
 ### listing_feature_uses [new, Stage R R6, migration `2026_12_27_143239_move_featured_placement_to_listings` (D94)]
 One plan credit spent: `subscription_id` FK subscriptions RESTRICT · `listing_id` FK rental_listings CASCADE · `user_id` FK users RESTRICT · `starts_at`, `ends_at` (7 days) · timestamps. Index (subscription_id, created_at). Credits used in a cycle = rows of the subscription created since the cycle start.
@@ -752,6 +759,7 @@ Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is re
 | 45 | `users.anonymized_at` | 7 | done (2026-12-09, 7.2-C) |
 | R5 | `plans`, `subscription_requests`, `subscriptions`, `rental_listings.plan_paused_at` | Stage R R5 | **implemented 2026-12-27** (`2026_12_27_141431_create_subscription_tables`) |
 | R6 | `rental_listings.featured_*`, `priority_tier`, `listing_feature_uses`; drops the property featured columns | Stage R R6 | **implemented 2026-12-27** (`2026_12_27_143239_move_featured_placement_to_listings`) |
+| R7 | `listing_view_visits`, `listing_daily_stats`, `support_cases.priority`; setting `retention.listing_views_days` | Stage R R7 | **implemented 2026-12-27** (`2026_12_27_144553_create_listing_statistics_and_support_priority`) |
 
 **Execution order:** done (1–9, 11) → C: 19, 20, 21, 22, 23 → 3d: 15, 18b, 18a, 10 → 3e: 24, 25, 26 → 5: 12, 13, 14, 17(notifications), 27–31 → 6: 16, 18c, 32–36 → 7: 37, 38, 39, 45 → 8: 40–44.
 No circular dependencies: every FK points to a table executed earlier; polymorphic references have no FK. Forward references are avoided by adding late columns in separate migrations (#44). Migrations are append-only once shared; fix mistakes with new migrations. Each migration is tested on MySQL 8 and SQLite, including rollback and re-migrate.

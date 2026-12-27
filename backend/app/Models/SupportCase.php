@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PlanSupportLevel;
 use App\Enums\SupportCaseStatus;
 use App\Enums\SupportCaseType;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -22,6 +23,7 @@ class SupportCase extends Model
         return [
             'type' => SupportCaseType::class,
             'status' => SupportCaseStatus::class,
+            'priority' => PlanSupportLevel::class,
             'assigned_at' => 'datetime',
             'resolved_at' => 'datetime',
             'closed_at' => 'datetime',

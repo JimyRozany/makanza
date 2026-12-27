@@ -77,6 +77,7 @@ use App\Http\Controllers\Api\V1\Landlord\RentalController as LandlordRentalContr
 use App\Http\Controllers\Api\V1\Landlord\RentPaymentController as LandlordRentPaymentController;
 use App\Http\Controllers\Api\V1\Landlord\RoomController as AdminRoomController;
 use App\Http\Controllers\Api\V1\Landlord\RoomController as LandlordRoomController;
+use App\Http\Controllers\Api\V1\Landlord\StatisticsController as LandlordStatisticsController;
 use App\Http\Controllers\Api\V1\Landlord\SubscriptionController as LandlordSubscriptionController;
 use App\Http\Controllers\Api\V1\Landlord\UnitController as AdminUnitController;
 use App\Http\Controllers\Api\V1\Landlord\UnitController as LandlordUnitController;
@@ -149,6 +150,7 @@ Route::middleware(['throttle:api'])->group(function () {
     Route::get('/listings/featured', [PublicListingController::class, 'featured']);
     Route::get('/listings/{slug}', [PublicListingController::class, 'show'])->where('slug', '[A-Za-z0-9-]+');
     Route::get('/listings/{slug}/reviews', [PublicListingController::class, 'reviews'])->where('slug', '[A-Za-z0-9-]+');
+    Route::post('/listings/{slug}/views', [PublicListingController::class, 'recordView'])->where('slug', '[A-Za-z0-9-]+');
 });
 
 // Guest Auth Routes (Rate limited)
@@ -623,6 +625,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('listings', [LandlordListingController::class, 'index']);
         Route::post('listings', [LandlordListingController::class, 'store']);
         Route::get('listings/{landlordListing}', [LandlordListingController::class, 'show']);
+        Route::get('listings/{landlordListing}/stats', [LandlordStatisticsController::class, 'listing']);
+        Route::get('stats', [LandlordStatisticsController::class, 'overview']);
         Route::match(['put', 'patch'], 'listings/{landlordListing}', [LandlordListingController::class, 'update']);
         Route::post('listings/{landlordListing}/submit', [LandlordListingController::class, 'submit'])->middleware('advertiser.verified');
         Route::post('listings/{landlordListing}/pause', [LandlordListingController::class, 'pause']);

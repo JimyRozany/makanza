@@ -8,6 +8,7 @@ use App\Services\Analytics\ReportExportService;
 use App\Services\BookingService;
 use App\Services\CampaignService;
 use App\Services\Files\FileCatalog;
+use App\Services\ListingStatistics;
 use App\Services\ListingWorkflowService;
 use App\Services\NotificationBroadcastService;
 use App\Services\RentalService;
@@ -101,6 +102,13 @@ Artisan::command('notifications:dispatch-scheduled', function (NotificationBroad
     $this->info('Dispatched broadcasts: '.count($ids));
 })->purpose('Dispatch scheduled notification broadcasts that are due');
 
+Artisan::command('listing-views:prune', function (ListingStatistics $statistics, SettingsRegistry $settings) {
+    // Stage R R7 (D96): dedupe rows are only needed for the current day; daily counts follow the retention setting.
+    $days = $settings->value('retention.listing_views_days');
+    $result = $statistics->prune(is_int($days) ? $days : null);
+    $this->info("Listing view visits deleted: {$result['visits']}; daily counts deleted: {$result['daily']}");
+})->purpose('Delete listing view dedupe rows of past days and daily view counts older than the retention setting');
+
 Schedule::command('notifications:dispatch-scheduled')->everyMinute()->withoutOverlapping();
 Schedule::command('campaigns:tick')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('bookings:expire')->everyFiveMinutes()->withoutOverlapping();
@@ -111,6 +119,7 @@ Schedule::command('listings:expire')->hourly()->withoutOverlapping();
 Schedule::command('subscriptions:remind')->dailyAt('09:00')->withoutOverlapping();
 Schedule::command('payments:mark-overdue')->dailyAt('01:00')->withoutOverlapping();
 Schedule::command('activity:prune')->dailyAt('02:30')->withoutOverlapping();
+Schedule::command('listing-views:prune')->dailyAt('02:50')->withoutOverlapping();
 Schedule::command('users:anonymize')->dailyAt('02:45')->withoutOverlapping();
 Schedule::command('exports:expire')->dailyAt('03:00')->withoutOverlapping();
 

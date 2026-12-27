@@ -13,15 +13,21 @@ use App\Models\RentalListing;
 use App\Models\Review;
 use App\Models\University;
 use App\Queries\ListingSearch;
+use App\Services\ListingStatistics;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ListingController extends Controller
 {
+    /** First-party random visitor id used only to count listing views (D96). */
+    public const VISITOR_COOKIE = 'makanza_vid';
+
     public const FEATURED_BLOCK_SIZE = 4;
 
     public function index(Request $request, ListingSearch $search): JsonResponse
@@ -97,6 +103,29 @@ class ListingController extends Controller
         $listing = $search->query()->where('slug', $slug)->firstOrFail();
 
         return new PublicRentalListingResource($listing);
+    }
+
+    /**
+     * Stage R D96: the website calls this from the browser when a listing detail page is shown (the page itself is
+     * rendered on the server, so the GET above cannot identify the visitor). One view per visitor per listing per
+     * day; the owner is not counted. The visitor is the signed-in user, else a random first-party cookie — no IP.
+     */
+    public function recordView(Request $request, string $slug, ListingSearch $search, ListingStatistics $statistics): Response
+    {
+        /** @var RentalListing $listing */
+        $listing = $search->query()->where('slug', $slug)->firstOrFail();
+        $visitorId = (string) $request->cookie(self::VISITOR_COOKIE, '');
+        $isNewVisitor = preg_match('/^[A-Za-z0-9]{32,64}$/', $visitorId) !== 1;
+        if ($isNewVisitor) {
+            $visitorId = Str::random(40);
+        }
+        $statistics->recordView($listing, $request->user('sanctum'), $visitorId);
+
+        $response = response()->noContent();
+
+        return $isNewVisitor
+            ? $response->withCookie(cookie(self::VISITOR_COOKIE, $visitorId, 60 * 24 * 365, '/', null, null, true, false, 'lax'))
+            : $response;
     }
 
     public function reviews(Request $request, string $slug, ListingSearch $search): JsonResponse

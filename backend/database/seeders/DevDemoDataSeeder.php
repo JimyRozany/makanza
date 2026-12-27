@@ -458,6 +458,19 @@ class DevDemoDataSeeder extends Seeder
         if ($maadi !== null) {
             app(ListingFeatureService::class)->useCredit($maadi, $u['landlord']);
         }
+
+        // Stage R R7 demo: 30 days of view counts on the advertisers' published listings (D96).
+        $published = RentalListing::query()->whereIn('created_by', [$u['landlord']->id, $u['landlord2']->id])
+            ->where('status', 'published')->orderBy('id')->pluck('id');
+        $rows = [];
+        foreach ($published as $index => $listingId) {
+            for ($day = 29; $day >= 0; $day--) {
+                $rows[] = ['listing_id' => $listingId, 'date' => now()->subDays($day)->toDateString(), 'views' => (($listingId * 7 + $day * 3 + $index) % 11) + 1];
+            }
+        }
+        foreach (array_chunk($rows, 500) as $chunk) {
+            DB::table('listing_daily_stats')->insertOrIgnore($chunk);
+        }
     }
 
     private function firstRoomId(RentalListing $listing): int
