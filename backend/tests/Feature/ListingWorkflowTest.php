@@ -22,7 +22,7 @@ use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
     $this->seed(RoleAndPermissionSeeder::class);
-    $this->owner = userWithRole('landlord');
+    $this->owner = verifiedLandlord();
     $this->admin = userWithRole('platform_owner');
     $this->property = Property::factory()->ownedBy($this->owner)->create();
     $this->unit = PropertyUnit::factory()->create([
@@ -71,7 +71,7 @@ function listingPayload(string $type, int $id, array $overrides = []): array
 }
 
 test('owner creates a draft for their own unit and server controls ownership and status', function () {
-    $otherOwner = userWithRole('landlord');
+    $otherOwner = verifiedLandlord();
 
     $response = $this->postJson('/api/v1/landlord/listings', listingPayload('unit', $this->unit->id, [
         'created_by' => $otherOwner->id,
@@ -92,7 +92,7 @@ test('owner creates a draft for their own unit and server controls ownership and
 });
 
 test('listing creation hides another owner rentable and rejects rental mode mismatch', function () {
-    $otherProperty = Property::factory()->ownedBy(userWithRole('landlord'))->create();
+    $otherProperty = Property::factory()->ownedBy(verifiedLandlord())->create();
     $otherUnit = PropertyUnit::factory()->create(['property_id' => $otherProperty->id]);
     $this->postJson('/api/v1/landlord/listings', listingPayload('unit', $otherUnit->id))->assertNotFound();
 

@@ -13,7 +13,7 @@ use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
     $this->seed(RoleAndPermissionSeeder::class);
-    $this->owner = userWithRole('landlord');
+    $this->owner = verifiedLandlord();
     $this->student = userWithRole('tenant');
     $this->listing = convListing($this->owner);
 });
@@ -89,7 +89,7 @@ test('unauthenticated requests are rejected with 401', function () {
 test('scenario 4: non-participants cannot read, post or mark read (404)', function () {
     $id = convOpen($this->student, $this->listing)->json('data.id');
     $stranger = userWithRole('tenant');
-    $otherOwner = userWithRole('landlord');
+    $otherOwner = verifiedLandlord();
     $admin = staffWithPermissions(['dashboard.view', 'reports.view']);
 
     foreach ([$stranger, $otherOwner, $admin] as $intruder) {

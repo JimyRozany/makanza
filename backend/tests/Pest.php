@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\LandlordVerificationStatus;
 use App\Enums\UserStatus;
+use App\Models\LandlordProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -66,6 +68,19 @@ function userWithRole(string $role): User
     $user->assignRole($role);
 
     return $user;
+}
+
+/** Stage R D106: an advertiser (landlord role) whose identity is verified, so gated actions are allowed. */
+function verifiedLandlord(): User
+{
+    $user = userWithRole('landlord');
+    LandlordProfile::query()->create([
+        'user_id' => $user->id,
+        'display_name' => $user->name,
+        'verification_status' => LandlordVerificationStatus::Verified,
+    ]);
+
+    return $user->load('landlordProfile');
 }
 
 /** Creates an admin-like user whose role holds ONLY the given permissions (tests granular admin roles). */

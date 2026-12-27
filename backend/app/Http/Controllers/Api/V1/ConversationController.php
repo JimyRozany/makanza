@@ -9,6 +9,7 @@ use App\Http\Resources\ConversationResource;
 use App\Http\Resources\MessageResource;
 use App\Models\Conversation;
 use App\Services\ConversationService;
+use App\Support\AdvertiserGate;
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
@@ -67,6 +68,10 @@ class ConversationController extends Controller
     public function send(StoreMessageRequest $request, Conversation $myConversation): JsonResponse
     {
         $this->authorize('send', $myConversation);
+        // Stage R D106: the advertiser side of a conversation must be identity-verified to reply.
+        if ($request->user()->id !== $myConversation->tenant_id) {
+            AdvertiserGate::assertVerified($request->user());
+        }
 
         $message = $this->conversations->send($myConversation, $request->user(), $request->validated('body'));
 

@@ -23,7 +23,7 @@ use Laravel\Sanctum\Sanctum;
 beforeEach(function () {
     $this->seed(RoleAndPermissionSeeder::class);
     Currency::query()->firstOrCreate(['code' => 'EGP'], ['name' => 'Egyptian Pound', 'symbol' => 'E£', 'minor_unit' => 2, 'is_active' => true]);
-    $this->owner = userWithRole('landlord');
+    $this->owner = verifiedLandlord();
     $this->student = userWithRole('tenant');
     $this->student->studentProfile()->create([]);
     $this->property = Property::factory()->ownedBy($this->owner)->create();
@@ -114,7 +114,7 @@ test('owner adjusts a due payment schedule; only due payments are editable and o
     $this->patchJson("/api/v1/landlord/rent-payments/{$payment->id}", ['amount' => '0'])
         ->assertUnprocessable()->assertJsonPath('code', 'invalid_amount');
 
-    Sanctum::actingAs(userWithRole('landlord'));
+    Sanctum::actingAs(verifiedLandlord());
     $this->patchJson("/api/v1/landlord/rent-payments/{$payment->id}", ['note' => 'x'])->assertNotFound();
 
     Sanctum::actingAs($this->student);
@@ -179,7 +179,7 @@ test('IDOR: other owners and students get 404 on bookings, rentals, payments', f
     $rental = phase5Rental($booking, $this->owner);
     $payment = RentPayment::query()->where('rental_id', $rental->id)->firstOrFail();
 
-    Sanctum::actingAs(userWithRole('landlord'));
+    Sanctum::actingAs(verifiedLandlord());
     $this->getJson("/api/v1/landlord/bookings/{$booking->id}")->assertNotFound();
     $this->postJson("/api/v1/landlord/bookings/{$booking->id}/accept")->assertNotFound();
     $this->getJson("/api/v1/landlord/rentals/{$rental->id}")->assertNotFound();

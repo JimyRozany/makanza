@@ -10,6 +10,7 @@ use App\Http\Resources\UserResource;
 use App\Models\LandlordProfile;
 use App\Models\ReferralCode;
 use App\Models\User;
+use App\Notifications\IdentityVerificationRequiredNotification;
 use App\Services\ReferralService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\JsonResponse;
@@ -61,6 +62,11 @@ class RegisterController extends Controller
         });
 
         event(new Registered($user));
+
+        // Stage R D106: a new advertiser is told (in-app + email) that identity verification is required.
+        if ($validated['role'] === 'landlord') {
+            $user->notify(new IdentityVerificationRequiredNotification);
+        }
 
         // Authenticate the user for SPA cookie session
         Auth::login($user);

@@ -38,7 +38,7 @@ beforeEach(function () {
     Currency::query()->firstOrCreate(['code' => 'EGP'], ['name' => 'Egyptian Pound', 'symbol' => 'E£', 'minor_unit' => 2, 'is_active' => true]);
     Storage::fake('private');
 
-    $this->owner = userWithRole('landlord');
+    $this->owner = verifiedLandlord();
     $this->student = userWithRole('tenant');
     $this->student->studentProfile()->create([]);
     $this->property = Property::factory()->ownedBy($this->owner)->create();
@@ -140,7 +140,7 @@ it('S2.a landlord B listing bookings never sees landlord A bookings', function (
     $listing = p9Listing($this->property, $this->owner);
     $booking = p9Book($this->student, $listing);
 
-    Sanctum::actingAs(userWithRole('landlord'));
+    Sanctum::actingAs(verifiedLandlord());
     $ids = collect($this->getJson('/api/v1/landlord/bookings')->assertOk()->json('data'))->pluck('id');
     expect($ids)->not->toContain($booking->id)->and($ids)->toHaveCount(0);
 
@@ -223,7 +223,7 @@ it('S10 S17.c guessed URLs for private-disk files (contracts, documents) are nev
 // ---------------------------------------------------------------- Scenarios 11, 13.c
 
 it('S11 a landlord cannot submit a booking (403)', function () {
-    $listing = p9Listing($this->property, userWithRole('landlord'));
+    $listing = p9Listing($this->property, verifiedLandlord());
     Sanctum::actingAs($this->owner);
 
     $this->postJson('/api/v1/tenant/bookings', ['listing_id' => $listing->id])->assertForbidden();
@@ -245,7 +245,7 @@ it('S13.c booking submissions are rate limited (429)', function () {
 it('S14.d owner B cannot reject owner A booking (404)', function () {
     $booking = p9Book($this->student, p9Listing($this->property, $this->owner));
 
-    Sanctum::actingAs(userWithRole('landlord'));
+    Sanctum::actingAs(verifiedLandlord());
     $this->postJson("/api/v1/landlord/bookings/{$booking->id}/reject", ['reason' => 'nope'])->assertNotFound();
 
     expect($booking->refresh()->status)->toBe(BookingStatus::Pending);
@@ -256,7 +256,7 @@ it('S14.e owner B cannot complete owner A booking (404)', function () {
     Sanctum::actingAs($this->owner);
     $this->postJson("/api/v1/landlord/bookings/{$booking->id}/accept")->assertOk();
 
-    Sanctum::actingAs(userWithRole('landlord'));
+    Sanctum::actingAs(verifiedLandlord());
     $this->postJson("/api/v1/landlord/bookings/{$booking->id}/complete", p9Dates())->assertNotFound();
 
     expect($booking->refresh()->status)->toBe(BookingStatus::Accepted)
@@ -275,7 +275,7 @@ it('S15.b non-parties cannot read a rent payment (404)', function () {
 
     Sanctum::actingAs(userWithRole('tenant'));
     $this->getJson("/api/v1/tenant/rent-payments/{$payment->id}")->assertNotFound();
-    Sanctum::actingAs(userWithRole('landlord'));
+    Sanctum::actingAs(verifiedLandlord());
     $this->getJson("/api/v1/landlord/rent-payments/{$payment->id}")->assertNotFound();
 });
 
@@ -293,7 +293,7 @@ it('S15.c S15.h commissions are listed only to their own payer and party side', 
     // S15.c: non-parties see none of them (there is no commission show route; lists are payer-scoped).
     Sanctum::actingAs(userWithRole('tenant'));
     $this->getJson('/api/v1/tenant/commissions')->assertOk()->assertJsonCount(0, 'data');
-    Sanctum::actingAs(userWithRole('landlord'));
+    Sanctum::actingAs(verifiedLandlord());
     $this->getJson('/api/v1/landlord/commissions')->assertOk()->assertJsonCount(0, 'data');
 });
 
@@ -376,7 +376,7 @@ it('S17.e every admin contract download is written to audit_logs', function () {
 it('S18.b the owner of another property cannot read or act on a maintenance request (404)', function () {
     $id = p9Maintenance($this->student, $this->rental);
 
-    Sanctum::actingAs(userWithRole('landlord'));
+    Sanctum::actingAs(verifiedLandlord());
     $this->getJson("/api/v1/landlord/maintenance-requests/{$id}")->assertNotFound();
     $this->postJson("/api/v1/landlord/maintenance-requests/{$id}/comments", ['body' => 'x'])->assertNotFound();
     $this->postJson("/api/v1/landlord/maintenance-requests/{$id}/start")->assertNotFound();
@@ -409,7 +409,7 @@ it('S18.d assigning maintenance outside the allowed set returns 422 maintenance_
     Sanctum::actingAs($this->owner);
     $this->postJson("/api/v1/landlord/maintenance-requests/{$id}/assign", ['assignee_id' => userWithRole('tenant')->id])
         ->assertUnprocessable()->assertJsonPath('code', 'maintenance_assignee_invalid');
-    $this->postJson("/api/v1/landlord/maintenance-requests/{$id}/assign", ['assignee_id' => userWithRole('landlord')->id])
+    $this->postJson("/api/v1/landlord/maintenance-requests/{$id}/assign", ['assignee_id' => verifiedLandlord()->id])
         ->assertUnprocessable()->assertJsonPath('code', 'maintenance_assignee_invalid');
 
     Sanctum::actingAs(staffWithPermissions(['maintenance.view_all', 'maintenance.manage', 'maintenance.assign']));
@@ -492,7 +492,7 @@ it('S20.b maintenance attachments are downloadable only by parties and authorize
 
     Sanctum::actingAs(userWithRole('tenant'));
     $this->getJson("/api/v1/tenant/maintenance-attachments/{$attachmentId}/download")->assertNotFound();
-    Sanctum::actingAs(userWithRole('landlord'));
+    Sanctum::actingAs(verifiedLandlord());
     $this->getJson("/api/v1/landlord/maintenance-attachments/{$attachmentId}/download")->assertNotFound();
     Sanctum::actingAs(staffWithPermissions(['tickets.view']));
     $this->getJson("/api/v1/admin/maintenance-attachments/{$attachmentId}/download")->assertForbidden();

@@ -209,6 +209,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::patch('/me', [ProfileController::class, 'update']);
     Route::put('/me/password', [ProfileController::class, 'updatePassword']);
     Route::get('/me/referral', [ReferralController::class, 'show']);
+    Route::post('/me/advertiser', [ProfileController::class, 'enableAdvertiser'])->middleware('throttle:writes');
 
     // Email verification notification
     Route::post('/email/verification-notification', [EmailVerificationController::class, 'sendNotification'])
@@ -592,13 +593,13 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('dashboard', LandlordDashboardController::class);
         Route::get('bookings', [LandlordBookingController::class, 'index']);
         Route::get('bookings/{landlordBooking}', [LandlordBookingController::class, 'show']);
-        Route::post('bookings/{landlordBooking}/accept', [LandlordBookingController::class, 'accept']);
+        Route::post('bookings/{landlordBooking}/accept', [LandlordBookingController::class, 'accept'])->middleware('advertiser.verified');
         Route::post('bookings/{landlordBooking}/reject', [LandlordBookingController::class, 'reject']);
         Route::post('bookings/{landlordBooking}/cancel', [LandlordBookingController::class, 'cancel']);
-        Route::post('bookings/{landlordBooking}/complete', [LandlordBookingController::class, 'complete']);
+        Route::post('bookings/{landlordBooking}/complete', [LandlordBookingController::class, 'complete'])->middleware('advertiser.verified');
         Route::get('appointments', [LandlordAppointmentController::class, 'index']);
-        Route::post('appointments', [LandlordAppointmentController::class, 'store']);
-        Route::post('appointments/{landlordAppointment}/confirm', [LandlordAppointmentController::class, 'confirm']);
+        Route::post('appointments', [LandlordAppointmentController::class, 'store'])->middleware('advertiser.verified');
+        Route::post('appointments/{landlordAppointment}/confirm', [LandlordAppointmentController::class, 'confirm'])->middleware('advertiser.verified');
         Route::post('appointments/{landlordAppointment}/cancel', [LandlordAppointmentController::class, 'cancel']);
         Route::post('appointments/{landlordAppointment}/complete', [LandlordAppointmentController::class, 'complete']);
         Route::post('appointments/{landlordAppointment}/no-show', [LandlordAppointmentController::class, 'noShow']);
@@ -629,9 +630,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('listings', [LandlordListingController::class, 'store']);
         Route::get('listings/{landlordListing}', [LandlordListingController::class, 'show']);
         Route::match(['put', 'patch'], 'listings/{landlordListing}', [LandlordListingController::class, 'update']);
-        Route::post('listings/{landlordListing}/submit', [LandlordListingController::class, 'submit']);
+        Route::post('listings/{landlordListing}/submit', [LandlordListingController::class, 'submit'])->middleware('advertiser.verified');
         Route::post('listings/{landlordListing}/pause', [LandlordListingController::class, 'pause']);
-        Route::post('listings/{landlordListing}/resume', [LandlordListingController::class, 'resume']);
+        Route::post('listings/{landlordListing}/resume', [LandlordListingController::class, 'resume'])->middleware('advertiser.verified');
         Route::post('listings/{landlordListing}/archive', [LandlordListingController::class, 'archive']);
 
         Route::apiResource('properties', LandlordPropertyController::class)

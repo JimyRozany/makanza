@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureAdvertiserVerified;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\RequestIdMiddleware;
 use App\Http\Middleware\SetLocaleFromHeader;
@@ -28,7 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Access checks must run BEFORE route-model binding, otherwise a user without the right
         // role/permission (or a suspended one) would get a misleading 404 instead of 403.
-        foreach ([EnsureUserIsActive::class, RoleMiddleware::class, PermissionMiddleware::class, RoleOrPermissionMiddleware::class] as $accessMiddleware) {
+        foreach ([EnsureUserIsActive::class, RoleMiddleware::class, PermissionMiddleware::class, RoleOrPermissionMiddleware::class, EnsureAdvertiserVerified::class] as $accessMiddleware) {
             $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: $accessMiddleware);
         }
 
@@ -37,6 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
+            'advertiser.verified' => EnsureAdvertiserVerified::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

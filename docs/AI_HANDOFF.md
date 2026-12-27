@@ -6,7 +6,8 @@
 ## Stage R handoff (2026-12-27) — decisions recorded, plan written
 Done (docs only): D89–D110 in `DECISIONS_AND_OPEN_QUESTIONS.md` §A3 (subscriptions instead of commission, sale + shops, property/listing separation, mandatory advertiser identity verification, home redirect, autosave); `docs/STAGE_R_RESTRUCTURE_PLAN.md`; Stage R section in `IMPLEMENTATION_PLAN.md`; `FEATURES_AND_ROADMAP.md` updated.
 R0 done (2026-12-27): owner confirmed all data is fake and databases/tables may be dropped and rebuilt (D100), the launch hold (D109) and the D110 defaults; workspace `CLAUDE.md` now points at Stage R.
-Next task: **R1-A — advertiser gate, `POST /me/advertiser`, `/me` roles + verification summary, identity notification** (backend), then R1-C (website). Read plan §1, §2.1 and R1 only.
+R1 done (2026-12-27): advertiser gate (`403 identity_unverified`), `POST /me/advertiser`, `advertiser_verification` on the user resource, identity notification; website Seeker/Advertiser sign-up, home redirect with safe `next`, dual-role portals, `VerifyBanner`, "Advertise a property" card. Contract: `API_SPECIFICATION.md` §11.1.
+Next task: **R2 — browser autosave** (`useDraft` hook; sign-up, verification text, booking request, support case, profile edit). Read plan R2 only.
 
 ## Phase 8 handoff (2026-12-10) — Marketing & CMS complete
 Done: 8.1 CMS (pages/FAQs/banners/contact), 8.2 campaigns + scheduled featured placements, 8.3 coupons on student commissions, 8.4 referrals, 8.5 campaign analytics. Backend full suite 300/300; website `tsc` 0 and `npm run build` OK (built with the API stopped; privacy/terms/about/contact are per-request).

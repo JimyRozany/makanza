@@ -1,6 +1,6 @@
 # Stage R — Business-model restructure plan
 
-**Created:** 2026-12-27 · **Status:** R0 done 2026-12-27; R1 next · **Decisions:** D89–D110 (`../DECISIONS_AND_OPEN_QUESTIONS.md` §A3) · **Roadmap entry:** `IMPLEMENTATION_PLAN.md` → "Stage R".
+**Created:** 2026-12-27 · **Status:** R0, R1 done 2026-12-27; R2 next · **Decisions:** D89–D110 (`../DECISIONS_AND_OPEN_QUESTIONS.md` §A3) · **Roadmap entry:** `IMPLEMENTATION_PLAN.md` → "Stage R".
 
 What changes: subscriptions replace commission; sale and commercial shops join rent; the property (asset) is separated from the listing (offer) in creation, verification and review; advertiser identity verification becomes mandatory; forms autosave. Paths: backend = `files/backend/`, website = `jebril frontend/makanza/src/`.
 

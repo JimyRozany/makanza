@@ -198,6 +198,34 @@ class UserAccountService
         return array_keys(array_filter(array_map(fn (callable $check): bool => $check(), $checks)));
     }
 
+    /**
+     * Stage R D105: a seeker enables "advertise a property" — the account gets the landlord role (keeping
+     * tenant) and a landlord profile. Idempotent. Staff accounts cannot become advertisers this way.
+     *
+     * @return bool true when the role was newly granted
+     */
+    public function enableAdvertising(User $user): bool
+    {
+        $nonAccountRoles = $user->getRoleNames()->diff(['tenant', 'landlord']);
+        if ($nonAccountRoles->isNotEmpty()) {
+            throw new ApiException('forbidden', 'Staff accounts cannot advertise properties.', 403);
+        }
+
+        return DB::transaction(function () use ($user): bool {
+            $granted = ! $user->hasRole('landlord');
+            if ($granted) {
+                $user->assignRole('landlord');
+            }
+            $this->ensureLandlordProfile($user);
+
+            if ($granted) {
+                $this->auditLogger->record('user.advertising_enabled', $user, null, ['roles' => $user->getRoleNames()->values()->all()], $user);
+            }
+
+            return $granted;
+        });
+    }
+
     private function ensureLandlordProfile(User $user): void
     {
         LandlordProfile::query()->firstOrCreate(['user_id' => $user->id], [

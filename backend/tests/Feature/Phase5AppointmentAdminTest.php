@@ -16,7 +16,7 @@ use Laravel\Sanctum\Sanctum;
 beforeEach(function () {
     $this->seed(RoleAndPermissionSeeder::class);
     Currency::query()->firstOrCreate(['code' => 'EGP'], ['name' => 'Egyptian Pound', 'symbol' => 'E£', 'minor_unit' => 2, 'is_active' => true]);
-    $this->owner = userWithRole('landlord');
+    $this->owner = verifiedLandlord();
     $this->student = userWithRole('tenant');
     $this->student->studentProfile()->create([]);
     $property = Property::factory()->ownedBy($this->owner)->create();
@@ -94,14 +94,14 @@ test('appointments: IDOR on show, confirm and cancel for non-parties', function 
     Sanctum::actingAs(userWithRole('tenant'));
     $this->getJson("/api/v1/tenant/appointments/{$id}")->assertNotFound();
     $this->postJson("/api/v1/tenant/appointments/{$id}/cancel")->assertNotFound();
-    Sanctum::actingAs(userWithRole('landlord'));
+    Sanctum::actingAs(verifiedLandlord());
     $this->postJson("/api/v1/landlord/appointments/{$id}/confirm")->assertNotFound();
     $this->postJson("/api/v1/landlord/appointments/{$id}/cancel")->assertNotFound();
     $this->getJson('/api/v1/landlord/appointments')->assertOk()->assertJsonCount(0, 'data');
 });
 
 test('appointments: owner cannot propose on another owner listing; student cannot use foreign booking', function () {
-    Sanctum::actingAs(userWithRole('landlord'));
+    Sanctum::actingAs(verifiedLandlord());
     $this->postJson('/api/v1/landlord/appointments', ['listing_id' => $this->listing->id, 'tenant_id' => $this->student->id] + admSlot())->assertStatus(404);
     $other = userWithRole('tenant');
     Sanctum::actingAs($this->student);

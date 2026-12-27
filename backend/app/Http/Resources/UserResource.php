@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\VerificationRequest;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -40,10 +41,34 @@ class UserResource extends JsonResource
                         : $this->landlordProfile->verification_status,
                 ] : null;
             }),
+            // Stage R D106: drives the site-wide verification banner (profile status + latest identity request).
+            'advertiser_verification' => $this->whenLoaded('landlordProfile', fn () => $this->landlordProfile ? $this->advertiserVerification() : null),
             'student_profile' => $this->when($this->hasRole('tenant') && $this->relationLoaded('studentProfile'), fn () => $this->studentProfile
                 ? (new StudentProfileResource($this->studentProfile))->resolve($request)
                 : null),
             'created_at' => $this->created_at?->toIso8601String(),
+        ];
+    }
+
+    /** @return array{status: string, verified: bool, latest_request: array{id: int, status: string, review_note: string|null, created_at: string|null}|null} */
+    private function advertiserVerification(): array
+    {
+        $status = $this->landlordProfile->verification_status;
+        $status = $status instanceof \BackedEnum ? $status->value : (string) $status;
+        $latest = VerificationRequest::query()
+            ->where('subject_type', 'user')->where('subject_id', $this->id)->where('type', 'owner_identity')
+            ->latest('id')->first(['id', 'status', 'review_note', 'created_at']);
+        $latestStatus = $latest?->status;
+
+        return [
+            'status' => $status,
+            'verified' => $status === 'verified',
+            'latest_request' => $latest === null ? null : [
+                'id' => $latest->id,
+                'status' => $latestStatus instanceof \BackedEnum ? $latestStatus->value : (string) $latestStatus,
+                'review_note' => $latest->review_note,
+                'created_at' => $latest->created_at?->toIso8601String(),
+            ],
         ];
     }
 }
