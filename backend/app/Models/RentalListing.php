@@ -38,6 +38,7 @@ class RentalListing extends Model
             'edited_needs_review' => 'boolean',
             'edited_at' => 'datetime',
             'expires_at' => 'datetime',
+            'plan_paused_at' => 'datetime',
             'unit_id' => 'integer',
             'created_by' => 'integer',
             'reviewed_by' => 'integer',

@@ -17,6 +17,7 @@ use App\Models\Faculty;
 use App\Models\Favorite;
 use App\Models\LandlordProfile;
 use App\Models\Location;
+use App\Models\Plan;
 use App\Models\Property;
 use App\Models\PropertyImage;
 use App\Models\PropertyType;
@@ -25,7 +26,10 @@ use App\Models\Rental;
 use App\Models\RentalListing;
 use App\Models\RentPayment;
 use App\Models\Room;
+use App\Models\Setting;
 use App\Models\StudentProfile;
+use App\Models\Subscription;
+use App\Models\SubscriptionRequest;
 use App\Models\University;
 use App\Models\User;
 use App\Models\ViewingAppointment;
@@ -55,6 +59,7 @@ class DevDemoDataSeeder extends Seeder
                 $this->staff();
                 $listings = $this->properties($users);
                 $this->activity($users, $listings);
+                $this->subscriptions($users);
             });
         }
 
@@ -404,6 +409,44 @@ class DevDemoDataSeeder extends Seeder
         $notifier->send($tenant, 'viewing.proposed', 'Viewing proposed', 'Your viewing request was sent to the owner.', []);
         $notifier->send($tenant, 'payment.overdue', 'Rent overdue', 'Your rent for last month is overdue.', ['rental_id' => $rental->id]);
         $notifier->send($u['tenant2'], 'booking.accepted', 'Booking accepted', 'Your booking request was accepted.', ['booking_id' => $accepted->id]);
+    }
+
+    /**
+     * Stage R R5 demo: demo payment methods; the demo landlord on Premium and landlord2 on Business (both activated
+     * by an approved request); landlord2 also has a pending renewal request with a tiny PDF receipt.
+     */
+    private function subscriptions(array $u): void
+    {
+        (new PlanSeeder)->run();
+        Setting::query()->firstOrCreate(['key' => 'subscription.payment_methods'], ['value' => [
+            ['key' => 'instapay', 'label_en' => 'InstaPay', 'label_ar' => 'إنستاباي', 'account' => 'makanza@instapay (demo)'],
+            ['key' => 'vodafone_cash', 'label_en' => 'Vodafone Cash', 'label_ar' => 'فودافون كاش', 'account' => '01000000000 (demo)'],
+        ]]);
+        $plans = Plan::query()->get()->keyBy('key');
+        $finance = User::query()->where('email', 'finance@makanza.local')->first();
+        $disk = (string) config('filesystems.private_disk', 'private');
+        $request = function (User $user, Plan $plan, string $kind, string $status, int $daysAgo) use ($disk, $finance): SubscriptionRequest {
+            $contents = "%PDF-1.4\n% MAKANZA demo receipt\n";
+            $path = 'subscription-receipts/'.$user->id.'/'.Str::uuid().'.pdf';
+            Storage::disk($disk)->put($path, $contents);
+            $row = new SubscriptionRequest(['payment_method' => 'instapay', 'payment_reference' => 'DEMO-'.$user->id.'-'.$daysAgo]);
+            $row->forceFill([
+                'user_id' => $user->id, 'plan_id' => $plan->id, 'kind' => $kind, 'amount' => $plan->price_amount, 'currency_code' => $plan->currency_code,
+                'disk' => $disk, 'path' => $path, 'original_name' => 'receipt.pdf', 'mime_type' => 'application/pdf',
+                'size_bytes' => strlen($contents), 'sha256' => hash('sha256', $contents), 'status' => $status,
+                'reviewed_by' => $status === 'approved' ? $finance?->id : null, 'reviewed_at' => $status === 'approved' ? now()->subDays($daysAgo) : null,
+                'created_at' => now()->subDays($daysAgo), 'updated_at' => now()->subDays($daysAgo),
+            ])->save();
+
+            return $row;
+        };
+        foreach ([[$u['landlord'], 'premium', 5], [$u['landlord2'], 'business', 27]] as [$user, $key, $daysAgo]) {
+            $approved = $request($user, $plans[$key], 'new', 'approved', $daysAgo);
+            $subscription = new Subscription(['user_id' => $user->id, 'plan_id' => $plans[$key]->id, 'starts_at' => now()->subDays($daysAgo), 'ends_at' => now()->subDays($daysAgo)->addDays(30)]);
+            $subscription->forceFill(['status' => 'active', 'activated_by_request_id' => $approved->id])->save();
+            $approved->forceFill(['subscription_id' => $subscription->id])->save();
+        }
+        $request($u['landlord2'], $plans['business'], 'renewal', 'pending', 1);
     }
 
     private function firstRoomId(RentalListing $listing): int

@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\Admin\MaintenanceRequestController as AdminMaint
 use App\Http\Controllers\Api\V1\Admin\NearbyPlaceController as AdminNearbyPlaceController;
 use App\Http\Controllers\Api\V1\Admin\NotificationBroadcastController;
 use App\Http\Controllers\Api\V1\Admin\NotificationTemplateController;
+use App\Http\Controllers\Api\V1\Admin\PlanController as AdminPlanController;
 use App\Http\Controllers\Api\V1\Admin\PropertyController as AdminPropertyController;
 use App\Http\Controllers\Api\V1\Admin\PropertyNearbyPlaceController;
 use App\Http\Controllers\Api\V1\Admin\PropertyTypeController as AdminPropertyTypeController;
@@ -36,6 +37,8 @@ use App\Http\Controllers\Api\V1\Admin\ReportExportController as AdminReportExpor
 use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Api\V1\Admin\RoleController as AdminRoleController;
 use App\Http\Controllers\Api\V1\Admin\StaffController as AdminStaffController;
+use App\Http\Controllers\Api\V1\Admin\SubscriptionController as AdminSubscriptionController;
+use App\Http\Controllers\Api\V1\Admin\SubscriptionRequestController as AdminSubscriptionRequestController;
 use App\Http\Controllers\Api\V1\Admin\SupportCaseController as AdminSupportCaseController;
 use App\Http\Controllers\Api\V1\Admin\UniversityController as AdminUniversityController;
 use App\Http\Controllers\Api\V1\Admin\UserActivityController;
@@ -53,6 +56,7 @@ use App\Http\Controllers\Api\V1\Catalog\FacultyController as PublicFacultyContro
 use App\Http\Controllers\Api\V1\Catalog\ListingController as PublicListingController;
 use App\Http\Controllers\Api\V1\Catalog\LocationController;
 use App\Http\Controllers\Api\V1\Catalog\NearbyPlaceController as PublicNearbyPlaceController;
+use App\Http\Controllers\Api\V1\Catalog\PlanController;
 use App\Http\Controllers\Api\V1\Catalog\PropertyTypeController;
 use App\Http\Controllers\Api\V1\Catalog\UniversityController as PublicUniversityController;
 use App\Http\Controllers\Api\V1\CmsController;
@@ -73,6 +77,7 @@ use App\Http\Controllers\Api\V1\Landlord\RentalController as LandlordRentalContr
 use App\Http\Controllers\Api\V1\Landlord\RentPaymentController as LandlordRentPaymentController;
 use App\Http\Controllers\Api\V1\Landlord\RoomController as AdminRoomController;
 use App\Http\Controllers\Api\V1\Landlord\RoomController as LandlordRoomController;
+use App\Http\Controllers\Api\V1\Landlord\SubscriptionController as LandlordSubscriptionController;
 use App\Http\Controllers\Api\V1\Landlord\UnitController as AdminUnitController;
 use App\Http\Controllers\Api\V1\Landlord\UnitController as LandlordUnitController;
 use App\Http\Controllers\Api\V1\NotificationController;
@@ -133,6 +138,7 @@ Route::middleware(['throttle:api'])->group(function () {
     Route::get('/locations', [LocationController::class, 'index']);
     Route::get('/locations/{id}', [LocationController::class, 'show'])->whereNumber('id');
     Route::get('/property-types', [PropertyTypeController::class, 'index']);
+    Route::get('/plans', [PlanController::class, 'index']);
     Route::get('/amenities', [AmenityController::class, 'index']);
     Route::get('/currencies', [CurrencyController::class, 'index']);
     Route::get('/universities', [PublicUniversityController::class, 'index']);
@@ -451,6 +457,24 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('rent-payments/{rentPayment}/record', [AdminRentPaymentController::class, 'record'])
             ->whereNumber('rentPayment')->middleware(['permission:payments.record', 'throttle:writes']);
 
+        // Stage R R5 subscriptions (D90, D92): plans, the manual payment queue and subscription cycles.
+        Route::middleware('permission:plans.manage')->group(function () {
+            Route::get('plans', [AdminPlanController::class, 'index']);
+            Route::post('plans', [AdminPlanController::class, 'store'])->middleware('throttle:writes');
+            Route::get('plans/{plan}', [AdminPlanController::class, 'show'])->whereNumber('plan');
+            Route::match(['put', 'patch'], 'plans/{plan}', [AdminPlanController::class, 'update'])->whereNumber('plan')->middleware('throttle:writes');
+        });
+        Route::middleware('permission:subscriptions.view_all')->group(function () {
+            Route::get('subscriptions', [AdminSubscriptionController::class, 'index']);
+            Route::get('subscription-requests', [AdminSubscriptionRequestController::class, 'index']);
+            Route::get('subscription-requests/{subscriptionRequest}', [AdminSubscriptionRequestController::class, 'show'])->whereNumber('subscriptionRequest');
+            Route::get('subscription-requests/{subscriptionRequest}/receipt', [AdminSubscriptionRequestController::class, 'receipt'])->whereNumber('subscriptionRequest');
+        });
+        Route::middleware(['permission:subscriptions.review', 'throttle:writes'])->prefix('subscription-requests/{subscriptionRequest}')->whereNumber('subscriptionRequest')->group(function () {
+            Route::post('approve', [AdminSubscriptionRequestController::class, 'approve']);
+            Route::post('reject', [AdminSubscriptionRequestController::class, 'reject']);
+        });
+
         Route::middleware('permission:locations.manage')->group(function () {
             Route::apiResource('locations', AdminLocationController::class)->except('destroy');
         });
@@ -552,6 +576,13 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/ping', fn () => response()->json(['data' => ['message' => 'landlord pong']]));
 
         Route::get('dashboard', LandlordDashboardController::class);
+        // Stage R R5 (D90, D92, D98): plan, usage and manual subscription requests; buying a plan needs verification (D106).
+        Route::get('subscription', [LandlordSubscriptionController::class, 'show']);
+        Route::post('subscription/keep-listing', [LandlordSubscriptionController::class, 'keepListing']);
+        Route::get('subscription-requests', [LandlordSubscriptionController::class, 'requests']);
+        Route::post('subscription-requests', [LandlordSubscriptionController::class, 'store'])->middleware(['advertiser.verified', 'throttle:uploads']);
+        Route::post('subscription-requests/{subscriptionRequest}/cancel', [LandlordSubscriptionController::class, 'cancel'])->whereNumber('subscriptionRequest');
+        Route::get('subscription-requests/{subscriptionRequest}/receipt', [LandlordSubscriptionController::class, 'receipt'])->whereNumber('subscriptionRequest');
         Route::get('bookings', [LandlordBookingController::class, 'index']);
         Route::get('bookings/{landlordBooking}', [LandlordBookingController::class, 'show']);
         Route::post('bookings/{landlordBooking}/accept', [LandlordBookingController::class, 'accept'])->middleware('advertiser.verified');

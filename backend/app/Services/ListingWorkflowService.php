@@ -171,6 +171,7 @@ class ListingWorkflowService
             RentalListingStatus::Published,
             ['published_at' => now(), 'reviewed_by' => $admin->id, 'reviewed_at' => now(), 'rejection_reason' => null, 'edited_needs_review' => false],
             'listing.approved',
+            occupiesSlot: true,
             expiresFor: true,
         );
 
@@ -247,7 +248,7 @@ class ListingWorkflowService
                 throw new ApiException('rentable_unavailable', 'Every place of this listing is reserved or occupied.', 422);
             }
 
-            return $this->transitionWhenEligible($locked, $owner, [RentalListingStatus::Paused], RentalListingStatus::Published, [], 'listing.resumed', occupiesSlot: true);
+            return $this->transitionWhenEligible($locked, $owner, [RentalListingStatus::Paused], RentalListingStatus::Published, ['plan_paused_at' => null], 'listing.resumed', occupiesSlot: true);
         });
     }
 
@@ -316,6 +317,94 @@ class ListingWorkflowService
     }
 
     /** Archiving a property takes its published listings offline. */
+    /** Stage R D98: the plan limit went down; the listing waits, paused, for the next subscription. System action. */
+    public function pauseForPlan(RentalListing $listing): void
+    {
+        DB::transaction(function () use ($listing): void {
+            $locked = RentalListing::query()->lockForUpdate()->find($listing->id);
+            if ($locked === null || $locked->status !== RentalListingStatus::Published) {
+                return;
+            }
+            $locked->forceFill(['status' => RentalListingStatus::Paused, 'plan_paused_at' => now()])->save();
+            $this->recordStatus($locked, RentalListingStatus::Published, RentalListingStatus::Paused, null, 'Paused: the plan allows fewer active listings.');
+            $this->auditLogger->record('listing.system_paused', $locked, ['status' => 'published'], ['status' => 'paused', 'plan_paused_at' => $locked->plan_paused_at?->toIso8601String()]);
+        });
+    }
+
+    /**
+     * Stage R D98: after a subscription is approved, listings paused by the plan come back (most recently published
+     * first) while the new limit allows. A listing that can no longer be published stays paused.
+     */
+    public function restorePlanPaused(User $owner, User $actor): int
+    {
+        $restored = 0;
+        $ids = RentalListing::query()->where('created_by', $owner->id)->where('status', RentalListingStatus::Paused->value)
+            ->whereNotNull('plan_paused_at')->orderByDesc('published_at')->orderByDesc('id')->pluck('id');
+        foreach ($ids as $id) {
+            try {
+                $this->transitionWhenEligible(RentalListing::query()->findOrFail($id), $actor, [RentalListingStatus::Paused], RentalListingStatus::Published, ['plan_paused_at' => null], 'listing.plan_restored', occupiesSlot: true, expiresFor: true);
+                $restored++;
+            } catch (ApiException $exception) {
+                if ($exception->getErrorCode() === 'plan_limit_reached') {
+                    break;
+                }
+            } catch (ValidationException) {
+                continue;
+            }
+        }
+
+        return $restored;
+    }
+
+    /** A paid plan has no listing expiry (D92): clear it on the owner's published listings when the plan has none. */
+    public function clearExpiryFor(User $owner, ?\DateTimeInterface $planExpiry): void
+    {
+        if ($planExpiry !== null) {
+            return;
+        }
+        RentalListing::query()->where('created_by', $owner->id)->where('status', RentalListingStatus::Published->value)
+            ->whereNotNull('expires_at')->update(['expires_at' => null]);
+    }
+
+    /**
+     * Back on Free (D98): the listings that stay published start the Free period now.
+     *
+     * @param  list<int>  $listingIds
+     */
+    public function startExpiryFor(array $listingIds, ?\DateTimeInterface $expiresAt): void
+    {
+        if ($expiresAt === null || $listingIds === []) {
+            return;
+        }
+        RentalListing::query()->whereKey($listingIds)->where('status', RentalListingStatus::Published->value)
+            ->whereNull('expires_at')->update(['expires_at' => $expiresAt]);
+    }
+
+    /** Scheduled (D92): a Free listing past its `expires_at` becomes `expired`; renewable in one click (D102). */
+    public function expireDue(): int
+    {
+        $count = 0;
+        foreach (RentalListing::query()->where('status', RentalListingStatus::Published->value)->whereNotNull('expires_at')->where('expires_at', '<=', now())->pluck('id') as $id) {
+            $expired = DB::transaction(function () use ($id): ?RentalListing {
+                $locked = RentalListing::query()->lockForUpdate()->find($id);
+                if ($locked === null || $locked->status !== RentalListingStatus::Published || $locked->expires_at === null || $locked->expires_at->isFuture()) {
+                    return null;
+                }
+                $locked->forceFill(['status' => RentalListingStatus::Expired])->save();
+                $this->recordStatus($locked, RentalListingStatus::Published, RentalListingStatus::Expired, null, 'The Free plan listing period ended.');
+                $this->auditLogger->record('listing.expired', $locked, ['status' => 'published'], ['status' => 'expired']);
+
+                return $locked;
+            });
+            if ($expired !== null) {
+                $this->notifyOwner($expired->load('createdBy', 'unit'), 'listing.expired', 'Listing expired', 'has expired after the Free plan period. Renew it in one click.');
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
     public function pausePublishedForProperty(Property $property, ?User $actor = null, string $note = 'Property is no longer eligible for listings.'): void
     {
         $listings = RentalListing::query()->where('status', RentalListingStatus::Published)->whereHas('unit', fn ($query) => $query->where('property_id', $property->id))->lockForUpdate()->get();

@@ -20,6 +20,17 @@ class SettingsRegistry
             'referral.reward_currency' => ['group' => 'referral', 'type' => 'string', 'default' => null, 'rules' => ['nullable', 'string', 'size:3', 'exists:currencies,code']],
             'referral.reward_valid_days' => ['group' => 'referral', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:1', 'max:3650']],
 
+            // Stage R R5 (D90, D92, D98): manual subscription payments; methods and accounts are set by an admin.
+            'subscription.payment_methods' => ['group' => 'subscription', 'type' => 'array', 'default' => null, 'rules' => ['nullable', 'array', 'list', 'max:10'], 'nested_rules' => [
+                '*' => ['array:key,label_en,label_ar,account'],
+                '*.key' => ['required', 'string', 'regex:/^[a-z0-9_]{2,30}$/', 'distinct'],
+                '*.label_en' => ['required', 'string', 'max:60'],
+                '*.label_ar' => ['required', 'string', 'max:60'],
+                '*.account' => ['required', 'string', 'max:120'],
+            ]],
+            'subscription.grace_days' => ['group' => 'subscription', 'type' => 'integer', 'default' => 3, 'rules' => ['required', 'integer', 'min:0', 'max:30']],
+            'subscription.reminder_days' => ['group' => 'subscription', 'type' => 'integer', 'default' => 3, 'rules' => ['required', 'integer', 'min:1', 'max:15']],
+
             'booking.expiry_days' => ['group' => 'booking', 'type' => 'integer', 'default' => 14, 'rules' => ['required', 'integer', 'min:1', 'max:365']],
             'booking.require_student_profile' => ['group' => 'booking', 'type' => 'boolean', 'default' => true, 'rules' => ['required', 'boolean']],
             'booking.require_verified_student' => ['group' => 'booking', 'type' => 'boolean', 'default' => false, 'rules' => ['required', 'boolean']],
@@ -69,7 +80,7 @@ class SettingsRegistry
     /** @return list<string> */
     public function adminGroups(): array
     {
-        return ['general', 'booking', 'rental', 'payment', 'notification', 'files', 'retention', 'maintenance', 'support', 'registration', 'property', 'listing', 'student_profile', 'referral'];
+        return ['general', 'booking', 'rental', 'payment', 'notification', 'files', 'retention', 'maintenance', 'support', 'registration', 'property', 'listing', 'student_profile', 'referral', 'subscription'];
     }
 
     /** Stored value, or the registry default when the key has not been set. */

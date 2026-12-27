@@ -14,6 +14,7 @@ use App\Models\Faq;
 use App\Models\MaintenanceAttachment;
 use App\Models\MaintenanceRequest;
 use App\Models\NearbyPlace;
+use App\Models\Plan;
 use App\Models\Property;
 use App\Models\PropertyUnit;
 use App\Models\Rental;
@@ -23,6 +24,8 @@ use App\Models\RentPayment;
 use App\Models\ReportExport;
 use App\Models\Review;
 use App\Models\Room;
+use App\Models\Subscription;
+use App\Models\SubscriptionRequest;
 use App\Models\SupportCase;
 use App\Models\SupportCaseAttachment;
 use App\Models\User;
@@ -88,6 +91,10 @@ class AppServiceProvider extends ServiceProvider
             'faq' => Faq::class,
             'banner' => Banner::class,
             'contact_message' => ContactMessage::class,
+            // Stage R R5
+            'plan' => Plan::class,
+            'subscription' => Subscription::class,
+            'subscription_request' => SubscriptionRequest::class,
         ]);
 
         // 7.2-D: user activity feed (D39).

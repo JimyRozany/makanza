@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\Property;
 use App\Models\PropertyUnit;
 use App\Models\Rental;
+use App\Models\SubscriptionRequest;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\Sanctum;
@@ -45,7 +46,10 @@ test('admin dashboard counts properties by derived display status', function () 
         ->and($response->json('data.users.owners'))->toBe(1);
 });
 
-test('admin dashboard has no commission revenue and shows recent activity only with audit_logs.view', function () {
+test('admin dashboard shows subscription revenue only with dashboard.financial and recent activity only with audit_logs.view', function () {
+    SubscriptionRequest::factory()->create(['status' => 'approved', 'amount' => '350.000', 'reviewed_at' => now()]);
+    SubscriptionRequest::factory()->create(['status' => 'pending']);
+    SubscriptionRequest::factory()->create(['status' => 'rejected', 'amount' => '999.000']);
     $actor = userWithRole('platform_owner');
     AuditLog::query()->create([
         'actor_id' => $actor->id, 'action' => 'property.approved', 'auditable_type' => 'property',
@@ -60,7 +64,10 @@ test('admin dashboard has no commission revenue and shows recent activity only w
 
     Sanctum::actingAs(staffWithPermissions(['dashboard.view', 'dashboard.financial', 'audit_logs.view']));
     $this->getJson('/api/v1/admin/dashboard')->assertOk()
-        ->assertJsonMissingPath('data.revenue')
+        ->assertJsonPath('data.revenue.by_currency', [['currency' => 'EGP', 'amount' => '350.000', 'count' => 1]])
+        ->assertJsonPath('data.revenue.this_month.0.amount', '350.000')
+        ->assertJsonPath('data.revenue.pending_requests', 1)
+        ->assertJsonPath('data.revenue.active_subscriptions', 0)
         ->assertJsonMissingPath('data.warnings')
         ->assertJsonPath('data.recent_activity.0.action', 'property.approved')
         ->assertJsonPath('data.recent_activity.0.actor.id', $actor->id)

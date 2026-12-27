@@ -40,6 +40,8 @@ class RentalListingResource extends JsonResource
             'available_until' => $this->available_until?->toDateString(),
             'status' => $this->status->value,
             'expires_at' => $this->expires_at?->toIso8601String(),
+            // Stage R D98: paused because the plan limit went down; comes back on the next subscription.
+            'plan_paused' => $this->plan_paused_at !== null,
             'edited_needs_review' => (bool) $this->edited_needs_review,
             'edited_at' => $this->edited_at?->toIso8601String(),
             'submitted_at' => $this->submitted_at?->toIso8601String(),

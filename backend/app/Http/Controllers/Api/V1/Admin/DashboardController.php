@@ -10,6 +10,8 @@ use App\Models\Booking;
 use App\Models\Property;
 use App\Models\PropertyUnit;
 use App\Models\RentalListing;
+use App\Models\Subscription;
+use App\Models\SubscriptionRequest;
 use App\Models\User;
 use App\Services\RentableAvailability;
 use Illuminate\Http\JsonResponse;
@@ -31,6 +33,10 @@ class DashboardController extends Controller
     public function __invoke(Request $request, RentableAvailability $availability): JsonResponse
     {
         $data = Cache::remember('admin.dashboard.counts', self::CACHE_SECONDS, fn (): array => $this->counts($availability));
+
+        if ($request->user()->can('dashboard.financial')) {
+            $data += Cache::remember('admin.dashboard.revenue', self::CACHE_SECONDS, fn (): array => $this->revenue());
+        }
 
         if ($request->user()->can('audit_logs.view')) {
             $data['recent_activity'] = $this->recentActivity();
@@ -135,5 +141,27 @@ class DashboardController extends Controller
                 'auditable_id' => $log->auditable_id,
                 'created_at' => $log->created_at?->toIso8601String(),
             ])->values()->all();
+    }
+
+    /**
+     * Stage R R5: subscription revenue = approved subscription requests, per currency (D35: never summed across
+     * currencies), all time and in the current calendar month; plus open subscriptions and pending requests.
+     *
+     * @return array{revenue: array<string, mixed>}
+     */
+    private function revenue(): array
+    {
+        $sum = fn ($query): array => $query->where('status', 'approved')
+            ->select('currency_code', DB::raw('SUM(amount) as amount'), DB::raw('COUNT(*) as total'))
+            ->groupBy('currency_code')->orderBy('currency_code')->get()
+            ->map(fn ($row): array => ['currency' => $row->currency_code, 'amount' => (string) $row->amount, 'count' => (int) $row->total])
+            ->values()->all();
+
+        return ['revenue' => [
+            'by_currency' => $sum(SubscriptionRequest::query()),
+            'this_month' => $sum(SubscriptionRequest::query()->where('reviewed_at', '>=', now()->startOfMonth())),
+            'active_subscriptions' => Subscription::query()->open()->count(),
+            'pending_requests' => SubscriptionRequest::query()->where('status', 'pending')->count(),
+        ]];
     }
 }

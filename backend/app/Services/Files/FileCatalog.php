@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\Storage;
 
 /**
  * Admin file catalog (7.6): one read-only view over every stored file. Paths, disks and URLs are never returned.
- * Only property images and finished-with exports may be deleted by hand; contracts, verification documents and
- * maintenance/support evidence are removed by their retention rules only.
+ * Only property images and finished-with exports may be deleted by hand; contracts, verification documents,
+ * maintenance/support evidence and subscription receipts are removed by their retention rules only.
  */
 class FileCatalog
 {
@@ -28,6 +28,7 @@ class FileCatalog
         'maintenance' => ['maintenance_attachments', 'maintenance_request', 'maintenance_request_id', 'uploaded_by', 'maintenance/'],
         'support' => ['support_case_attachments', 'support_case', 'support_case_id', 'uploaded_by', 'support/'],
         'export' => ['report_exports', 'report_export', 'id', 'requested_by', 'exports/'],
+        'subscription_receipt' => ['subscription_requests', 'subscription_request', 'id', 'user_id', 'subscription-receipts/'],
     ];
 
     public function __construct(private AuditLogger $audit, private PropertyImageService $images) {}

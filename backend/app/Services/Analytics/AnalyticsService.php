@@ -6,11 +6,13 @@ use App\Enums\RecordStatus;
 use App\Models\Booking;
 use App\Models\LandlordProfile;
 use App\Models\MaintenanceRequest;
+use App\Models\Plan;
 use App\Models\Property;
 use App\Models\PropertyUnit;
 use App\Models\Rental;
 use App\Models\RentPayment;
 use App\Models\StudentProfile;
+use App\Models\SubscriptionRequest;
 use App\Models\User;
 use App\Models\ViewingAppointment;
 use App\Services\RentableAvailability;
@@ -204,6 +206,7 @@ class AnalyticsService
             $byCurrency[$code] ??= [
                 'currency' => $code,
                 'rent' => ['paid' => '0.000', 'outstanding' => '0.000', 'overdue' => '0.000'],
+                'subscriptions' => ['revenue' => '0.000', 'count' => 0],
             ];
             $byCurrency[$code][$group][$key] = self::addMoney($byCurrency[$code][$group][$key], $amount);
         };
@@ -221,19 +224,35 @@ class AnalyticsService
             }
         }
 
+        // Stage R R5: subscription revenue = approved requests by approval date, per plan and currency (D35).
+        $approved = fn (): Builder => $currency(SubscriptionRequest::query())->where('status', 'approved')->whereBetween('reviewed_at', $range->bounds());
+        $byPlan = [];
+        foreach ($approved()->select('plan_id', 'currency_code', DB::raw('SUM(amount) as amount'), DB::raw('COUNT(*) as total'))->groupBy('plan_id', 'currency_code')->get() as $row) {
+            $add($row->currency_code, 'subscriptions', 'revenue', (string) $row->amount);
+            $byCurrency[$row->currency_code]['subscriptions']['count'] += (int) $row->total;
+            $byPlan[] = ['plan_id' => (int) $row->plan_id, 'currency' => $row->currency_code, 'amount' => (string) $row->amount, 'count' => (int) $row->total];
+        }
+        $keys = Plan::query()->whereKey(array_column($byPlan, 'plan_id'))->pluck('key', 'id');
+        foreach ($byPlan as &$row) {
+            $row['plan'] = $keys[$row['plan_id']] ?? null;
+        }
+        unset($row);
+
         $series = [];
         $bucket = function (string $date, string $code, string $key, string $amount) use (&$series, $range): void {
             $period = $range->periodOf($date);
-            $series["{$period}|{$code}"] ??= ['period' => $period, 'currency' => $code, 'rent_paid' => '0.000'];
+            $series["{$period}|{$code}"] ??= ['period' => $period, 'currency' => $code, 'rent_paid' => '0.000', 'subscription_revenue' => '0.000'];
             $series["{$period}|{$code}"][$key] = self::addMoney($series["{$period}|{$code}"][$key], $amount);
         };
         $currency(RentPayment::query())->where('status', 'paid')->whereBetween('paid_at', $range->bounds())
             ->select(DB::raw('DATE(paid_at) as day'), 'currency_code', DB::raw('SUM(amount) as amount'))->groupBy('day', 'currency_code')->get()
             ->each(fn ($row) => $bucket($row->day, $row->currency_code, 'rent_paid', (string) $row->amount));
+        $approved()->select(DB::raw('DATE(reviewed_at) as day'), 'currency_code', DB::raw('SUM(amount) as amount'))->groupBy('day', 'currency_code')->get()
+            ->each(fn ($row) => $bucket($row->day, $row->currency_code, 'subscription_revenue', (string) $row->amount));
         ksort($series);
         ksort($byCurrency);
 
-        return ['by_currency' => array_values($byCurrency), 'series' => array_values($series)];
+        return ['by_currency' => array_values($byCurrency), 'subscriptions_by_plan' => $byPlan, 'series' => array_values($series)];
     }
 
     /** @return array<string, mixed> */
@@ -309,6 +328,9 @@ class AnalyticsService
                 $currency = fn (Builder $q): Builder => $q->when($filters['currency'] ?? null, fn ($b, $c) => $b->where('currency_code', strtoupper($c)));
                 foreach ($currency(RentPayment::query())->whereDate('due_date', '>=', $range->from->toDateString())->whereDate('due_date', '<=', $range->to->toDateString())->lazyById(500) as $r) {
                     yield ['rent_payment', $r->id, $r->rental_id, $r->status->value, (string) $r->amount, $r->currency_code, $r->due_date?->toDateString()];
+                }
+                foreach ($currency(SubscriptionRequest::query())->where('status', 'approved')->whereBetween('reviewed_at', $range->bounds())->lazyById(500) as $q) {
+                    yield ['subscription_request', $q->id, null, $q->status->value, (string) $q->amount, $q->currency_code, $date($q->reviewed_at)];
                 }
                 break;
             case 'maintenance':

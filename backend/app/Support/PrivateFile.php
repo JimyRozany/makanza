@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\MaintenanceAttachment;
 use App\Models\RentalContract;
+use App\Models\SubscriptionRequest;
 use App\Models\SupportCaseAttachment;
 use App\Models\VerificationDocument;
 use Illuminate\Support\Facades\Storage;
@@ -63,6 +64,21 @@ final class PrivateFile
             echo $disk->get($document->path);
         }, $document->original_name, [
             'Content-Type' => $document->mime_type,
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /** Stage R R5 (D90): a subscription payment receipt. */
+    public static function receipt(SubscriptionRequest $request): StreamedResponse
+    {
+        $disk = Storage::disk($request->disk);
+        abort_unless($disk->exists($request->path), 404);
+
+        return response()->streamDownload(function () use ($disk, $request): void {
+            echo $disk->get($request->path);
+        }, $request->original_name, [
+            'Content-Type' => $request->mime_type,
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);

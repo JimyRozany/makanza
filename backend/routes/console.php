@@ -8,9 +8,11 @@ use App\Services\Analytics\ReportExportService;
 use App\Services\BookingService;
 use App\Services\CampaignService;
 use App\Services\Files\FileCatalog;
+use App\Services\ListingWorkflowService;
 use App\Services\NotificationBroadcastService;
 use App\Services\RentalService;
 use App\Services\RentPaymentService;
+use App\Services\SubscriptionService;
 use App\Services\UserAccountService;
 use App\Support\SettingsRegistry;
 use Illuminate\Foundation\Inspiring;
@@ -39,6 +41,20 @@ Artisan::command('rentals:activate', function (RentalService $s) {
 Artisan::command('rentals:end', function (RentalService $s) {
     $this->info('Ended rentals: '.$s->endDueRentals());
 })->purpose('End rentals whose end date has passed');
+
+// Stage R R5 (D92, D98): subscription reminders, grace/end, and the Free plan listing period.
+Artisan::command('subscriptions:remind', function (SubscriptionService $s) {
+    $this->info('Subscription reminders sent: '.$s->remind());
+})->purpose('Remind advertisers whose plan ends within subscription.reminder_days');
+
+Artisan::command('subscriptions:expire', function (SubscriptionService $s) {
+    $r = $s->expire();
+    $this->info("Downgrades started: {$r['downgraded']}, in grace: {$r['grace']}, ended (Free): {$r['ended']}");
+})->purpose('Start scheduled downgrades, move ended cycles to grace and ended graces to Free');
+
+Artisan::command('listings:expire', function (ListingWorkflowService $s) {
+    $this->info('Expired listings: '.$s->expireDue());
+})->purpose('Expire published listings past their Free plan period');
 
 Artisan::command('payments:mark-overdue', function (RentPaymentService $s) {
     $this->info('Overdue payments: '.$s->markOverdue());
@@ -90,6 +106,9 @@ Schedule::command('campaigns:tick')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('bookings:expire')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('rentals:activate')->hourly()->withoutOverlapping();
 Schedule::command('rentals:end')->hourly()->withoutOverlapping();
+Schedule::command('subscriptions:expire')->hourly()->withoutOverlapping();
+Schedule::command('listings:expire')->hourly()->withoutOverlapping();
+Schedule::command('subscriptions:remind')->dailyAt('09:00')->withoutOverlapping();
 Schedule::command('payments:mark-overdue')->dailyAt('01:00')->withoutOverlapping();
 Schedule::command('activity:prune')->dailyAt('02:30')->withoutOverlapping();
 Schedule::command('users:anonymize')->dailyAt('02:45')->withoutOverlapping();

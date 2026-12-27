@@ -58,6 +58,9 @@ class RoleAndPermissionSeeder extends Seeder
             'contracts.review',
             'payments.view',
             'payments.record',
+            'plans.manage',
+            'subscriptions.view_all',
+            'subscriptions.review',
             'notifications.view',
             'notifications.send',
             'notification_templates.manage',
@@ -116,7 +119,7 @@ class RoleAndPermissionSeeder extends Seeder
             'moderator' => ['dashboard.view', 'users.view', 'properties.view_all', 'properties.verify', 'users.verify', 'listings.view_all', 'listings.moderate', 'reviews.view', 'reviews.moderate', 'alerts.receive'],
             'finance' => [
                 'dashboard.view', 'dashboard.financial', 'bookings.view_all', 'requests.view_all', 'rentals.view_all',
-                'payments.view', 'payments.record', 'analytics.financial', 'exports.create',
+                'payments.view', 'payments.record', 'subscriptions.view_all', 'subscriptions.review', 'analytics.financial', 'exports.create',
             ],
             'content_manager' => ['universities.manage', 'nearby_places.manage', 'notification_templates.manage', 'cms_pages.manage', 'faqs.manage', 'banners.manage', 'campaigns.manage', 'marketing_analytics.view'],
         ];

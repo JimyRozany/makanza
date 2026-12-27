@@ -233,7 +233,8 @@ The table keeps its name; a row is a **listing** (sale or rent offer) on a prope
 | **included_utilities** | JSON | yes | | **[R3]** rent only: subset of electricity, water, gas, internet |
 | available_from / available_until | DATE | yes | | rent only; until ≥ from |
 | status | ENUM('draft','pending_review','published','rejected','paused','expired','closed','archived') | no | 'draft' | **[R3]** adds `expired`, `closed` |
-| **expires_at** | TIMESTAMP | yes | | **[R3]** set on publish by the plan quota hook (R5); null until then |
+| **expires_at** | TIMESTAMP | yes | | **[R3/R5]** Free plan: publish time + `plans.listing_duration_days` (120); null on paid plans; past it the listing becomes `expired` (`listings:expire`) |
+| **plan_paused_at** | TIMESTAMP | yes | | **[R5, D98]** set when the system paused the listing because the plan allows fewer listings; cleared when it comes back (approval of a request or a manual resume) |
 | **edited_needs_review** | BOOL | no | 0 | **[R3, D103]** a published/paused listing edited outside price/availability; cleared by the admin |
 | **edited_at** | TIMESTAMP | yes | | **[R3]** last reviewed-field edit (also edits of an expired listing) |
 | active_sale_unit_id / active_rent_unit_id | BIGINT UNSIGNED | yes | | **[R3]** generated (STORED on MySQL, VIRTUAL on SQLite), each UNIQUE |
@@ -334,6 +335,7 @@ Laravel's standard `notifications` table (UUID PK, `type`, `notifiable_type/id`,
 | rental | `min_duration`, `max_duration` (months; `allowed_periods` removed in Stage R R3 — rent is monthly), `overdue_grace_days` (default 0) |
 | referral | `enabled` (default false — Stage R R4, D91: referrals paused), `qualify_on`, `reward_type`, `reward_value`, `reward_currency`, `reward_valid_days` |
 | payment | `methods` (list of keys) |
+| subscription | **[R5]** `payment_methods` (list of `{key, label_en, label_ar, account}`, ≤10; shown to advertisers, its keys validate requests), `grace_days` (default 3), `reminder_days` (default 3) |
 | listing / property | `nearby_place.categories` (unset = accept validated category keys without a configured allowlist) |
 | registration | `requires_approval` (default false) |
 | notification | enabled channels, quiet hours (unset), `push_enabled` (default false) |
@@ -346,7 +348,7 @@ Laravel's standard `notifications` table (UUID PK, `type`, `notifiable_type/id`,
 
 ### status_histories [implemented, 3d, #15; migration/rollback commands owner-confirmed]
 `subject_type`, `subject_id` · `from_status` VARCHAR(30) null · `to_status` VARCHAR(30) · `actor_id` FK users null (null = system, e.g. expiry job) · `note` VARCHAR(500) null · `created_at`. Index (subject_type, subject_id, created_at). Append-only.
-Subject types (morph aliases): `listing`, `booking`, `rental`, `rent_payment`, `commission` and `refund` (historic rows only; tables dropped in Stage R R4), `property` (the `status` column), `property_approval` (historic rows only; the column was dropped in Stage R R3), `user`, `maintenance_request`, `support_case`, `review`, `verification_request`, `appointment`.
+Subject types (morph aliases): `listing`, `booking`, `rental`, `rent_payment`, `commission` and `refund` (historic rows only; tables dropped in Stage R R4), `property` (the `status` column), `property_approval` (historic rows only; the column was dropped in Stage R R3), `user`, `maintenance_request`, `support_case`, `review`, `verification_request`, `appointment`, and from Stage R R5 `plan`, `subscription`, `subscription_request` (audit only).
 
 ### audit_logs [implemented; migration/rollback commands owner-confirmed, 3d, #18b]
 `actor_id` FK null · `action` VARCHAR(100) (e.g. `listing.approved`) · `auditable_type` VARCHAR(255) null · `auditable_id` VARCHAR(64) null (string so models with non-numeric keys, e.g. currency codes, can be audited) · `old_values`, `new_values` JSON null · `ip_address` VARCHAR(45) · `user_agent` VARCHAR(255) · `request_id` CHAR(36) · `created_at`. Indexes: (actor_id,created_at), (action,created_at), (auditable_type,auditable_id). Append-only; never updated or deleted by the app. Never store passwords/tokens in values.
@@ -586,6 +588,15 @@ Indexes: (type,status,created_at), (assigned_to,status), (opened_by), (against_u
 ### referral_codes / referrals [new, 8, #43] — implemented 2026-12-10; paused by setting `referral.enabled` = false in Stage R R4 (D91) (adds `referrals.qualifying_rental_id` FK rentals null; `rejection_reason` VARCHAR(100))
 `referral_codes`: `user_id` FK UNIQUE · `code` VARCHAR(20) UNIQUE · `is_active`. `referrals`: `referrer_id` FK · `referred_user_id` FK **UNIQUE** (referred once) · `referral_code_id` FK · `status` ENUM('pending','qualified','rewarded','rejected') · `qualified_at` · `reward_coupon_id` FK null · `rejection_reason` null. Qualifying event comes from a setting (unset until answered); self-referral is rejected.
 
+### plans [new, Stage R R5, migration `2026_12_27_141431_create_subscription_tables` (D92)]
+`key` VARCHAR(30) UNIQUE (immutable) · `name_en`, `name_ar` VARCHAR(100) · `price_amount` DECIMAL(14,3) (monthly; 0 = free) · `currency_code` FK currencies RESTRICT · `listings_limit` SMALLINT UNSIGNED (pending-review + published listings) · `featured_credits` SMALLINT UNSIGNED (per cycle, used in R6) · `priority_tier` TINYINT UNSIGNED (search order, R6) · `stats_level` ENUM('none','basic','detailed','advanced') (R7) · `support_level` ENUM('normal','priority','premium') (R7) · `listing_duration_days` SMALLINT UNSIGNED null (Free: 120; null = no expiry) · `is_default` BOOL (exactly one, free and active; enforced in code) · `is_active` BOOL · `sort_order` · timestamps; index (is_active,sort_order). No delete (deactivate). Seeded by `PlanSeeder` (`firstOrCreate` by key) in every environment.
+
+### subscription_requests [new, Stage R R5 (D90)]
+`user_id` FK users RESTRICT · `plan_id` FK plans RESTRICT · `kind` ENUM('new','renewal','upgrade','downgrade') (server-derived) · `amount` DECIMAL(14,3) (server-computed; upgrade = prorated difference) · `currency_code` FK · `payment_method` VARCHAR(50) · `payment_reference` VARCHAR(100) · receipt: `disk`, `path` (`subscription-receipts/{user}/{uuid}.{ext}` on the private disk, never served), `original_name`, `mime_type`, `size_bytes`, `sha256` · `status` ENUM('pending','approved','rejected','cancelled') · `reviewed_by` FK users null SET NULL · `reviewed_at` · `rejection_reason` VARCHAR(500) null · `subscription_id` FK subscriptions null SET NULL · timestamps · `pending_user_id` generated (= `user_id` while `pending`) **UNIQUE**: one pending request per advertiser. Indexes (status,created_at), (user_id,status), (status,reviewed_at). Receipts are kept like verification documents (not deletable by hand; listed in the admin file catalog as `subscription_receipt`).
+
+### subscriptions [new, Stage R R5 (D92, D98)]
+One row per paid subscription run: `user_id` FK users RESTRICT · `plan_id` FK plans RESTRICT (current plan) · `status` ENUM('active','grace','ended') · `starts_at`, `ends_at` (30-day cycles; renewals extend `ends_at`) · `grace_ends_at` null · `ended_at` null · `next_plan_id` FK plans null (scheduled downgrade, applied at `ends_at`) · `keep_listing_id` FK rental_listings null SET NULL (kept published when the plan ends) · `activated_by_request_id` FK subscription_requests null · `reminded_at` null (one reminder per cycle) · timestamps · `open_user_id` generated (= `user_id` while `active` or `grace`) **UNIQUE**: one open subscription per advertiser. Indexes (status,ends_at), (status,grace_ends_at), (user_id,status). Free advertisers have no row: their plan is the default plan.
+
 ### Framework tables
 `personal_access_tokens`, `sessions`, `password_reset_tokens`, `jobs`, `failed_jobs`, `job_batches`, `cache`, `cache_locks`. The queue worker and scheduler are required from Phase 5 (see `DEPLOYMENT.md`).
 
@@ -732,6 +743,7 @@ Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is re
 | 43 | `referral_codes`, `referrals` | 8 | planned |
 | 44 | additive: `commissions.coupon_id/discount_amount`, `properties.featured_until/featured_campaign_id` | 8 | planned |
 | 45 | `users.anonymized_at` | 7 | done (2026-12-09, 7.2-C) |
+| R5 | `plans`, `subscription_requests`, `subscriptions`, `rental_listings.plan_paused_at` | Stage R R5 | **implemented 2026-12-27** (`2026_12_27_141431_create_subscription_tables`) |
 
 **Execution order:** done (1–9, 11) → C: 19, 20, 21, 22, 23 → 3d: 15, 18b, 18a, 10 → 3e: 24, 25, 26 → 5: 12, 13, 14, 17(notifications), 27–31 → 6: 16, 18c, 32–36 → 7: 37, 38, 39, 45 → 8: 40–44.
 No circular dependencies: every FK points to a table executed earlier; polymorphic references have no FK. Forward references are avoided by adding late columns in separate migrations (#44). Migrations are append-only once shared; fix mistakes with new migrations. Each migration is tested on MySQL 8 and SQLite, including rollback and re-migrate.
