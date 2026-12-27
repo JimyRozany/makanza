@@ -23,6 +23,7 @@ class StoreSubscriptionRequest extends FormRequest
             'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where(fn ($query) => $query->where('is_active', true)->where('price_amount', '>', 0))],
             'payment_method' => ['required', 'string', Rule::in($methods)],
             'payment_reference' => ['required', 'string', 'max:100'],
+            'coupon_code' => ['nullable', 'string', 'max:40'],
             'receipt' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:'.(int) config('media.max_size_kb', 5120)],
         ];
     }

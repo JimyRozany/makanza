@@ -21,14 +21,19 @@ class CampaignAnalyticsService
     /** @return array<string, mixed> */
     public function forCampaign(Campaign $campaign): array
     {
+        // Stage R D91: discounts given on approved subscription requests; `redemptions` counts runs (month 1).
         $redemptions = CouponRedemption::query()
             ->whereIn('coupon_id', $campaign->coupons()->select('id'))
-            ->get(['id', 'coupon_id', 'discount_amount', 'currency_code']);
+            ->whereHas('subscriptionRequest', fn ($q) => $q->where('status', 'approved'))
+            ->get(['id', 'coupon_id', 'discount_amount', 'currency_code', 'month_number']);
         $byCurrency = [];
         foreach ($redemptions as $r) {
-            $byCurrency[$r->currency_code] ??= ['minor' => 0, 'redemptions' => 0];
+            $byCurrency[$r->currency_code] ??= ['minor' => 0, 'redemptions' => 0, 'months' => 0];
             $byCurrency[$r->currency_code]['minor'] += Money::toMinor((string) $r->discount_amount);
-            $byCurrency[$r->currency_code]['redemptions']++;
+            $byCurrency[$r->currency_code]['months']++;
+            if ((int) $r->month_number === 1) {
+                $byCurrency[$r->currency_code]['redemptions']++;
+            }
         }
         ksort($byCurrency);
 
@@ -61,8 +66,9 @@ class CampaignAnalyticsService
             ],
             'coupons' => [
                 'count' => $campaign->coupons()->count(),
-                'redemptions' => $redemptions->count(),
-                'discounts' => array_map(fn ($code, $v) => ['currency' => $code, 'amount' => Money::fromMinor($v['minor']), 'redemptions' => $v['redemptions']], array_keys($byCurrency), $byCurrency),
+                'redemptions' => $redemptions->where('month_number', 1)->count(),
+                'discounted_months' => $redemptions->count(),
+                'discounts' => array_map(fn ($code, $v) => ['currency' => $code, 'amount' => Money::fromMinor($v['minor']), 'redemptions' => $v['redemptions'], 'months' => $v['months']], array_keys($byCurrency), $byCurrency),
             ],
             'featured' => $featured,
             'tracking' => ['impressions' => null, 'clicks' => null],

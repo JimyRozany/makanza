@@ -7,12 +7,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Commission discount coupon (8.3, #42, Q21). `redemptions_count` only changes under a row lock in CouponService.
+ * Subscription discount coupon (8.3, #42; Stage R D91: the commission target was replaced by `subscription`).
+ * `redemptions_count` (runs started) only changes under a row lock in CouponService; `applies_months` monthly payments
+ * are discounted per redemption.
  * Referral rewards (8.4) are single-use coupons issued to one user (`source` = referral).
  */
 class Coupon extends Model
 {
-    protected $fillable = ['code', 'campaign_id', 'discount_type', 'value', 'currency_code', 'max_redemptions', 'per_user_limit', 'valid_from', 'valid_until'];
+    protected $fillable = ['code', 'campaign_id', 'discount_type', 'value', 'currency_code', 'max_redemptions', 'per_user_limit', 'applies_months', 'valid_from', 'valid_until'];
 
     protected function casts(): array
     {
@@ -20,6 +22,7 @@ class Coupon extends Model
             'value' => 'decimal:3',
             'max_redemptions' => 'integer',
             'per_user_limit' => 'integer',
+            'applies_months' => 'integer',
             'redemptions_count' => 'integer',
             'valid_from' => 'datetime',
             'valid_until' => 'datetime',

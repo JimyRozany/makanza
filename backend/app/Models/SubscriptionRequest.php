@@ -26,6 +26,7 @@ class SubscriptionRequest extends Model
             'kind' => SubscriptionRequestKind::class,
             'status' => SubscriptionRequestStatus::class,
             'amount' => 'decimal:3',
+            'discount_amount' => 'decimal:3',
             'size_bytes' => 'integer',
             'reviewed_at' => 'datetime',
         ];
@@ -34,6 +35,11 @@ class SubscriptionRequest extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function coupon(): BelongsTo
+    {
+        return $this->belongsTo(Coupon::class);
     }
 
     public function plan(): BelongsTo

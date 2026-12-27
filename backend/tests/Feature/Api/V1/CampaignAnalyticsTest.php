@@ -8,7 +8,7 @@ use App\Models\CouponRedemption;
 use App\Models\Currency;
 use App\Models\Rental;
 use App\Models\RentalListing;
-use App\Models\User;
+use App\Models\SubscriptionRequest;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Laravel\Sanctum\Sanctum;
 
@@ -24,19 +24,21 @@ test('discount campaign analytics: redemptions and discount totals per currency,
     $coupon = new Coupon(['code' => 'SPRING', 'discount_type' => 'percent', 'value' => '10', 'campaign_id' => $campaign->id]);
     $coupon->forceFill(['status' => 'active', 'source' => 'manual'])->save();
 
-    foreach ([['EGP', '20.000'], ['USD', '5.000'], ['EGP', '10.000']] as [$cur, $discount]) {
+    // Stage R D91: discounts on approved subscription requests; a pending request does not count yet.
+    foreach ([['EGP', '20.000', 1, 'approved'], ['USD', '5.000', 1, 'approved'], ['EGP', '10.000', 2, 'approved'], ['EGP', '7.000', 1, 'pending']] as [$cur, $discount, $month, $status]) {
+        $request = SubscriptionRequest::factory()->create(['status' => $status]);
         CouponRedemption::query()->forceCreate([
-            'coupon_id' => $coupon->id, 'user_id' => User::factory()->create()->id,
+            'coupon_id' => $coupon->id, 'user_id' => $request->user_id, 'subscription_request_id' => $request->id, 'month_number' => $month,
             'discount_amount' => $discount, 'currency_code' => $cur, 'created_at' => now(),
         ]);
     }
 
     Sanctum::actingAs($staff);
     $this->getJson("/api/v1/admin/marketing/campaigns/{$campaign->id}/analytics")->assertOk()
-        ->assertJsonPath('data.coupons.count', 1)->assertJsonPath('data.coupons.redemptions', 3)
+        ->assertJsonPath('data.coupons.count', 1)->assertJsonPath('data.coupons.redemptions', 2)->assertJsonPath('data.coupons.discounted_months', 3)
         ->assertJsonPath('data.coupons.discounts', [
-            ['currency' => 'EGP', 'amount' => '30.000', 'redemptions' => 2],
-            ['currency' => 'USD', 'amount' => '5.000', 'redemptions' => 1],
+            ['currency' => 'EGP', 'amount' => '30.000', 'redemptions' => 1, 'months' => 2],
+            ['currency' => 'USD', 'amount' => '5.000', 'redemptions' => 1, 'months' => 1],
         ])
         ->assertJsonMissingPath('data.attributed')
         ->assertJsonPath('data.tracking.clicks', null);

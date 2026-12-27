@@ -26,7 +26,7 @@ class SubscriptionRequestController extends Controller
             'filter.plan_id' => ['nullable', 'integer'],
         ]);
         $filter = (array) $request->query('filter', []);
-        $page = SubscriptionRequest::query()->with(['plan', 'user', 'reviewer'])
+        $page = SubscriptionRequest::query()->with(['plan', 'user', 'reviewer', 'coupon'])
             ->when($filter['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
             ->when($filter['kind'] ?? null, fn ($q, $v) => $q->where('kind', $v))
             ->when($filter['user_id'] ?? null, fn ($q, $v) => $q->where('user_id', $v))
@@ -39,19 +39,19 @@ class SubscriptionRequestController extends Controller
 
     public function show(SubscriptionRequest $subscriptionRequest): SubscriptionRequestResource
     {
-        return new SubscriptionRequestResource($subscriptionRequest->load(['plan', 'user', 'reviewer']));
+        return new SubscriptionRequestResource($subscriptionRequest->load(['plan', 'user', 'reviewer', 'coupon']));
     }
 
     public function approve(Request $request, SubscriptionRequest $subscriptionRequest, SubscriptionService $service): SubscriptionRequestResource
     {
-        return new SubscriptionRequestResource($service->approve($subscriptionRequest, $request->user())->load(['plan', 'user', 'reviewer']));
+        return new SubscriptionRequestResource($service->approve($subscriptionRequest, $request->user())->load(['plan', 'user', 'reviewer', 'coupon']));
     }
 
     public function reject(Request $request, SubscriptionRequest $subscriptionRequest, SubscriptionService $service): SubscriptionRequestResource
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:500']]);
 
-        return new SubscriptionRequestResource($service->reject($subscriptionRequest, $request->user(), $data['reason'])->load(['plan', 'user', 'reviewer']));
+        return new SubscriptionRequestResource($service->reject($subscriptionRequest, $request->user(), $data['reason'])->load(['plan', 'user', 'reviewer', 'coupon']));
     }
 
     public function receipt(Request $request, SubscriptionRequest $subscriptionRequest, AuditLogger $audit): StreamedResponse

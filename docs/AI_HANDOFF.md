@@ -13,7 +13,8 @@ R4 backend done (2026-12-27): commission, refunds and platform collection remove
 R5 backend done (2026-12-27): plans, subscription requests with receipts, admin activation, plan quota, Free 120-day expiry, grace/ended lifecycle, subscription revenue. Owner runs: `php artisan migrate` then `php artisan db:seed --class=PlanSeeder` (or `migrate:fresh --seed`, D100), and adds the scheduler entries (`subscriptions:remind`, `subscriptions:expire`, `listings:expire` already in `routes/console.php`). Set the payment methods in admin settings (`subscription.payment_methods`) before launch.
 R6 backend done (2026-12-27): listing featuring with plan credits, admin/campaign featuring on listings, featured block `GET /listings/featured`, priority-tier default sort. Owner runs `php artisan migrate` (or `migrate:fresh --seed`).
 R7 backend done (2026-12-27): listing view tracking (`POST /listings/{slug}/views`), plan-gated stats endpoints, support case priority.
-Next task: R5–R7 website, then R8.
+R8 backend done (2026-12-27): subscription coupons (`coupon_code` on the quote and request, `applies_months` carry, release on reject/cancel).
+Next task: R6–R8 website, then R9 closure.
 
 ## Phase 8 handoff (2026-12-10) — Marketing & CMS complete
 Done: 8.1 CMS (pages/FAQs/banners/contact), 8.2 campaigns + scheduled featured placements, 8.3 coupons on student commissions, 8.4 referrals, 8.5 campaign analytics. Backend full suite 300/300; website `tsc` 0 and `npm run build` OK (built with the API stopped; privacy/terms/about/contact are per-request).

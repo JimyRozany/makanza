@@ -103,7 +103,7 @@ class ReferralService
             'max_redemptions' => 1, 'per_user_limit' => 1,
             'valid_until' => $days ? now()->addDays((int) $days) : null,
         ]);
-        $coupon->forceFill(['status' => 'active', 'source' => 'referral', 'target' => 'commission', 'issued_to_user_id' => $referral->referrer_id])->save();
+        $coupon->forceFill(['status' => 'active', 'source' => 'referral', 'target' => 'subscription', 'issued_to_user_id' => $referral->referrer_id])->save();
 
         return $coupon;
     }

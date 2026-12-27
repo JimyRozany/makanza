@@ -7,6 +7,7 @@ use App\Enums\SubscriptionRequestKind;
 use App\Enums\SubscriptionRequestStatus;
 use App\Enums\SubscriptionStatus;
 use App\Exceptions\ApiException;
+use App\Models\Coupon;
 use App\Models\Currency;
 use App\Models\Plan;
 use App\Models\RentalListing;
@@ -31,7 +32,8 @@ use Illuminate\Support\Str;
  *  - expiry: 30 days → grace (`subscription.grace_days`) → ended (Free). The listings above the new limit are paused
  *    (`plan_paused_at`), keeping the advertiser's chosen listing, then the most recently published; they come back
  *    on the next approval within the new limit.
- * Lock order: request → user → subscription; listing changes run after that transaction.
+ * Coupons (D91, R8) are applied by CouponService when the request is created and released on reject/cancel.
+ * Lock order: request → user → subscription (→ coupon); listing changes run after that transaction.
  */
 class SubscriptionService
 {
@@ -46,6 +48,7 @@ class SubscriptionService
         private Notifier $notifier,
         private ImageProcessor $images,
         private ListingPriority $priority,
+        private CouponService $coupons,
     ) {}
 
     /** @return array{kind: SubscriptionRequestKind, amount: string} */
@@ -69,7 +72,20 @@ class SubscriptionService
         return ['kind' => SubscriptionRequestKind::Upgrade, 'amount' => $this->prorate($diff, $this->remainingDays($current), $plan->currency_code)];
     }
 
-    /** @param array{plan_id: int, payment_method: string, payment_reference: string} $data */
+    /**
+     * The quote plus the coupon discount (Stage R D91): an explicit code, else the advertiser's running coupon.
+     *
+     * @return array{kind: SubscriptionRequestKind, amount: string, gross: string, coupon: array{coupon: Coupon, month: int, discount: string, amount: string}|null}
+     */
+    public function price(User $user, Plan $plan, ?string $couponCode = null, bool $lock = false): array
+    {
+        $quote = $this->quote($user, $plan);
+        $coupon = $this->coupons->preview($user, $plan, $quote['kind'], $quote['amount'], $couponCode, $lock);
+
+        return ['kind' => $quote['kind'], 'amount' => $coupon['amount'] ?? $quote['amount'], 'gross' => $quote['amount'], 'coupon' => $coupon];
+    }
+
+    /** @param array{plan_id: int, payment_method: string, payment_reference: string, coupon_code?: string|null} $data */
     public function createRequest(User $user, array $data, UploadedFile $receipt): SubscriptionRequest
     {
         $file = $this->storeReceipt($user, $receipt);
@@ -81,14 +97,18 @@ class SubscriptionService
                     throw new ApiException('subscription_request_pending', 'You already have a subscription request waiting for review.', 409);
                 }
                 $plan = Plan::query()->active()->findOrFail($data['plan_id']);
-                $quote = $this->quote($user, $plan);
+                $quote = $this->price($user, $plan, $data['coupon_code'] ?? null, lock: true);
 
                 $request = new SubscriptionRequest(['payment_method' => $data['payment_method'], 'payment_reference' => $data['payment_reference']]);
                 $request->forceFill([
                     'user_id' => $user->id, 'plan_id' => $plan->id, 'kind' => $quote['kind'], 'amount' => $quote['amount'],
                     'currency_code' => $plan->currency_code, 'status' => SubscriptionRequestStatus::Pending,
+                    'coupon_id' => $quote['coupon']['coupon']->id ?? null, 'discount_amount' => $quote['coupon']['discount'] ?? '0',
                 ] + $file)->save();
                 $this->audit->recordCreated('subscription_request.created', $request, $user);
+                if ($quote['coupon'] !== null) {
+                    $this->coupons->redeem($request, $quote['coupon'], $user);
+                }
 
                 return $request->refresh();
             });
@@ -102,6 +122,7 @@ class SubscriptionService
     {
         return DB::transaction(function () use ($request, $user): SubscriptionRequest {
             $locked = $this->lockPending($request);
+            $this->coupons->release($locked);
             $locked->forceFill(['status' => SubscriptionRequestStatus::Cancelled])->save();
             $this->audit->record('subscription_request.cancelled', $locked, ['status' => 'pending'], ['status' => 'cancelled'], $user);
 
@@ -113,6 +134,7 @@ class SubscriptionService
     {
         $rejected = DB::transaction(function () use ($request, $admin, $reason): SubscriptionRequest {
             $locked = $this->lockPending($request);
+            $this->coupons->release($locked);
             $locked->forceFill(['status' => SubscriptionRequestStatus::Rejected, 'reviewed_by' => $admin->id, 'reviewed_at' => now(), 'rejection_reason' => $reason])->save();
             $this->audit->record('subscription_request.rejected', $locked, ['status' => 'pending'], ['status' => 'rejected', 'reason' => $reason], $admin);
 

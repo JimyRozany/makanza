@@ -8,6 +8,7 @@ use App\Http\Resources\Admin\CouponResource;
 use App\Models\Campaign;
 use App\Models\Coupon;
 use App\Services\AuditLogger;
+use App\Services\CouponService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,12 +16,13 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Coupons (8.3, #42): `coupons.manage`. Target is always the commission (Q21). Terms are locked once redeemed;
- * referral reward coupons (8.4) can only be disabled.
+ * Coupons (8.3, #42): `coupons.manage`. Stage R D91: the target is always the subscription price; `applies_months`
+ * monthly payments are discounted per redemption; a coupon may not make the price zero (percent < 100). Terms are
+ * locked once redeemed; referral reward coupons (8.4) can only be disabled.
  */
 class CouponController extends Controller
 {
-    private const LOCKED_AFTER_USE = ['code', 'discount_type', 'value', 'currency_code'];
+    private const LOCKED_AFTER_USE = ['code', 'discount_type', 'value', 'currency_code', 'applies_months'];
 
     public function __construct(private AuditLogger $audit) {}
 
@@ -51,7 +53,7 @@ class CouponController extends Controller
     public function store(Request $request): JsonResponse
     {
         $coupon = new Coupon($this->validated($request, null));
-        $coupon->forceFill(['status' => 'active', 'source' => 'manual', 'target' => 'commission', 'created_by' => $request->user()->id])->save();
+        $coupon->forceFill(['status' => 'active', 'source' => 'manual', 'target' => 'subscription', 'created_by' => $request->user()->id])->save();
         $this->audit->recordCreated('coupon.created', $coupon, $request->user());
 
         return $this->show($coupon->refresh())->response()->setStatusCode(201);
@@ -102,6 +104,7 @@ class CouponController extends Controller
             'campaign_id' => ['sometimes', 'nullable', 'integer', 'exists:campaigns,id'],
             'max_redemptions' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'per_user_limit' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000'],
+            'applies_months' => ['sometimes', 'integer', 'min:1', 'max:'.CouponService::MAX_APPLIES_MONTHS],
             'valid_from' => ['sometimes', 'nullable', 'date'],
             'valid_until' => ['sometimes', 'nullable', 'date'],
         ]);
@@ -110,8 +113,8 @@ class CouponController extends Controller
         $currency = array_key_exists('currency_code', $data) ? $data['currency_code'] : $coupon?->currency_code;
         $errors = [];
         if ($type === 'percent') {
-            if ($value > 100) {
-                $errors['value'] = 'A percentage cannot be over 100.';
+            if ($value >= 100) {
+                $errors['value'] = 'A percentage must be under 100: a coupon cannot make the subscription free.';
             }
             $data['currency_code'] = null;
         } elseif ($currency === null) {

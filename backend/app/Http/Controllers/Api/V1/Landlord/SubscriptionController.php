@@ -30,7 +30,7 @@ class SubscriptionController extends Controller
         $user = $request->user();
         $current = $plans->current($user)?->load(['plan', 'nextPlan']);
         $plan = $current?->plan ?? $plans->defaultPlan();
-        $pending = SubscriptionRequest::query()->where('user_id', $user->id)->where('status', SubscriptionRequestStatus::Pending->value)->with('plan')->first();
+        $pending = SubscriptionRequest::query()->where('user_id', $user->id)->where('status', SubscriptionRequestStatus::Pending->value)->with(['plan', 'coupon'])->first();
 
         return response()->json(['data' => [
             'plan' => $plan ? new PlanResource($plan) : null,
@@ -49,20 +49,30 @@ class SubscriptionController extends Controller
     /** What a request for this plan would be: the server-derived kind and the amount to transfer (D98 proration). */
     public function quote(Request $request, SubscriptionService $service): JsonResponse
     {
-        $data = $request->validate(['plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where(fn ($query) => $query->where('is_active', true)->where('price_amount', '>', 0))]]);
+        $data = $request->validate([
+            'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where(fn ($query) => $query->where('is_active', true)->where('price_amount', '>', 0))],
+            'coupon_code' => ['nullable', 'string', 'max:40'],
+        ]);
         $plan = Plan::query()->findOrFail($data['plan_id']);
-        $quote = $service->quote($request->user(), $plan);
+        $quote = $service->price($request->user(), $plan, $data['coupon_code'] ?? null);
+        $coupon = $quote['coupon'];
 
         return response()->json(['data' => [
             'plan' => new PlanResource($plan),
             'kind' => $quote['kind']->value,
             'amount' => ['amount' => $quote['amount'], 'currency' => $plan->currency_code],
+            'gross_amount' => ['amount' => $quote['gross'], 'currency' => $plan->currency_code],
+            'discount_amount' => ['amount' => $coupon['discount'] ?? '0.000', 'currency' => $plan->currency_code],
+            'coupon' => $coupon === null ? null : [
+                'code' => $coupon['coupon']->code, 'month_number' => $coupon['month'], 'applies_months' => $coupon['coupon']->applies_months,
+                'carried' => trim((string) ($data['coupon_code'] ?? '')) === '',
+            ],
         ]]);
     }
 
     public function requests(Request $request): JsonResponse
     {
-        $page = SubscriptionRequest::query()->where('user_id', $request->user()->id)->with('plan')
+        $page = SubscriptionRequest::query()->where('user_id', $request->user()->id)->with(['plan', 'coupon'])
             ->orderByDesc('id')->paginate(ApiResponse::perPage($request));
 
         return ApiResponse::paginated($page, SubscriptionRequestResource::class, $request);
@@ -70,14 +80,14 @@ class SubscriptionController extends Controller
 
     public function store(StoreSubscriptionRequest $request, SubscriptionService $service): JsonResponse
     {
-        $created = $service->createRequest($request->user(), $request->safe()->only(['plan_id', 'payment_method', 'payment_reference']), $request->file('receipt'));
+        $created = $service->createRequest($request->user(), $request->safe()->only(['plan_id', 'payment_method', 'payment_reference', 'coupon_code']), $request->file('receipt'));
 
-        return (new SubscriptionRequestResource($created->load('plan')))->response()->setStatusCode(201);
+        return (new SubscriptionRequestResource($created->load(['plan', 'coupon'])))->response()->setStatusCode(201);
     }
 
     public function cancel(Request $request, int $subscriptionRequest, SubscriptionService $service): SubscriptionRequestResource
     {
-        return new SubscriptionRequestResource($service->cancel($this->own($request, $subscriptionRequest), $request->user())->load('plan'));
+        return new SubscriptionRequestResource($service->cancel($this->own($request, $subscriptionRequest), $request->user())->load(['plan', 'coupon']));
     }
 
     public function receipt(Request $request, int $subscriptionRequest): StreamedResponse
