@@ -105,3 +105,21 @@ The audit task must decide which of these are genuinely in Phase 1–6 and which
 - No mock/localStorage persistence is misrepresented as live backend integration.
 - All missing screens, future-phase work and unresolved contract decisions are documented.
 - Owner accepts the closure report.
+
+## Stage R integration matrix (2026-12-27, D89–D110)
+Backend contracts: `API_SPECIFICATION.md` §11.1–§11.7. Status: **INTEGRATED** = the target frontend calls the shipped endpoint; **BACKEND READY / FRONTEND SCREEN MISSING** = no approved screen yet (D109).
+
+| Module | Backend (commit) | Website (commit) | Screens → endpoints | Status |
+|---|---|---|---|---|
+| R1 accounts gate | `6c9c58c` | `bccb577` | sign-up roles, "advertise a property", verification banner → `/register`, `/me`, `advertiser.verified` (403 `identity_unverified`) | INTEGRATED |
+| R2 autosave | — (browser only) | `75e4b15` | sign-up, verification, booking, support, profile drafts (local) | INTEGRATED |
+| R3 property / listing | `0be5f24` | `152b20e` | owner wizard, listings, public search/detail, admin listings/properties → §11.3 | INTEGRATED |
+| R3 property types admin | `0be5f24` | — | `GET/POST/PATCH /admin/property-types` (type fields) | BACKEND READY / FRONTEND SCREEN MISSING |
+| R4 remove commission | `b1f8280` | `152b20e` | commission UI removed everywhere | INTEGRATED |
+| R5 subscriptions | `6f37f29`, `ebadc65` | `792f586` | `/plans` → `GET /plans`; owner My subscription → `/landlord/subscription`, `/quote`, `/subscription-requests`, `/keep-listing`; admin requests, plans, subscriptions, revenue → `/admin/subscription-requests`, `/admin/plans`, `/admin/subscriptions`, dashboard `revenue` | INTEGRATED |
+| R6 featured / priority | `9d1cb4c` | `2fafd11` | search/home featured block → `GET /listings/featured`; owner Feature → `POST /landlord/listings/{id}/feature`; admin feature dialog → `/admin/listings/{id}/feature|unfeature`; default `sort=recommended` | INTEGRATED |
+| R7 statistics / support priority | `f8d44a2` | `2fafd11` | listing page beacon → `POST /listings/{slug}/views`; owner stats tab and `/owner/stats` → `/landlord/listings/{id}/stats`, `/landlord/stats`; admin support priority → `filter[priority]` | INTEGRATED |
+| R8 coupons on subscriptions | `8e1637d` | `2fafd11` | owner coupon field → `coupon_code` on quote/request; admin Subscription coupons → `/admin/coupons` (`applies_months`) | INTEGRATED |
+| R9 copy | — | `e473fc0` | public copy (D109) | DONE |
+
+Not integrated on purpose: referrals (paused, D91); payment gateway, annual billing, office/land types, company multi-staff (later, CLAUDE.md "After Stage R").

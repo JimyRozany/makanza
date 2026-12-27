@@ -49,6 +49,15 @@ backend/tests/{Unit,Feature}
 
 Module boundaries (logical, not packages): Auth/Users (+ student profiles, verification) · Access control (Spatie, staff roles) · Locations & universities · Properties, units, rooms, beds (+ approval) · Listings (rentables) · Media · Search · Favorites · **Bookings** · **Rentals & occupancy** (+ contracts) · **Payments** (rent records, refunds) · **Commissions** · Appointments · Messaging · **Notifications management** (templates, broadcasts, device tokens) · **Reviews** · **Support** (tickets, complaints, disputes) · **Maintenance** · Moderation (abuse reports) · **CMS** · **Marketing** (campaigns, coupons, referral) · **Reports & export** · Admin & audit · Settings · File management · (future) Agencies, payment gateway, e-signature.
 
+**Stage R (2026-12-27, D89–D110) changes these modules:**
+- **Commissions and refunds are removed** (D89): no `commissions`/`refunds` tables, no platform-collected payments; `Payments` keeps rent records only.
+- **Properties vs listings** (D101–D103, D110): the property carries type, category (residential/commercial) and type-specific fields with one hidden 1:1 unit; the **listing** carries purpose (rent/sale), audience, price terms and its own review status. Property approval is gone; only listings are reviewed.
+- **Subscriptions** (D90–D93, D98): `plans`, `subscription_requests` (manual payment receipt, admin approval), `subscriptions` (30-day cycle, grace, Free default); `PlanResolver`, `ListingQuota`, `SubscriptionService`. Listing quotas are checked at submit/resume/renew.
+- **Featured and priority** (D94, D95): featuring lives on the listing (`ListingFeatureService`: plan credits, admin and campaign placements); `ListingPriority` copies the plan tier onto listings for the default sort.
+- **Statistics** (D96): `ListingStatistics` (view dedupe with an HMAC visitor key, daily counts, plan-gated stats). **Support priority** (D97) comes from the opener's plan.
+- **Coupons** discount subscription requests (`CouponService`, D91); referrals are paused.
+- **Advertiser identity gate** (D104–D106): `advertiser.verified` middleware on advertiser actions.
+
 New-module rules (same style as before):
 - **Services** exist for transactional workflows: booking completion (creates the rental, cancels competitors, pauses the listing, generates the payment schedule and commissions), refund approval, commission generation, rental-mode change, property approval/de-approval, broadcast fan-out, export generation. Everything else stays controller + model.
 - **Policies** per model (`BookingPolicy`, `RentalPolicy`, `RentPaymentPolicy`, `CommissionPolicy`, `ContractPolicy`, `MaintenanceRequestPolicy`, `SupportCasePolicy`, `ReviewPolicy`, `ExportPolicy`…). Rooms/beds delegate to `PropertyPolicy::manage` through the parent property (the single place for owner-or-`properties.manage`).
@@ -139,7 +148,7 @@ flowchart LR
 | Search | MySQL queries behind a `ListingSearch` query class | MySQL |
 | Queue / scheduler | Laravel queue + scheduler | `database` queue and `schedule:run` required from Phase 5 (exports, notifications, overdue/expiry jobs) |
 | Real-time | none | polling for messages |
-| Payments | none: record-keeping only (`rent_payments`, `commissions`, `refunds`), no gateway (D32) | gateway later (Q19) |
+| Payments | none: rent record-keeping only (`rent_payments`); subscriptions are paid outside MAKANZA and activated by an admin from the receipt (D90); commissions and refunds removed in Stage R (D89) | gateway later (Q19) |
 
 ## 8. Extensibility decisions
 
@@ -148,5 +157,5 @@ flowchart LR
 - `properties.landlord_id` is the MVP primary owner (rentals/payments snapshot `owner_id`); a future `property_memberships` table adds co-owners/agency staff. All ownership checks go through **one** policy helper (`PropertyPolicy::manage`) so the future change is localized.
 - Spatie permissions make finer admin roles a seeding change, not a code rewrite.
 - Polymorphic `status_histories`, `reports`, `audit_logs` absorb new entity types.
-- Money modules attach to rentals via their own tables (`rent_payments`, `commissions`, `refunds`); a future gateway plugs in beside them without changing the booking/rental workflow. Commission settings are unset until the client decides, and the workflow works without them.
+- Money modules attach via their own tables (`rent_payments` for rentals; `subscription_requests`/`subscriptions` for advertisers, Stage R); a future gateway plugs in beside them without changing the booking/rental or subscription workflow. (Commissions and refunds were removed in Stage R, D89.)
 - Staff roles are permission subsets (Spatie); admin routes depend on permissions only.

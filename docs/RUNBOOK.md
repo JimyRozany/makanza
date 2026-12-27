@@ -16,7 +16,7 @@ This runbook adds operating steps for production. It does not replace anything: 
 - [ ] Install dependencies and set up the app (§3):
   - Run `composer install --no-dev --optimize-autoloader`.
   - Run `php artisan migrate --force`.
-  - Seed with `php artisan db:seed --class=RoleAndPermissionSeeder --force` and `--class=CmsSeeder --force`.
+  - Seed with `php artisan db:seed --class=RoleAndPermissionSeeder --force`, `--class=CmsSeeder --force` and `--class=PlanSeeder --force` (Stage R D92: the six plans, Free as the default; prices can be changed later under Finance → Plans).
   - Run `php artisan storage:link`. The link exposes the public disk only; the private disk has no link.
   - Create the first platform owner with `php artisan app:create-admin`.
 - [ ] Make storage writable: `storage/` and `bootstrap/cache` must be writable by PHP-FPM, including `storage/app/mpdf` and `storage/app/private-documents`.
@@ -26,13 +26,15 @@ This runbook adds operating steps for production. It does not replace anything: 
 - [ ] Set up an uptime check on `GET /api/v1/health` and an error tracker (§4).
 
 ### Platform settings (admin dashboard)
-- [ ] **Commission (D87, Q18):** set the values under Settings → Commission: `payer`, `type`, the student and owner values, `due_trigger` and `due_after_days`. Until they are set, no commission is generated.
+- [ ] **Subscription payment instructions (Stage R D90):** under Settings → Subscriptions, add the payment methods advertisers pay with (`subscription.payment_methods`: key, account, English and Arabic name). Until at least one is set, advertisers cannot send a subscription request. Confirm `subscription.grace_days` and `subscription.reminder_days`.
+- [ ] **Plans (D92):** check the plan prices, limits and the default Free plan under Finance → Plans. Assign `subscriptions.review` only to the staff who check receipts.
+- [ ] Commission was removed in Stage R (D89); there is nothing to set.
 - [ ] **Support contact:** set `general.support_email` and `general.support_phone` under Settings → Platform. The Contact page shows them.
-- [ ] **Referral reward:** set the reward type, value, currency and validity under Marketing → Referrals → Rules. Until they are set, qualified referrals earn no coupon.
-- [ ] **Retention:** confirm the D78 values under Settings → Files & data: anonymize users after 365 days, login history 180, activity 365, exports 7. These are already the defaults.
+- [ ] **Referrals:** paused in Stage R (D91, `referral.enabled` = false) until the owner decides the reward; leave them off.
+- [ ] **Retention:** confirm the D78 values under Settings → Files & data: anonymize users after 365 days, login history 180, activity 365, exports 7, listing view statistics 365 (Stage R R7). These are already the defaults.
 - [ ] **Maintenance categories (D74):** set `maintenance.categories` to the website list under Settings → Files & data.
 - [ ] **CMS pages:** write and publish Privacy, Terms, About and Contact. Privacy and Terms need a lawyer's review. Draft pages show the design placeholder text.
-- [ ] Payments: there is no payment gateway at launch (D87, Q19). Payments are recorded only.
+- [ ] Payments: there is no payment gateway at launch (D87, Q19, D90). Subscriptions are paid outside MAKANZA and activated by an admin after checking the receipt; rent payments are recorded only.
 
 ## 2. Scheduler and queue supervision
 
@@ -63,11 +65,15 @@ All schedules are defined in `routes/console.php`:
 | Command | When | Purpose |
 |---|---|---|
 | `notifications:dispatch-scheduled` | every minute | Send scheduled broadcasts |
-| `campaigns:tick` | every 5 min | Start and end campaigns; expire featured placements |
+| `campaigns:tick` | every 5 min | Start and end campaigns; expire featured listing placements |
 | `bookings:expire` | every 5 min | Expire pending bookings past their deadline |
 | `rentals:activate`, `rentals:end` | hourly | Rental lifecycle |
+| `subscriptions:expire` | hourly | Stage R: active → grace → ended (Free); pause listings above the new plan limit |
+| `listings:expire` | hourly | Stage R: close listings past their plan duration (Free 120 days) |
+| `subscriptions:remind` | daily 09:00 | Stage R: remind advertisers before their subscription ends (`subscription.reminder_days`) |
 | `payments:mark-overdue` | daily 01:00 | Mark unpaid rent overdue |
 | `activity:prune` | daily 02:30 | Retention: login history 180 days, activity 365 days |
+| `listing-views:prune` | daily 02:50 | Stage R: delete listing view dedupe rows of past days and daily counts older than `retention.listing_views_days` (365) |
 | `users:anonymize` | daily 02:45 | Retention: anonymize users 365 days after deletion |
 | `exports:expire` | daily 03:00 | Retention: delete export files after 7 days |
 | `files:cleanup-orphans` | Sundays 04:00 | Delete stored files that no database row references. Run with `--dry-run` first to see what it would delete. |

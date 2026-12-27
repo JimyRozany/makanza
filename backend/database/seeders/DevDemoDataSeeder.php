@@ -33,6 +33,7 @@ use App\Models\SubscriptionRequest;
 use App\Models\University;
 use App\Models\User;
 use App\Models\ViewingAppointment;
+use App\Queries\ListingSearch;
 use App\Services\ConversationService;
 use App\Services\ListingFeatureService;
 use App\Services\ListingPriority;
@@ -450,13 +451,14 @@ class DevDemoDataSeeder extends Seeder
         }
         $request($u['landlord2'], $plans['business'], 'renewal', 'pending', 1);
 
-        // Stage R R6 demo: plan priority on every listing; one credit spent on the Maadi apartment (D94, D95).
+        // Stage R R6 demo: plan priority on every listing; one credit spent on a public listing (D94, D95).
         $priority = app(ListingPriority::class);
         $priority->syncOwner($u['landlord']);
         $priority->syncOwner($u['landlord2']);
-        $maadi = RentalListing::query()->where('created_by', $u['landlord']->id)->where('title', 'Bright 2-bedroom apartment in Maadi')->first();
-        if ($maadi !== null) {
-            app(ListingFeatureService::class)->useCredit($maadi, $u['landlord']);
+        // The credit goes to the advertiser's first listing that is public (published and still available).
+        $public = app(ListingSearch::class)->query()->where('created_by', $u['landlord']->id)->reorder()->orderBy('id')->first();
+        if ($public !== null) {
+            app(ListingFeatureService::class)->useCredit($public, $u['landlord']);
         }
 
         // Stage R R7 demo: 30 days of view counts on the advertisers' published listings (D96).

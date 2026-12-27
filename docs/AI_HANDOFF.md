@@ -14,7 +14,8 @@ R5 backend done (2026-12-27): plans, subscription requests with receipts, admin 
 R6 backend done (2026-12-27): listing featuring with plan credits, admin/campaign featuring on listings, featured block `GET /listings/featured`, priority-tier default sort. Owner runs `php artisan migrate` (or `migrate:fresh --seed`).
 R7 backend done (2026-12-27): listing view tracking (`POST /listings/{slug}/views`), plan-gated stats endpoints, support case priority.
 R8 backend done (2026-12-27): subscription coupons (`coupon_code` on the quote and request, `applies_months` carry, release on reject/cancel).
-Next task: R6–R8 website, then R9 closure.
+R6–R8 website and R9 closure done (2026-12-27): see `STAGE_R_CLOSURE_REPORT.md`.
+Next task: **owner acceptance of Stage R** (review the defaults in the closure report §3), then the launch steps in `RUNBOOK.md` §1.
 
 ## Phase 8 handoff (2026-12-10) — Marketing & CMS complete
 Done: 8.1 CMS (pages/FAQs/banners/contact), 8.2 campaigns + scheduled featured placements, 8.3 coupons on student commissions, 8.4 referrals, 8.5 campaign analytics. Backend full suite 300/300; website `tsc` 0 and `npm run build` OK (built with the API stopped; privacy/terms/about/contact are per-request).
