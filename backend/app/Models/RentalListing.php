@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\FeaturedSource;
 use App\Enums\ListingAudience;
 use App\Enums\ListingPurpose;
 use App\Enums\RentalListingStatus;
@@ -39,6 +40,10 @@ class RentalListing extends Model
             'edited_at' => 'datetime',
             'expires_at' => 'datetime',
             'plan_paused_at' => 'datetime',
+            'featured_at' => 'datetime',
+            'featured_until' => 'datetime',
+            'featured_source' => FeaturedSource::class,
+            'priority_tier' => 'integer',
             'unit_id' => 'integer',
             'created_by' => 'integer',
             'reviewed_by' => 'integer',
@@ -87,5 +92,24 @@ class RentalListing extends Model
     public function reviewedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    /** Stage R D94: the campaign that placed this listing in featured. */
+    public function featuredCampaign(): BelongsTo
+    {
+        return $this->belongsTo(Campaign::class, 'featured_campaign_id');
+    }
+
+    /** Featured now: placed and not past its end (an admin placement without an end runs until removed). */
+    public function isFeatured(): bool
+    {
+        return $this->featured_at !== null && ($this->featured_until === null || $this->featured_until->isFuture());
+    }
+
+    /** @param Builder<RentalListing> $query */
+    public function scopeFeatured(Builder $query): void
+    {
+        $query->whereNotNull('rental_listings.featured_at')
+            ->where(fn (Builder $q) => $q->whereNull('rental_listings.featured_until')->orWhere('rental_listings.featured_until', '>', now()));
     }
 }

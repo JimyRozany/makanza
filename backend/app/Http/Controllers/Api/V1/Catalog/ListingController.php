@@ -16,12 +16,37 @@ use App\Queries\ListingSearch;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ListingController extends Controller
 {
+    public const FEATURED_BLOCK_SIZE = 4;
+
     public function index(Request $request, ListingSearch $search): JsonResponse
+    {
+        $listings = $search->query($this->searchFilters($request))->paginate(ApiResponse::perPage($request));
+
+        return ApiResponse::paginated($listings, PublicRentalListingResource::class, $request);
+    }
+
+    /**
+     * Stage R D94: the featured block above the results — up to 4 featured listings matching the same filters,
+     * in random order on every call (`sort` is ignored).
+     */
+    public function featured(Request $request, ListingSearch $search): AnonymousResourceCollection
+    {
+        $filters = $this->searchFilters($request);
+        unset($filters['featured'], $filters['sort']);
+
+        return PublicRentalListingResource::collection(
+            $search->query($filters)->featured()->reorder()->inRandomOrder()->limit(self::FEATURED_BLOCK_SIZE)->get()
+        );
+    }
+
+    /** @return array<string, mixed> validated `filter[...]` values plus `sort` */
+    private function searchFilters(Request $request): array
     {
         $validated = $request->validate([
             'filter.purpose' => ['nullable', Rule::enum(ListingPurpose::class)],
@@ -42,7 +67,7 @@ class ListingController extends Controller
             'filter.amenity_ids.*' => ['integer', Rule::exists('amenities', 'id')->where('is_active', true)],
             'filter.available_on' => ['nullable', 'date_format:Y-m-d'],
             'filter.q' => ['nullable', 'string', 'max:100'],
-            'sort' => ['nullable', Rule::in(['featured', 'newest', 'price_asc', 'price_desc'])],
+            'sort' => ['nullable', Rule::in(['recommended', 'featured', 'newest', 'price_asc', 'price_desc'])],
         ]);
         $filters = (array) ($validated['filter'] ?? []);
         if (isset($filters['university_id']) !== isset($filters['max_distance_km'])) {
@@ -62,10 +87,8 @@ class ListingController extends Controller
             $filters['university_longitude'] = (float) $university->longitude;
             $filters['max_distance_km'] = (float) $filters['max_distance_km'];
         }
-        $query = $search->query($filters + ['sort' => $validated['sort'] ?? 'featured']);
-        $listings = $query->paginate(ApiResponse::perPage($request));
 
-        return ApiResponse::paginated($listings, PublicRentalListingResource::class, $request);
+        return $filters + ['sort' => $validated['sort'] ?? 'recommended'];
     }
 
     public function show(string $slug, ListingSearch $search): PublicRentalListingResource

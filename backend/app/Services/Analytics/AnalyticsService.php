@@ -3,6 +3,7 @@
 namespace App\Services\Analytics;
 
 use App\Enums\RecordStatus;
+use App\Enums\RentalListingStatus;
 use App\Models\Booking;
 use App\Models\LandlordProfile;
 use App\Models\MaintenanceRequest;
@@ -10,6 +11,7 @@ use App\Models\Plan;
 use App\Models\Property;
 use App\Models\PropertyUnit;
 use App\Models\Rental;
+use App\Models\RentalListing;
 use App\Models\RentPayment;
 use App\Models\StudentProfile;
 use App\Models\SubscriptionRequest;
@@ -127,7 +129,9 @@ class AnalyticsService
         return [
             'totals' => [
                 'all' => $base()->count(),
-                'featured' => $live()->where('is_featured', true)->count(),
+                // Stage R D94: published listings featured now, on the matching live properties.
+                'featured' => RentalListing::query()->featured()->where('status', RentalListingStatus::Published->value)
+                    ->whereHas('unit', fn (Builder $unit) => $unit->whereIn('property_id', $live()->select('properties.id')))->count(),
             ],
             'by_display_status' => [
                 'available' => $available,
@@ -302,11 +306,13 @@ class AnalyticsService
                 }
                 break;
             case 'properties':
-                yield ['id', 'title', 'landlord_id', 'location', 'status', 'is_featured', 'created_at'];
+                yield ['id', 'title', 'landlord_id', 'location', 'status', 'has_featured_listing', 'created_at'];
+                $featuredProperties = RentalListing::query()->featured()->join('property_units', 'property_units.id', '=', 'rental_listings.unit_id')
+                    ->pluck('property_units.property_id')->flip();
                 $query = Property::query()->with('location:id,name')->whereBetween('created_at', $range->bounds())
                     ->when($filters['location_id'] ?? null, fn ($q, $id) => $q->where('location_id', $id));
                 foreach ($query->lazyById(500) as $p) {
-                    yield [$p->id, $p->title, $p->landlord_id, $p->location?->name, $p->status->value, $p->is_featured ? 'yes' : 'no', $date($p->created_at)];
+                    yield [$p->id, $p->title, $p->landlord_id, $p->location?->name, $p->status->value, isset($featuredProperties[$p->id]) ? 'yes' : 'no', $date($p->created_at)];
                 }
                 break;
             case 'occupancy':

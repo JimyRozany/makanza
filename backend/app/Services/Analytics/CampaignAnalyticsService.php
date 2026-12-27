@@ -6,14 +6,14 @@ use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Campaign;
 use App\Models\CouponRedemption;
-use App\Models\Property;
 use App\Models\Rental;
+use App\Models\RentalListing;
 use App\Support\Money;
 
 /**
  * Campaign analytics (8.5). Only what MAKANZA records: coupon redemptions and discount totals per currency (never
  * summed across currencies) and — for featured
- * campaigns — bookings on the properties it featured, made inside the campaign window. Impressions/clicks are not
+ * campaigns — bookings on the listings it featured, made inside the campaign window. Impressions/clicks are not
  * tracked (Q32).
  */
 class CampaignAnalyticsService
@@ -32,19 +32,20 @@ class CampaignAnalyticsService
         }
         ksort($byCurrency);
 
-        $featured = ['properties' => 0, 'bookings_in_window' => 0, 'rentals_from_those_bookings' => 0];
+        // Stage R D94: placements are on listings.
+        $featured = ['listings' => 0, 'bookings_in_window' => 0, 'rentals_from_those_bookings' => 0];
         if ($campaign->type === 'featured') {
-            $propertyIds = AuditLog::query()
-                ->where('action', 'property.featured')
-                ->where('auditable_type', (new Property)->getMorphClass())
+            $listingIds = AuditLog::query()
+                ->where('action', 'listing.featured')
+                ->where('auditable_type', (new RentalListing)->getMorphClass())
                 ->where('new_values->featured_campaign_id', $campaign->id)
                 ->pluck('auditable_id')
-                ->merge(Property::query()->where('featured_campaign_id', $campaign->id)->pluck('id'))
+                ->merge(RentalListing::query()->where('featured_campaign_id', $campaign->id)->pluck('id'))
                 ->map(fn ($id) => (int) $id)->unique()->values();
-            $featured['properties'] = $propertyIds->count();
-            if ($propertyIds->isNotEmpty() && $campaign->starts_at !== null) {
+            $featured['listings'] = $listingIds->count();
+            if ($listingIds->isNotEmpty() && $campaign->starts_at !== null) {
                 $bookingIds = Booking::query()
-                    ->whereHas('listing.unit', fn ($q) => $q->whereIn('property_id', $propertyIds))
+                    ->whereIn('rental_listing_id', $listingIds)
                     ->where('created_at', '>=', $campaign->starts_at)
                     ->where('created_at', '<=', $campaign->ends_at !== null && $campaign->ends_at->isPast() ? $campaign->ends_at : now())
                     ->pluck('id');

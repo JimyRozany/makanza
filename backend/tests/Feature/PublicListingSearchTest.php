@@ -76,15 +76,19 @@ test('public listings include only eligible published offers and hide exact addr
 test('public listing filters and sorting operate on eligible inventory', function () {
     $studio = PropertyType::factory()->create(['key' => 'studio-filter', 'name' => 'Studio']);
     $apartment = PropertyType::factory()->create(['key' => 'apartment-filter', 'name' => 'Apartment']);
-    $firstProperty = Property::factory()->create(['is_featured' => false, 'property_type_id' => $studio->id]);
+    $firstProperty = Property::factory()->create(['property_type_id' => $studio->id]);
     addPublicListingImage($firstProperty);
     $cheap = publishedListing($firstProperty, ['bedrooms' => 1], ['title' => 'Compact student studio', 'price_amount' => '5000.000', 'slug' => 'compact-studio']);
 
-    $featuredProperty = Property::factory()->create(['is_featured' => true, 'property_type_id' => $apartment->id]);
-    addPublicListingImage($featuredProperty);
-    $premium = publishedListing($featuredProperty, ['bedrooms' => 3], ['title' => 'Large student apartment', 'price_amount' => '12000.000', 'slug' => 'large-apartment']);
+    $priorityProperty = Property::factory()->create(['property_type_id' => $apartment->id]);
+    addPublicListingImage($priorityProperty);
+    $premium = publishedListing($priorityProperty, ['bedrooms' => 3], ['title' => 'Large student apartment', 'price_amount' => '12000.000', 'slug' => 'large-apartment', 'priority_tier' => 3]);
+    $premium->forceFill(['published_at' => now()->subWeek()])->save();
 
+    // Stage R D95: the default order is the plan priority tier, then newest; `sort=featured` is kept as an alias.
+    $this->getJson('/api/v1/listings')->assertOk()->assertJsonPath('data.0.id', $premium->id)->assertJsonPath('data.1.id', $cheap->id);
     $this->getJson('/api/v1/listings?sort=featured')->assertOk()->assertJsonPath('data.0.id', $premium->id);
+    $this->getJson('/api/v1/listings?sort=newest')->assertOk()->assertJsonPath('data.0.id', $cheap->id);
     $this->getJson('/api/v1/listings?sort=price_asc&filter[min_price]=6000')
         ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $premium->id);
     $this->getJson('/api/v1/listings?filter[bedrooms]=2&filter[q]=Large')

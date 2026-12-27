@@ -27,7 +27,7 @@ New names are additive. `requests.view_all` stays seeded as a deprecated alias t
 |---|---|
 | Dashboard | `dashboard.financial` (revenue/commission widgets) |
 | Users | `users.create`, `users.update`, `users.delete`, `users.block`, `users.verify`, `users.view_activity`, `users.view_sensitive` (phone, student number) |
-| Properties | `properties.manage` (create/edit/archive/delete), `properties.approve`, `properties.feature`, `properties.verify` |
+| Properties | `properties.manage` (create/edit/archive/delete), ~~`properties.approve`~~ (removed Stage R R3), `properties.verify`; Stage R R6: `listings.feature` replaces `properties.feature` (featuring moved to listings, D94) |
 | Units/rooms/beds | `units.manage`, `occupancy.view` |
 | Bookings/rentals | `bookings.view_all`, `bookings.manage` (accept/reject/cancel/complete on behalf), `rentals.view_all`, `rentals.manage`, `contracts.view`, `contracts.review` |
 | Payments | `payments.view`, `payments.record` (record on behalf), `payments.record_platform` (set `collected_via_platform`), `commissions.view`, `commissions.manage` (collect/waive/correct), `refunds.view`, `refunds.manage` |
@@ -83,7 +83,7 @@ These subsets are seed data, not business facts; the client can change them with
 | Manage own profile (+ student profile) | ❌ | ✅ | ✅ | ✅ |
 | Favorite listings | ❌ | ✅ | ❌ | ❌ |
 | CRUD own properties/units/rooms/beds/images | ❌ | ❌ | ✅ | ✅ (`properties.manage` / `units.manage`) |
-| Approve/reject/feature property | ❌ | ❌ | ❌ | ✅ (`properties.approve` / `properties.feature`) |
+| Feature a listing (Stage R R6; property approval removed in R3) | ❌ | ❌ | ❌ | ✅ (`listings.feature`) |
 | Create/edit own listings, submit (approved property only) | ❌ | ❌ | ✅ | ❌ |
 | Pause/archive listing | ❌ | ❌ | own | ✅ force (`listings.moderate`) |
 | Approve/reject listing | ❌ | ❌ | ❌ | ✅ (`listings.moderate`) |

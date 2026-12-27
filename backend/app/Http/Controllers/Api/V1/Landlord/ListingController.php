@@ -9,6 +9,7 @@ use App\Http\Requests\Landlord\CreateListingRequest;
 use App\Http\Requests\Landlord\SaveListingRequest;
 use App\Http\Resources\RentalListingResource;
 use App\Models\RentalListing;
+use App\Services\ListingFeatureService;
 use App\Services\ListingWorkflowService;
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -104,5 +105,13 @@ class ListingController extends Controller
         $this->authorize('update', $landlordListing);
 
         return new RentalListingResource($workflow->close($landlordListing, $request->user()));
+    }
+
+    /** Stage R D94: spend one plan credit to feature a published listing for 7 days. */
+    public function feature(Request $request, RentalListing $landlordListing, ListingFeatureService $features): RentalListingResource
+    {
+        $this->authorize('update', $landlordListing);
+
+        return new RentalListingResource($features->useCredit($landlordListing, $request->user()));
     }
 }

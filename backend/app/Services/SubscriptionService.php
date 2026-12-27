@@ -45,6 +45,7 @@ class SubscriptionService
         private AuditLogger $audit,
         private Notifier $notifier,
         private ImageProcessor $images,
+        private ListingPriority $priority,
     ) {}
 
     /** @return array{kind: SubscriptionRequestKind, amount: string} */
@@ -148,6 +149,7 @@ class SubscriptionService
             return [$locked->refresh(), $subscription->refresh()];
         });
 
+        $this->priority->syncOwner($approved->user);
         if ($subscription->status === SubscriptionStatus::Active && $subscription->plan_id === $approved->plan_id) {
             $this->listings->clearExpiryFor($approved->user, $this->quota->expiresAt($approved->user));
             $this->listings->restorePlanPaused($approved->user, $admin);
@@ -238,6 +240,7 @@ class SubscriptionService
             $changed->load(['user', 'plan']);
             if ($changed->status === SubscriptionStatus::Active) {
                 $this->applyLimit($changed->user, $changed->plan->listings_limit, $changed->keep_listing_id);
+                $this->priority->syncOwner($changed->user);
                 $result['downgraded']++;
             } else {
                 $this->notifier->send($changed->user, 'subscription.grace', 'Your plan has ended', "Your {$changed->plan->name_en} plan ended. Your listings stay visible until {$changed->grace_ends_at->toDateString()}; renew before then to keep them all.", ['subscription_id' => $changed->id]);
@@ -263,6 +266,7 @@ class SubscriptionService
             $free = $this->plans->defaultPlan();
             $kept = $this->applyLimit($ended->user, $free?->listings_limit, $ended->keep_listing_id);
             $this->listings->startExpiryFor($kept, $this->quota->expiresAt($ended->user));
+            $this->priority->syncOwner($ended->user);
             $this->notifier->send($ended->user, 'subscription.ended', 'You are on the Free plan', 'Your paid plan ended. Listings above the Free plan limit were paused; they come back when you subscribe again.', ['subscription_id' => $ended->id]);
             $result['ended']++;
         }

@@ -29,10 +29,6 @@ class PropertyResource extends JsonResource
             // Stage R D101/D103: category from the type; no approval; ownership badge (D79).
             'category' => $p->relationLoaded('propertyType') ? ($p->propertyType?->category?->value ?? 'residential') : null,
             'verified' => $this->whenLoaded('latestOwnershipRequest', fn () => $p->isVerified()),
-            'is_featured' => (bool) $p->is_featured,
-            'featured_at' => $p->featured_at?->toIso8601String(),
-            'featured_until' => $p->featured_until?->toIso8601String(),
-            'featured_campaign_id' => $p->featured_campaign_id,
             'display_status' => $p->display_status,
             'amenities' => AmenityResource::collection($this->whenLoaded('amenities')),
             'nearby_places' => NearbyPlaceResource::collection($this->whenLoaded('nearbyPlaces')),

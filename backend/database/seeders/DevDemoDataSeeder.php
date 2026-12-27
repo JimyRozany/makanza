@@ -34,6 +34,8 @@ use App\Models\University;
 use App\Models\User;
 use App\Models\ViewingAppointment;
 use App\Services\ConversationService;
+use App\Services\ListingFeatureService;
+use App\Services\ListingPriority;
 use App\Services\Notifier;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -447,6 +449,15 @@ class DevDemoDataSeeder extends Seeder
             $approved->forceFill(['subscription_id' => $subscription->id])->save();
         }
         $request($u['landlord2'], $plans['business'], 'renewal', 'pending', 1);
+
+        // Stage R R6 demo: plan priority on every listing; one credit spent on the Maadi apartment (D94, D95).
+        $priority = app(ListingPriority::class);
+        $priority->syncOwner($u['landlord']);
+        $priority->syncOwner($u['landlord2']);
+        $maadi = RentalListing::query()->where('created_by', $u['landlord']->id)->where('title', 'Bright 2-bedroom apartment in Maadi')->first();
+        if ($maadi !== null) {
+            app(ListingFeatureService::class)->useCredit($maadi, $u['landlord']);
+        }
     }
 
     private function firstRoomId(RentalListing $listing): int

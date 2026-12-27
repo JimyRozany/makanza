@@ -34,9 +34,6 @@ class Property extends Model
         return [
             'status' => RecordStatus::class,
             'hide_exact_address' => 'boolean',
-            'is_featured' => 'boolean',
-            'featured_at' => 'datetime',
-            'featured_until' => 'datetime',
         ];
     }
 
@@ -152,11 +149,5 @@ class Property extends Model
             ->where('rentals.rentable_type', $rentableType)
             ->whereColumn('rentals.rentable_id', $rentableIdColumn)
             ->whereIn('rentals.status', [RentalStatus::Upcoming->value, RentalStatus::Active->value]);
-    }
-
-    /** Campaign that placed this property in featured (8.2, #44). */
-    public function featuredCampaign(): BelongsTo
-    {
-        return $this->belongsTo(Campaign::class, 'featured_campaign_id');
     }
 }

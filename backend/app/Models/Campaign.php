@@ -28,9 +28,10 @@ class Campaign extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    public function featuredProperties(): HasMany
+    /** Stage R D94: listings this campaign placed in featured. */
+    public function featuredListings(): HasMany
     {
-        return $this->hasMany(Property::class, 'featured_campaign_id');
+        return $this->hasMany(RentalListing::class, 'featured_campaign_id');
     }
 
     public function coupons(): HasMany

@@ -146,6 +146,7 @@ Route::middleware(['throttle:api'])->group(function () {
     Route::get('/faculties', [PublicFacultyController::class, 'index']);
     Route::get('/nearby-places', [PublicNearbyPlaceController::class, 'index']);
     Route::get('/listings', [PublicListingController::class, 'index']);
+    Route::get('/listings/featured', [PublicListingController::class, 'featured']);
     Route::get('/listings/{slug}', [PublicListingController::class, 'show'])->where('slug', '[A-Za-z0-9-]+');
     Route::get('/listings/{slug}/reviews', [PublicListingController::class, 'reviews'])->where('slug', '[A-Za-z0-9-]+');
 });
@@ -519,9 +520,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('campaigns/{campaign}/start', [AdminCampaignController::class, 'start'])->whereNumber('campaign');
             Route::post('campaigns/{campaign}/end', [AdminCampaignController::class, 'end'])->whereNumber('campaign');
         });
-        Route::middleware('permission:properties.feature')->group(function () {
-            Route::post('properties/{property}/feature', [AdminPropertyController::class, 'feature'])->whereNumber('property');
-            Route::post('properties/{property}/unfeature', [AdminPropertyController::class, 'unfeature'])->whereNumber('property');
+        // Stage R R6 (D94): featuring moved from properties to listings.
+        Route::middleware(['permission:listings.feature', 'throttle:writes'])->group(function () {
+            Route::post('listings/{listing}/feature', [AdminListingController::class, 'feature'])->whereNumber('listing');
+            Route::post('listings/{listing}/unfeature', [AdminListingController::class, 'unfeature'])->whereNumber('listing');
         });
         Route::prefix('properties/{landlordProperty}')->middleware(['permission:units.manage', 'throttle:writes'])->group(function () {
             Route::get('units', [AdminUnitController::class, 'index']);
@@ -628,6 +630,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('listings/{landlordListing}/archive', [LandlordListingController::class, 'archive']);
         Route::post('listings/{landlordListing}/renew', [LandlordListingController::class, 'renew'])->middleware('advertiser.verified');
         Route::post('listings/{landlordListing}/close', [LandlordListingController::class, 'close']);
+        Route::post('listings/{landlordListing}/feature', [LandlordListingController::class, 'feature'])->middleware('advertiser.verified');
 
         Route::apiResource('properties', LandlordPropertyController::class)
             ->parameters(['properties' => 'landlordProperty']);

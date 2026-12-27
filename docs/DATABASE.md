@@ -150,14 +150,14 @@ Indexes (verified): UNIQUE (parent_id, slug), (type, is_active); `parent_id` is 
 | latitude / longitude | DECIMAL(10,7) | yes | | |
 | hide_exact_address | BOOL | no | 1 | public pages show approximate location |
 | status | ENUM('active','archived') | no | 'active' | unchanged; archived = the client's "Inactive" |
-| **is_featured** | BOOL | no | 0 | **[change C]** admin-controlled; search sorts featured first on the default sort |
-| **featured_at** | TIMESTAMP | yes | | **[change C]** |
-| **featured_until** | TIMESTAMP | yes | | **[change 8, #44]** the scheduled job clears `is_featured` after it |
+| ~~**is_featured**~~ | BOOL | no | 0 | **dropped in Stage R R6** (featuring moved to `rental_listings`, D94) |
+| ~~**featured_at**~~ | TIMESTAMP | yes | | **dropped in Stage R R6** |
+| ~~**featured_until**, `featured_campaign_id`~~ | | | | **dropped in Stage R R6** |
 | **featured_campaign_id** | BIGINT UNSIGNED | yes | | **[change 8, #44]** FK campaigns, Del RESTRICT |
 | deleted_at | TIMESTAMP | yes | | administrative removal |
 
-Indexes: (landlord_id,status), (location_id), (latitude,longitude), **(is_featured)**.
-Invariants: archiving a property pauses its published listings (service, transactional). **Stage R (D103):** `approval_status`, `approval_reviewed_by`, `approval_reviewed_at` and `approval_rejection_reason` were dropped (migration `2026_12_27_100300`); only listings are reviewed. `is_featured` is written only by `PropertyFeatureService` (`properties.feature`). The ownership badge (`verified`) comes from the latest `property_ownership` verification request (D79). A property owns exactly one hidden unit (D110 (2)), created with it by `PropertyService`.
+Indexes: (landlord_id,status), (location_id), (latitude,longitude) (`(is_featured)` dropped in R6).
+Invariants: archiving a property pauses its published listings (service, transactional). **Stage R (D103):** `approval_status`, `approval_reviewed_by`, `approval_reviewed_at` and `approval_rejection_reason` were dropped (migration `2026_12_27_100300`); only listings are reviewed. Featuring moved to listings in Stage R R6 (`ListingFeatureService`, `listings.feature`). The ownership badge (`verified`) comes from the latest `property_ownership` verification request (D79). A property owns exactly one hidden unit (D110 (2)), created with it by `PropertyService`.
 
 ### property_units [done] + [change C, #21] + [Stage R R3, D101/D110 (2)]
 | Column | Type | Null | Default | Notes |
@@ -234,6 +234,10 @@ The table keeps its name; a row is a **listing** (sale or rent offer) on a prope
 | available_from / available_until | DATE | yes | | rent only; until ≥ from |
 | status | ENUM('draft','pending_review','published','rejected','paused','expired','closed','archived') | no | 'draft' | **[R3]** adds `expired`, `closed` |
 | **expires_at** | TIMESTAMP | yes | | **[R3/R5]** Free plan: publish time + `plans.listing_duration_days` (120); null on paid plans; past it the listing becomes `expired` (`listings:expire`) |
+| **featured_at / featured_until** | TIMESTAMP | yes | | **[R6, D94]** featured now when `featured_at` is set and `featured_until` is null or future; index (featured_at, featured_until) |
+| **featured_source** | ENUM('credit','admin','campaign') | yes | | **[R6]** |
+| **featured_campaign_id** | FK campaigns RESTRICT | yes | | **[R6]** moved from properties |
+| **priority_tier** | TINYINT UNSIGNED | no | 0 | **[R6, D95]** copy of the owner's plan tier for the default search order; index (status, priority_tier, published_at) |
 | **plan_paused_at** | TIMESTAMP | yes | | **[R5, D98]** set when the system paused the listing because the plan allows fewer listings; cleared when it comes back (approval of a request or a manual resume) |
 | **edited_needs_review** | BOOL | no | 0 | **[R3, D103]** a published/paused listing edited outside price/availability; cleared by the admin |
 | **edited_at** | TIMESTAMP | yes | | **[R3]** last reviewed-field edit (also edits of an expired listing) |
@@ -579,7 +583,7 @@ Indexes: (type,status,created_at), (assigned_to,status), (opened_by), (against_u
 ### contact_messages [new, 8, #40] — implemented 2026-12-10 (adds `phone` VARCHAR(32) null: the website form asks for a mobile)
 `name` · `email` · `subject` null · `message` TEXT (max 2000) · `user_id` FK null · `status` ENUM('new','read','replied','spam') · `handled_by` FK null · `handled_at` · `ip_address` VARCHAR(45). Index (status,created_at). Public form is throttled and has a honeypot field.
 
-### campaigns [new, 8, #41] — implemented 2026-12-10 (with `properties.featured_until` / `featured_campaign_id`)
+### campaigns [new, 8, #41] — implemented 2026-12-10 (with `properties.featured_until` / `featured_campaign_id`; Stage R R6 moved the placement columns to `rental_listings` and dropped `properties.is_featured`, `featured_at`, `featured_until`, `featured_campaign_id`)
 `name` · `description` TEXT null · `type` ENUM('discount','featured','announcement') · `status` ENUM('draft','scheduled','active','ended','cancelled') · `starts_at`, `ends_at` · `created_by` FK. Index (status,starts_at).
 ### coupons [new, 8, #42] — implemented 2026-12-10 (with `coupon_redemptions` and `commissions.coupon_id/discount_amount`). Stage R R4: redemption is off until R8 reworks coupons as subscription discounts (D91)
 `code` VARCHAR(40) UNIQUE · `campaign_id` FK null · `discount_type` ENUM('fixed','percent') · `value` DECIMAL(14,3) · `currency_code` CHAR(3) null (fixed only) · `target` ENUM('commission') default 'commission' (Q21) · `max_redemptions` INT null · `per_user_limit` SMALLINT null · `redemptions_count` INT UNSIGNED default 0 (updated under a row lock) · `valid_from`, `valid_until` null · `status` ENUM('active','disabled') · `source` ENUM('manual','referral') · `issued_to_user_id` FK null · `created_by` FK.
@@ -596,6 +600,9 @@ Indexes: (type,status,created_at), (assigned_to,status), (opened_by), (against_u
 
 ### subscriptions [new, Stage R R5 (D92, D98)]
 One row per paid subscription run: `user_id` FK users RESTRICT · `plan_id` FK plans RESTRICT (current plan) · `status` ENUM('active','grace','ended') · `starts_at`, `ends_at` (30-day cycles; renewals extend `ends_at`) · `grace_ends_at` null · `ended_at` null · `next_plan_id` FK plans null (scheduled downgrade, applied at `ends_at`) · `keep_listing_id` FK rental_listings null SET NULL (kept published when the plan ends) · `activated_by_request_id` FK subscription_requests null · `reminded_at` null (one reminder per cycle) · timestamps · `open_user_id` generated (= `user_id` while `active` or `grace`) **UNIQUE**: one open subscription per advertiser. Indexes (status,ends_at), (status,grace_ends_at), (user_id,status). Free advertisers have no row: their plan is the default plan.
+
+### listing_feature_uses [new, Stage R R6, migration `2026_12_27_143239_move_featured_placement_to_listings` (D94)]
+One plan credit spent: `subscription_id` FK subscriptions RESTRICT · `listing_id` FK rental_listings CASCADE · `user_id` FK users RESTRICT · `starts_at`, `ends_at` (7 days) · timestamps. Index (subscription_id, created_at). Credits used in a cycle = rows of the subscription created since the cycle start.
 
 ### Framework tables
 `personal_access_tokens`, `sessions`, `password_reset_tokens`, `jobs`, `failed_jobs`, `job_batches`, `cache`, `cache_locks`. The queue worker and scheduler are required from Phase 5 (see `DEPLOYMENT.md`).
@@ -744,6 +751,7 @@ Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is re
 | 44 | additive: `commissions.coupon_id/discount_amount`, `properties.featured_until/featured_campaign_id` | 8 | planned |
 | 45 | `users.anonymized_at` | 7 | done (2026-12-09, 7.2-C) |
 | R5 | `plans`, `subscription_requests`, `subscriptions`, `rental_listings.plan_paused_at` | Stage R R5 | **implemented 2026-12-27** (`2026_12_27_141431_create_subscription_tables`) |
+| R6 | `rental_listings.featured_*`, `priority_tier`, `listing_feature_uses`; drops the property featured columns | Stage R R6 | **implemented 2026-12-27** (`2026_12_27_143239_move_featured_placement_to_listings`) |
 
 **Execution order:** done (1–9, 11) → C: 19, 20, 21, 22, 23 → 3d: 15, 18b, 18a, 10 → 3e: 24, 25, 26 → 5: 12, 13, 14, 17(notifications), 27–31 → 6: 16, 18c, 32–36 → 7: 37, 38, 39, 45 → 8: 40–44.
 No circular dependencies: every FK points to a table executed earlier; polymorphic references have no FK. Forward references are avoided by adding late columns in separate migrations (#44). Migrations are append-only once shared; fix mistakes with new migrations. Each migration is tested on MySQL 8 and SQLite, including rollback and re-migrate.

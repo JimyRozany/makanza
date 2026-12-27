@@ -49,6 +49,7 @@ class ListingWorkflowService
         private PropertyService $properties,
         private RentableAvailability $availability,
         private ListingQuota $quota,
+        private ListingPriority $priority,
     ) {}
 
     /** @param array<string, mixed> $data validated CreateListingRequest data */
@@ -76,6 +77,7 @@ class ListingWorkflowService
                 $listing->unit_id = $unit->id;
                 $listing->created_by = $owner->id;
                 $listing->status = RentalListingStatus::Draft;
+                $listing->priority_tier = $this->priority->tierFor($owner);
                 $listing->price_amount = $mode === RentalMode::WholeUnit ? $data['price_amount'] : ($this->lowestPlacePrice($unit, $mode) ?? $data['price_amount'] ?? '0');
                 $listing->slug = $this->uniqueSlug($data['title'], $purpose, $unit->id);
                 $listing->save();

@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\SavePlanRequest;
 use App\Http\Resources\PlanResource;
 use App\Models\Plan;
 use App\Services\AuditLogger;
+use App\Services\ListingPriority;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  */
 class PlanController extends Controller
 {
-    public function __construct(private AuditLogger $audit) {}
+    public function __construct(private AuditLogger $audit, private ListingPriority $priority) {}
 
     public function index(): AnonymousResourceCollection
     {
@@ -44,13 +45,16 @@ class PlanController extends Controller
 
             return $plan;
         });
+        if ($plan->is_default) {
+            $this->priority->syncAll();
+        }
 
         return (new PlanResource($plan->refresh()))->response()->setStatusCode(201);
     }
 
     public function update(SavePlanRequest $request, Plan $plan): PlanResource
     {
-        return new PlanResource(DB::transaction(function () use ($request, $plan): Plan {
+        $saved = DB::transaction(function () use ($request, $plan): Plan {
             $locked = Plan::query()->lockForUpdate()->findOrFail($plan->id);
             $old = $locked->attributesToArray();
             $data = $request->validated();
@@ -66,7 +70,12 @@ class PlanController extends Controller
             $this->audit->recordUpdated('plan.updated', $locked, $old, $request->user());
 
             return $locked->refresh();
-        }));
+        });
+        if ($request->hasAny(['priority_tier', 'is_default'])) {
+            $this->priority->syncAll();
+        }
+
+        return new PlanResource($saved);
     }
 
     private function assertDefaultRules(Plan $plan): void

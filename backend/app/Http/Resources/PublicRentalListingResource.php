@@ -45,6 +45,8 @@ class PublicRentalListingResource extends JsonResource
             'available_from' => $this->available_from?->toDateString(),
             'available_until' => $this->available_until?->toDateString(),
             'published_at' => $this->published_at?->toIso8601String(),
+            // Stage R D94: featuring moved from the property to the listing.
+            'is_featured' => $this->isFeatured(),
             'property' => $property ? [
                 'title' => $property->title,
                 'description' => $property->description,
@@ -54,7 +56,6 @@ class PublicRentalListingResource extends JsonResource
                 'location' => $property->location ? new LocationResource($property->location) : null,
                 'address_line' => $property->hide_exact_address ? null : $property->address_line,
                 'hide_exact_address' => (bool) $property->hide_exact_address,
-                'is_featured' => (bool) $property->is_featured && ($property->featured_until === null || $property->featured_until->isFuture()),
                 'verified' => $property->isVerified(),
                 'cover_image' => $cover ? [
                     'url' => $cover->url(),

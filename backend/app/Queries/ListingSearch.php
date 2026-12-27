@@ -146,18 +146,19 @@ class ListingSearch
         }
 
         return $query
-            ->when(isset($filters['featured']), fn (Builder $query) => $query->whereHas('unit.property', fn (Builder $property) => filter_var($filters['featured'], FILTER_VALIDATE_BOOLEAN)
-                ? $property->where('is_featured', true)->where(fn (Builder $q) => $q->whereNull('featured_until')->orWhere('featured_until', '>', now()))
-                : $property->where(fn (Builder $q) => $q->where('is_featured', false)->orWhere('featured_until', '<=', now()))))
+            ->when(isset($filters['featured']), fn (Builder $query) => filter_var($filters['featured'], FILTER_VALIDATE_BOOLEAN)
+                ? $query->featured()
+                : $query->where(fn (Builder $q) => $q->whereNull('rental_listings.featured_at')->orWhere('rental_listings.featured_until', '<=', now())))
             ->when($filters['q'] ?? null, fn (Builder $query, string $term) => $query->where(function (Builder $search) use ($term): void {
                 $like = '%'.addcslashes($term, '%_\\').'%';
                 $search->where('title', 'like', $like)
                     ->orWhereHas('unit.property', fn (Builder $property) => $property->where('title', 'like', $like));
             }))
-            ->when(($filters['sort'] ?? 'featured') === 'price_asc', fn (Builder $query) => $query->orderBy('price_amount')->orderBy('id'))
-            ->when(($filters['sort'] ?? 'featured') === 'price_desc', fn (Builder $query) => $query->orderByDesc('price_amount')->orderByDesc('id'))
-            ->when(($filters['sort'] ?? 'featured') === 'newest', fn (Builder $query) => $query->orderByDesc('published_at')->orderByDesc('id'))
-            ->when(($filters['sort'] ?? 'featured') === 'featured', fn (Builder $query) => $query->orderByRaw('(SELECT CASE WHEN p.is_featured = 1 AND (p.featured_until IS NULL OR p.featured_until > ?) THEN 1 ELSE 0 END FROM properties p WHERE p.id = (SELECT u.property_id FROM property_units u WHERE u.id = rental_listings.unit_id)) DESC', [now()])->orderByDesc('published_at')->orderByDesc('id'));
+            ->when(($filters['sort'] ?? 'recommended') === 'price_asc', fn (Builder $query) => $query->orderBy('price_amount')->orderBy('id'))
+            ->when(($filters['sort'] ?? 'recommended') === 'price_desc', fn (Builder $query) => $query->orderByDesc('price_amount')->orderByDesc('id'))
+            ->when(($filters['sort'] ?? 'recommended') === 'newest', fn (Builder $query) => $query->orderByDesc('published_at')->orderByDesc('id'))
+            // Stage R D95: the default order is the advertiser's plan priority tier, then newest.
+            ->when(in_array($filters['sort'] ?? 'recommended', ['recommended', 'featured'], true), fn (Builder $query) => $query->orderByDesc('priority_tier')->orderByDesc('published_at')->orderByDesc('id'));
     }
 
     /** Upcoming or active rentals of the given place. */

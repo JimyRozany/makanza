@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RentalListingStatus;
 use App\Models\Booking;
 use App\Models\Campaign;
 use App\Models\Coupon;
@@ -44,13 +45,12 @@ test('discount campaign analytics: redemptions and discount totals per currency,
     $this->getJson("/api/v1/admin/marketing/campaigns/{$campaign->id}/analytics")->assertForbidden();
 });
 
-test('featured campaign analytics count bookings on its featured properties inside the window, even after it ended', function () {
-    $staff = staffWithPermissions(['campaigns.manage', 'properties.feature', 'marketing_analytics.view']);
+test('featured campaign analytics count bookings on its featured listings inside the window, even after it ended', function () {
+    $staff = staffWithPermissions(['campaigns.manage', 'listings.feature', 'marketing_analytics.view']);
     Sanctum::actingAs($staff);
     $campaign = Campaign::query()->forceCreate(['name' => 'Top homes', 'type' => 'featured', 'status' => 'active', 'starts_at' => now()->subHour(), 'ends_at' => now()->addDays(5), 'created_by' => $staff->id]);
-    $listing = RentalListing::factory()->create();
-    $propertyId = $listing->unit->property_id;
-    $this->postJson("/api/v1/admin/properties/{$propertyId}/feature", ['campaign_id' => $campaign->id])->assertOk();
+    $listing = RentalListing::factory()->create(['status' => RentalListingStatus::Published, 'published_at' => now()]);
+    $this->postJson("/api/v1/admin/listings/{$listing->id}/feature", ['campaign_id' => $campaign->id])->assertOk();
 
     Booking::factory()->create(['rental_listing_id' => $listing->id, 'created_at' => now()->subDays(3)]);
     $inWindow = Booking::factory()->create(['rental_listing_id' => $listing->id]);
@@ -59,7 +59,7 @@ test('featured campaign analytics count bookings on its featured properties insi
 
     $this->postJson("/api/v1/admin/campaigns/{$campaign->id}/end")->assertOk();
     $this->getJson("/api/v1/admin/marketing/campaigns/{$campaign->id}/analytics")->assertOk()
-        ->assertJsonPath('data.featured.properties', 1)
+        ->assertJsonPath('data.featured.listings', 1)
         ->assertJsonPath('data.featured.bookings_in_window', 1)
         ->assertJsonPath('data.featured.rentals_from_those_bookings', 1);
 });

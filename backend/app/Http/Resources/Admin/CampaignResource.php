@@ -20,7 +20,7 @@ class CampaignResource extends JsonResource
             'status' => $this->status,
             'starts_at' => $this->starts_at?->toIso8601String(),
             'ends_at' => $this->ends_at?->toIso8601String(),
-            'featured_properties_count' => $this->whenCounted('featuredProperties'),
+            'featured_listings_count' => $this->whenCounted('featuredListings'),
             'created_by' => $this->whenLoaded('creator', fn () => $this->creator ? ['id' => $this->creator->id, 'name' => $this->creator->name] : null),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),

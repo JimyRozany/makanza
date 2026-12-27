@@ -42,6 +42,12 @@ class RentalListingResource extends JsonResource
             'expires_at' => $this->expires_at?->toIso8601String(),
             // Stage R D98: paused because the plan limit went down; comes back on the next subscription.
             'plan_paused' => $this->plan_paused_at !== null,
+            // Stage R D94, D95: listing-level featuring and the plan priority used by the default search order.
+            'is_featured' => $this->isFeatured(),
+            'featured_until' => $this->featured_until?->toIso8601String(),
+            'featured_source' => $this->featured_source?->value,
+            'featured_campaign_id' => $this->featured_campaign_id,
+            'priority_tier' => $this->priority_tier,
             'edited_needs_review' => (bool) $this->edited_needs_review,
             'edited_at' => $this->edited_at?->toIso8601String(),
             'submitted_at' => $this->submitted_at?->toIso8601String(),

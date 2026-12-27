@@ -1,8 +1,9 @@
 <?php
 
+use App\Enums\RentalListingStatus;
 use App\Models\AuditLog;
 use App\Models\Location;
-use App\Models\Property;
+use App\Models\RentalListing;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Database\Seeders\RoleAndPermissionSeeder;
@@ -33,17 +34,17 @@ test('catalog mutations are audited with changed values and request id', functio
         ->and($updatedLog->new_values)->toBe(['name' => 'Arab Republic of Egypt']);
 });
 
-test('property featuring actions create audit entries inside the workflow', function () {
+test('listing featuring actions create audit entries inside the workflow (Stage R D94)', function () {
     Sanctum::actingAs(userWithRole('platform_owner'));
-    $property = Property::factory()->create();
+    $listing = RentalListing::factory()->create(['status' => RentalListingStatus::Published, 'published_at' => now()]);
 
-    $this->postJson("/api/v1/admin/properties/{$property->id}/feature")->assertOk();
+    $this->postJson("/api/v1/admin/listings/{$listing->id}/feature")->assertOk()->assertJsonPath('data.is_featured', true);
 
-    $log = AuditLog::query()->where('action', 'property.featured')->sole();
-    expect($log->auditable_type)->toBe('property')
-        ->and($log->auditable_id)->toBe((string) $property->id)
-        ->and($log->old_values)->toBe(['is_featured' => false, 'featured_until' => null, 'featured_campaign_id' => null])
-        ->and($log->new_values)->toBe(['is_featured' => true, 'featured_until' => null, 'featured_campaign_id' => null]);
+    $log = AuditLog::query()->where('action', 'listing.featured')->sole();
+    expect($log->auditable_type)->toBe('listing')
+        ->and($log->auditable_id)->toBe((string) $listing->id)
+        ->and($log->old_values)->toBe(['featured_until' => null, 'featured_source' => null, 'featured_campaign_id' => null])
+        ->and($log->new_values)->toBe(['featured_until' => null, 'featured_source' => 'admin', 'featured_campaign_id' => null]);
 });
 
 test('audit log listing requires permission and supports filters', function () {

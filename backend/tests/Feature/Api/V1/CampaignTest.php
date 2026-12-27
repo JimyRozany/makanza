@@ -53,39 +53,37 @@ test('campaign lifecycle: draft, scheduled, active, ended and cancelled', functi
 });
 
 test('campaigns need campaigns.manage', function () {
-    Sanctum::actingAs(staffWithPermissions(['properties.feature']));
+    Sanctum::actingAs(staffWithPermissions(['listings.feature']));
     $this->getJson('/api/v1/admin/campaigns')->assertForbidden();
 });
 
-test('featured placements expire, follow their campaign, and stop ranking first when expired', function () {
-    $staff = staffWithPermissions(['campaigns.manage', 'properties.feature']);
+test('listing placements expire, follow their campaign, and leave the featured block when expired (Stage R D94)', function () {
+    $staff = staffWithPermissions(['campaigns.manage', 'listings.feature']);
     Sanctum::actingAs($staff);
-    $plain = Property::factory()->create();
-    $featured = Property::factory()->create();
-    $plainListing = campaignListing($plain, now()->toDateTimeString());
-    $featuredListing = campaignListing($featured, now()->subDay()->toDateTimeString());
+    campaignListing(Property::factory()->create(), now()->toDateTimeString());
+    $featured = campaignListing(Property::factory()->create(), now()->subDay()->toDateTimeString());
 
-    $this->postJson("/api/v1/admin/properties/{$featured->id}/feature", ['featured_until' => now()->subMinute()->toIso8601String()])->assertUnprocessable();
-    $this->postJson("/api/v1/admin/properties/{$featured->id}/feature", ['featured_until' => now()->addDays(2)->toIso8601String()])
-        ->assertOk()->assertJsonPath('data.is_featured', true);
-    $this->getJson('/api/v1/listings?sort=featured')->assertOk()->assertJsonPath('data.0.id', $featuredListing->id);
+    $this->postJson("/api/v1/admin/listings/{$featured->id}/feature", ['featured_until' => now()->subMinute()->toIso8601String()])->assertUnprocessable();
+    $this->postJson("/api/v1/admin/listings/{$featured->id}/feature", ['featured_until' => now()->addDays(2)->toIso8601String()])
+        ->assertOk()->assertJsonPath('data.is_featured', true)->assertJsonPath('data.featured_source', 'admin');
+    $this->getJson('/api/v1/listings/featured')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $featured->id)->assertJsonPath('data.0.is_featured', true);
 
     $this->travel(3)->days();
-    // Before the job runs, the expired placement already stops ranking first.
-    $this->getJson('/api/v1/listings?sort=featured')->assertOk()->assertJsonPath('data.0.id', $plainListing->id);
+    // Before the job runs, the expired placement already leaves the featured block.
+    $this->getJson('/api/v1/listings/featured')->assertOk()->assertJsonCount(0, 'data');
     $this->artisan('campaigns:tick')->assertSuccessful();
-    expect($featured->refresh()->is_featured)->toBeFalse()->and($featured->featured_until)->toBeNull();
+    expect($featured->refresh()->featured_at)->toBeNull()->and($featured->featured_until)->toBeNull();
 
     $draft = Campaign::query()->forceCreate(['name' => 'Draft', 'type' => 'featured', 'status' => 'draft', 'created_by' => $staff->id]);
-    $this->postJson("/api/v1/admin/properties/{$featured->id}/feature", ['campaign_id' => $draft->id])->assertUnprocessable()->assertJsonPath('code', 'campaign_not_active');
+    $this->postJson("/api/v1/admin/listings/{$featured->id}/feature", ['campaign_id' => $draft->id])->assertUnprocessable()->assertJsonPath('code', 'campaign_not_active');
     $active = Campaign::query()->forceCreate(['name' => 'Live', 'type' => 'featured', 'status' => 'active', 'starts_at' => now(), 'ends_at' => now()->addDays(5), 'created_by' => $staff->id]);
-    $this->postJson("/api/v1/admin/properties/{$featured->id}/feature", ['campaign_id' => $active->id, 'featured_until' => now()->addDays(6)->toIso8601String()])
+    $this->postJson("/api/v1/admin/listings/{$featured->id}/feature", ['campaign_id' => $active->id, 'featured_until' => now()->addDays(6)->toIso8601String()])
         ->assertUnprocessable()->assertJsonPath('code', 'featured_until_after_campaign');
-    $this->postJson("/api/v1/admin/properties/{$featured->id}/feature", ['campaign_id' => $active->id])
-        ->assertOk()->assertJsonPath('data.featured_campaign_id', $active->id);
+    $this->postJson("/api/v1/admin/listings/{$featured->id}/feature", ['campaign_id' => $active->id])
+        ->assertOk()->assertJsonPath('data.featured_campaign_id', $active->id)->assertJsonPath('data.featured_source', 'campaign');
     expect($featured->refresh()->featured_until->equalTo($active->ends_at))->toBeTrue();
-    $this->getJson("/api/v1/admin/campaigns/{$active->id}")->assertJsonPath('data.featured_properties_count', 1);
+    $this->getJson("/api/v1/admin/campaigns/{$active->id}")->assertJsonPath('data.featured_listings_count', 1);
 
     $this->postJson("/api/v1/admin/campaigns/{$active->id}/end")->assertOk()->assertJsonPath('data.status', 'ended');
-    expect($featured->refresh()->is_featured)->toBeFalse()->and($featured->featured_campaign_id)->toBeNull();
+    expect($featured->refresh()->featured_at)->toBeNull()->and($featured->featured_campaign_id)->toBeNull();
 });

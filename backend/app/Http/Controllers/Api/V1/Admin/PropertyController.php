@@ -8,18 +8,15 @@ use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Landlord\SavePropertyRequest;
 use App\Http\Resources\PropertyResource;
-use App\Models\Campaign;
 use App\Models\Property;
 use App\Models\User;
 use App\Services\ListingWorkflowService;
-use App\Services\PropertyFeatureService;
 use App\Services\PropertyService;
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -28,23 +25,6 @@ class PropertyController extends Controller
 {
     use AuthorizesRequests;
 
-    public function feature(Request $request, Property $property, PropertyFeatureService $approval): PropertyResource
-    {
-        $data = $request->validate([
-            'featured_until' => ['nullable', 'date', 'after:now'],
-            'campaign_id' => ['nullable', 'integer', 'exists:campaigns,id'],
-        ]);
-        $campaign = isset($data['campaign_id']) ? Campaign::query()->find($data['campaign_id']) : null;
-        $until = isset($data['featured_until']) ? Carbon::parse($data['featured_until']) : null;
-
-        return new PropertyResource($approval->setFeatured($property, true, $request->user(), $until, $campaign));
-    }
-
-    public function unfeature(Request $request, Property $property, PropertyFeatureService $approval): PropertyResource
-    {
-        return new PropertyResource($approval->setFeatured($property, false, $request->user()));
-    }
-
     public function index(Request $request): JsonResponse
     {
         $request->validate([
@@ -52,7 +32,6 @@ class PropertyController extends Controller
             'filter.landlord_id' => ['nullable', 'integer'],
             'filter.location_id' => ['nullable', 'integer'],
             'filter.q' => ['nullable', 'string', 'max:100'],
-            'filter.is_featured' => ['nullable', 'boolean'],
             'filter.display_status' => ['nullable', 'in:available,rented,inactive'],
         ]);
         $filter = (array) $request->query('filter', []);
@@ -64,7 +43,6 @@ class PropertyController extends Controller
             ->when($filter['landlord_id'] ?? null, fn ($q, $v) => $q->where('landlord_id', (int) $v))
             ->when($filter['location_id'] ?? null, fn ($q, $v) => $q->where('location_id', (int) $v))
             ->when($filter['q'] ?? null, fn ($q, $v) => $q->where('title', 'like', '%'.addcslashes($v, '%_\\').'%'))
-            ->when(isset($filter['is_featured']), fn ($q) => $q->where('is_featured', filter_var($filter['is_featured'], FILTER_VALIDATE_BOOLEAN)))
             ->when($filter['display_status'] ?? null, function ($query, string $displayStatus): void {
                 if ($displayStatus === 'inactive') {
                     $query->where('status', RecordStatus::Archived);

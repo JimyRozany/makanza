@@ -10,6 +10,7 @@ use App\Http\Resources\SubscriptionRequestResource;
 use App\Http\Resources\SubscriptionResource;
 use App\Models\Plan;
 use App\Models\SubscriptionRequest;
+use App\Services\ListingFeatureService;
 use App\Services\ListingQuota;
 use App\Services\PlanResolver;
 use App\Services\SubscriptionService;
@@ -24,7 +25,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Stage R R5: the advertiser's plan, usage and subscription requests (D90, D92, D98). */
 class SubscriptionController extends Controller
 {
-    public function show(Request $request, PlanResolver $plans, ListingQuota $quota, SettingsRegistry $settings): JsonResponse
+    public function show(Request $request, PlanResolver $plans, ListingQuota $quota, SettingsRegistry $settings, ListingFeatureService $features): JsonResponse
     {
         $user = $request->user();
         $current = $plans->current($user)?->load(['plan', 'nextPlan']);
@@ -36,6 +37,8 @@ class SubscriptionController extends Controller
             'subscription' => $current ? new SubscriptionResource($current) : null,
             'usage' => ['active_listings' => $quota->usedSlots($user), 'limit' => $plan?->listings_limit],
             'featured_credits' => $plan?->featured_credits ?? 0,
+            // Stage R R6 (D94): credits of the current cycle (an active paid plan only; lapse at the cycle end).
+            'feature_credits' => $features->credits($user),
             'pending_request' => $pending ? new SubscriptionRequestResource($pending) : null,
             'payment_methods' => array_values($settings->value('subscription.payment_methods') ?? []),
             'cycle_days' => SubscriptionService::CYCLE_DAYS,

@@ -29,7 +29,7 @@ class CampaignController extends Controller
             'filter.type' => ['nullable', Rule::in(Campaign::TYPES)],
             'filter.q' => ['nullable', 'string', 'max:100'],
         ]);
-        $page = Campaign::query()->with('creator:id,name')->withCount('featuredProperties')
+        $page = Campaign::query()->with('creator:id,name')->withCount('featuredListings')
             ->when($request->input('filter.status'), fn ($q, $v) => $q->where('status', $v))
             ->when($request->input('filter.type'), fn ($q, $v) => $q->where('type', $v))
             ->when($request->input('filter.q'), fn ($q, $v) => $q->where('name', 'like', '%'.addcslashes($v, '%_\\').'%'))
@@ -40,7 +40,7 @@ class CampaignController extends Controller
 
     public function show(Campaign $campaign): CampaignResource
     {
-        return new CampaignResource($campaign->load('creator:id,name')->loadCount('featuredProperties'));
+        return new CampaignResource($campaign->load('creator:id,name')->loadCount('featuredListings'));
     }
 
     public function store(Request $request): JsonResponse
@@ -49,7 +49,7 @@ class CampaignController extends Controller
         $campaign->forceFill(['status' => 'draft', 'created_by' => $request->user()->id])->save();
         $this->audit->recordCreated('campaign.created', $campaign, $request->user());
 
-        return (new CampaignResource($campaign->refresh()->load('creator:id,name')->loadCount('featuredProperties')))->response()->setStatusCode(201);
+        return (new CampaignResource($campaign->refresh()->load('creator:id,name')->loadCount('featuredListings')))->response()->setStatusCode(201);
     }
 
     /** Draft: every field; scheduled/active: name, description and dates (type is fixed once started). */

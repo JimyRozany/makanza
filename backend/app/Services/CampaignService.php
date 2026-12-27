@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\Campaign;
-use App\Models\Property;
+use App\Models\RentalListing;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -50,7 +50,7 @@ class CampaignService
                 'ends_at' => $ended && ($c->ends_at === null || $c->ends_at->isFuture()) ? now() : $c->ends_at,
             ])->save();
             $this->audit->record($ended ? 'campaign.ended' : 'campaign.cancelled', $c, ['status' => $old], ['status' => $c->status], $actor);
-            $this->clearPlacements(Property::query()->where('featured_campaign_id', $c->id), 'property.feature_campaign_ended');
+            $this->clearPlacements(RentalListing::query()->where('featured_campaign_id', $c->id), 'listing.feature_campaign_ended');
 
             return $c;
         });
@@ -86,26 +86,26 @@ class CampaignService
             }
         }
         $unfeatured = $this->clearPlacements(
-            Property::query()->where('is_featured', true)->whereNotNull('featured_until')->where('featured_until', '<=', now()),
-            'property.feature_expired',
+            RentalListing::query()->whereNotNull('featured_at')->whereNotNull('featured_until')->where('featured_until', '<=', now()),
+            'listing.feature_expired',
         );
 
         return ['started' => $started, 'ended' => $ended, 'unfeatured' => $unfeatured];
     }
 
-    /** @param Builder<Property> $query */
-    private function clearPlacements($query, string $action): int
+    /** Stage R D94: placements live on listings (credit, admin and campaign placements alike). */
+    private function clearPlacements(Builder $query, string $action): int
     {
         $n = 0;
         foreach ((clone $query)->pluck('id') as $id) {
             $n += DB::transaction(function () use ($id, $action): int {
-                $p = Property::query()->lockForUpdate()->find($id);
-                if ($p === null || (! $p->is_featured && $p->featured_campaign_id === null)) {
+                $listing = RentalListing::query()->lockForUpdate()->find($id);
+                if ($listing === null || ($listing->featured_at === null && $listing->featured_campaign_id === null)) {
                     return 0;
                 }
-                $old = ['is_featured' => $p->is_featured, 'featured_until' => $p->featured_until?->toIso8601String(), 'featured_campaign_id' => $p->featured_campaign_id];
-                $p->forceFill(['is_featured' => false, 'featured_at' => null, 'featured_until' => null, 'featured_campaign_id' => null])->save();
-                $this->audit->record($action, $p, $old, ['is_featured' => false]);
+                $old = ['featured_until' => $listing->featured_until?->toIso8601String(), 'featured_source' => $listing->featured_source?->value, 'featured_campaign_id' => $listing->featured_campaign_id];
+                $listing->forceFill(['featured_at' => null, 'featured_until' => null, 'featured_source' => null, 'featured_campaign_id' => null])->save();
+                $this->audit->record($action, $listing, $old, ['featured_until' => null, 'featured_source' => null, 'featured_campaign_id' => null]);
 
                 return 1;
             });
