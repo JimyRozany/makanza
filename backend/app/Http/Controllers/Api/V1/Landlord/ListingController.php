@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Landlord;
 
+use App\Enums\ListingPurpose;
 use App\Enums\RentalListingStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Landlord\CreateListingRequest;
@@ -24,12 +25,15 @@ class ListingController extends Controller
         $this->authorize('viewAny', RentalListing::class);
         $request->validate([
             'filter.status' => ['nullable', Rule::enum(RentalListingStatus::class)],
-            'filter.rentable_type' => ['nullable', 'in:unit,room,bed'],
+            'filter.purpose' => ['nullable', Rule::enum(ListingPurpose::class)],
+            'filter.property_id' => ['nullable', 'integer'],
         ]);
         $filter = (array) $request->query('filter', []);
         $listings = RentalListing::query()->where('created_by', $request->user()->id)
             ->when($filter['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
-            ->when($filter['rentable_type'] ?? null, fn ($query, $type) => $query->where('rentable_type', $type))
+            ->with('unit')
+            ->when($filter['purpose'] ?? null, fn ($query, $purpose) => $query->where('purpose', $purpose))
+            ->when($filter['property_id'] ?? null, fn ($query, $id) => $query->whereHas('unit', fn ($unit) => $unit->where('property_id', (int) $id)))
             ->orderByDesc('created_at')->orderByDesc('id')
             ->paginate(ApiResponse::perPage($request));
 
@@ -84,5 +88,21 @@ class ListingController extends Controller
         $this->authorize('update', $landlordListing);
 
         return new RentalListingResource($workflow->archive($landlordListing, $request->user()));
+    }
+
+    /** Stage R D102: an expired listing comes back (published, or for review when edited after it expired). */
+    public function renew(Request $request, RentalListing $landlordListing, ListingWorkflowService $workflow): RentalListingResource
+    {
+        $this->authorize('update', $landlordListing);
+
+        return new RentalListingResource($workflow->renew($landlordListing, $request->user()));
+    }
+
+    /** Stage R D102: the owner sold or rented the property; the listing closes for good. */
+    public function close(Request $request, RentalListing $landlordListing, ListingWorkflowService $workflow): RentalListingResource
+    {
+        $this->authorize('update', $landlordListing);
+
+        return new RentalListingResource($workflow->close($landlordListing, $request->user()));
     }
 }

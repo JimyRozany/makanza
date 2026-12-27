@@ -24,7 +24,7 @@ function convListing(User $owner, RentalListingStatus $status = RentalListingSta
     $unit = PropertyUnit::factory()->create(['property_id' => $property->id]);
 
     return RentalListing::factory()->create([
-        'unit_id' => $unit->id, 'rentable_type' => 'unit', 'rentable_id' => $unit->id,
+        'unit_id' => $unit->id,
         'created_by' => $owner->id, 'status' => $status, 'published_at' => now(),
     ]);
 }

@@ -2,7 +2,6 @@
 
 namespace App\Services\Analytics;
 
-use App\Enums\PropertyApprovalStatus;
 use App\Enums\RecordStatus;
 use App\Models\Booking;
 use App\Models\Commission;
@@ -114,8 +113,8 @@ class AnalyticsService
     {
         $base = fn (): Builder => Property::query()->when($filters['location_id'] ?? null, fn ($q, $id) => $q->where('location_id', $id));
         $live = fn (): Builder => $base()->where('status', '!=', RecordStatus::Archived->value);
-        $approved = $live()->where('approval_status', PropertyApprovalStatus::Approved->value)->count();
-        $available = $live()->where('approval_status', PropertyApprovalStatus::Approved->value)->withFreePlace()->count();
+        $active = $live()->count();
+        $available = $live()->withFreePlace()->count();
         $series = $this->emptySeries($range, ['created']);
         foreach ($this->dailyCounts($base(), 'created_at', $range) as $day => $n) {
             $series[$range->periodOf($day)]['created'] += $n;
@@ -132,12 +131,9 @@ class AnalyticsService
             ],
             'by_display_status' => [
                 'available' => $available,
-                'rented' => $approved - $available,
-                'pending' => $live()->where('approval_status', PropertyApprovalStatus::Pending->value)->count(),
-                'rejected' => $live()->where('approval_status', PropertyApprovalStatus::Rejected->value)->count(),
+                'rented' => $active - $available,
                 'inactive' => $base()->where('status', RecordStatus::Archived->value)->count(),
             ],
-            'reviewed_in_range' => $this->countBy($base()->whereBetween('approval_reviewed_at', $range->bounds()), 'approval_status'),
             'new_in_range' => array_sum(array_column($series, 'created')),
             'by_location' => $byLocation,
             'series' => array_values($series),
@@ -311,11 +307,11 @@ class AnalyticsService
                 }
                 break;
             case 'properties':
-                yield ['id', 'title', 'landlord_id', 'location', 'status', 'approval_status', 'is_featured', 'created_at'];
+                yield ['id', 'title', 'landlord_id', 'location', 'status', 'is_featured', 'created_at'];
                 $query = Property::query()->with('location:id,name')->whereBetween('created_at', $range->bounds())
                     ->when($filters['location_id'] ?? null, fn ($q, $id) => $q->where('location_id', $id));
                 foreach ($query->lazyById(500) as $p) {
-                    yield [$p->id, $p->title, $p->landlord_id, $p->location?->name, $p->status->value, $p->approval_status->value, $p->is_featured ? 'yes' : 'no', $date($p->created_at)];
+                    yield [$p->id, $p->title, $p->landlord_id, $p->location?->name, $p->status->value, $p->is_featured ? 'yes' : 'no', $date($p->created_at)];
                 }
                 break;
             case 'occupancy':

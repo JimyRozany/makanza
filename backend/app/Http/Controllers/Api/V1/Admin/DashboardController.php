@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Enums\BookingStatus;
-use App\Enums\PropertyApprovalStatus;
 use App\Enums\RecordStatus;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
@@ -51,11 +50,12 @@ class DashboardController extends Controller
      */
     private function counts(RentableAvailability $availability): array
     {
-        $propertyApproval = [];
-        $rows = Property::query()->select('approval_status', DB::raw('count(*) as total'))
-            ->groupBy('approval_status')->pluck('total', 'approval_status');
-        foreach (PropertyApprovalStatus::cases() as $case) {
-            $propertyApproval[$case->value] = (int) ($rows[$case->value] ?? 0);
+        // Stage R D103: properties have no approval; counts are by record status.
+        $propertyStatus = [];
+        $rows = Property::query()->select('status', DB::raw('count(*) as total'))
+            ->groupBy('status')->pluck('total', 'status');
+        foreach (RecordStatus::cases() as $case) {
+            $propertyStatus[$case->value] = (int) ($rows[$case->value] ?? 0);
         }
 
         $bookingStatuses = [];
@@ -90,8 +90,8 @@ class DashboardController extends Controller
                 'owners' => User::role('landlord')->count(),
             ],
             'properties' => [
-                'total' => array_sum($propertyApproval),
-                'by_approval' => $propertyApproval,
+                'total' => array_sum($propertyStatus),
+                'by_status' => $propertyStatus,
                 'by_display_status' => $this->propertiesByDisplayStatus(),
             ],
             'rentables' => $rentables,
@@ -104,22 +104,20 @@ class DashboardController extends Controller
     }
 
     /**
-     * Counts by the derived `Property::display_status` (archived → inactive, then pending/rejected approval,
-     * then available while a place is free, else rented), without loading every property.
+     * Counts by the derived `Property::display_status` (archived → inactive, then available while a place is
+     * free, else rented), without loading every property.
      *
-     * @return array{available: int, rented: int, pending: int, rejected: int, inactive: int}
+     * @return array{available: int, rented: int, inactive: int}
      */
     private function propertiesByDisplayStatus(): array
     {
         $live = fn () => Property::query()->where('status', '!=', RecordStatus::Archived->value);
-        $approved = $live()->where('approval_status', PropertyApprovalStatus::Approved->value)->count();
-        $available = $live()->where('approval_status', PropertyApprovalStatus::Approved->value)->withFreePlace()->count();
+        $active = $live()->count();
+        $available = $live()->withFreePlace()->count();
 
         return [
             'available' => $available,
-            'rented' => $approved - $available,
-            'pending' => $live()->where('approval_status', PropertyApprovalStatus::Pending->value)->count(),
-            'rejected' => $live()->where('approval_status', PropertyApprovalStatus::Rejected->value)->count(),
+            'rented' => $active - $available,
             'inactive' => Property::query()->where('status', RecordStatus::Archived->value)->count(),
         ];
     }

@@ -44,8 +44,6 @@ function publishedListing(Property $property, array $unitAttributes = [], array 
 
     return RentalListing::factory()->create([
         'unit_id' => $unit->id,
-        'rentable_type' => 'unit',
-        'rentable_id' => $unit->id,
         'created_by' => $property->landlord_id,
         'status' => RentalListingStatus::Published,
         'published_at' => now(),
@@ -57,9 +55,9 @@ test('public listings include only eligible published offers and hide exact addr
     addPublicListingImage($visibleProperty);
     $visible = publishedListing($visibleProperty, ['bedrooms' => 2], ['slug' => 'visible-home']);
 
-    $pendingProperty = Property::factory()->pending()->create();
-    addPublicListingImage($pendingProperty);
-    $hidden = publishedListing($pendingProperty, [], ['slug' => 'pending-property-home']);
+    $archivedProperty = Property::factory()->archived()->create();
+    addPublicListingImage($archivedProperty);
+    $hidden = publishedListing($archivedProperty, [], ['slug' => 'archived-property-home']);
 
     $this->getJson('/api/v1/listings')->assertOk()
         ->assertJsonCount(1, 'data')
@@ -71,7 +69,7 @@ test('public listings include only eligible published offers and hide exact addr
         ->assertJsonPath('data.property.cover_image.alt_text', 'Home');
     $this->getJson('/api/v1/properties')->assertNotFound();
     $this->getJson('/api/v1/properties/'.$visibleProperty->id)->assertNotFound();
-    $this->getJson('/api/v1/listings/pending-property-home')->assertNotFound();
+    $this->getJson('/api/v1/listings/archived-property-home')->assertNotFound();
     expect($hidden->status)->toBe(RentalListingStatus::Published);
 });
 
@@ -133,77 +131,103 @@ test('public listing search filters by amenities and availability date', functio
     $this->getJson('/api/v1/listings?filter[available_on]=15-12-2026')->assertUnprocessable();
 });
 
-test('public listing details expose amenities, rentables summary and owner', function () {
+test('public listing details expose amenities, priced places, rentables summary and owner', function () {
     $property = Property::factory()->create();
     addPublicListingImage($property);
     $propertyAmenity = Amenity::factory()->create(['key' => 'detail-wifi', 'name' => 'Wifi']);
     $property->amenities()->attach($propertyAmenity->id);
 
     $unit = PropertyUnit::factory()->create(['property_id' => $property->id, 'rental_mode' => RentalMode::PerRoom]);
-    Room::factory()->create(['unit_id' => $unit->id]);
-    Room::factory()->create(['unit_id' => $unit->id]);
-    Room::factory()->create(['unit_id' => $unit->id, 'status' => RecordStatus::Archived]);
-    $room = Room::factory()->create(['unit_id' => $unit->id]);
+    Room::factory()->create(['unit_id' => $unit->id, 'name' => 'Room A', 'price_amount' => '3000']);
+    Room::factory()->create(['unit_id' => $unit->id, 'name' => 'Room B', 'price_amount' => '2800']);
+    Room::factory()->create(['unit_id' => $unit->id, 'name' => 'Room Z', 'status' => RecordStatus::Archived, 'price_amount' => '1000']);
+    Room::factory()->create(['unit_id' => $unit->id, 'name' => 'Room C']);
     $unitAmenity = Amenity::factory()->create(['key' => 'detail-desk', 'name' => 'Desk']);
     $unit->amenities()->attach($unitAmenity->id);
     $listing = RentalListing::factory()->create([
         'unit_id' => $unit->id,
-        'rentable_type' => 'room',
-        'rentable_id' => $room->id,
         'created_by' => $property->landlord_id,
         'status' => RentalListingStatus::Published,
         'slug' => 'detail-room-home',
+        'price_amount' => '2800',
         'published_at' => now(),
     ]);
 
     $this->getJson('/api/v1/listings/detail-room-home')->assertOk()
+        ->assertJsonPath('data.purpose', 'rent')
+        ->assertJsonPath('data.audience', 'student')
+        ->assertJsonPath('data.rental_mode', 'per_room')
+        ->assertJsonPath('data.property.category', 'residential')
+        ->assertJsonPath('data.property.verified', false)
+        ->assertJsonCount(3, 'data.places')
+        ->assertJsonPath('data.places.0.name', 'Room A')
+        ->assertJsonPath('data.places.0.price.amount', '3000.000')
+        ->assertJsonPath('data.places.0.state', 'available')
+        ->assertJsonPath('data.places.2.state', 'unavailable')
         ->assertJsonPath('data.rentables_summary.type', 'room')
         ->assertJsonPath('data.rentables_summary.total', 3)
-        ->assertJsonPath('data.rentables_summary.available', 3)
         ->assertJsonPath('data.owner.verified', false)
         ->assertJsonFragment(['key' => 'detail-wifi'])
         ->assertJsonFragment(['key' => 'detail-desk']);
 
-    expect(collect($this->getJson('/api/v1/listings')->json('data'))->firstWhere('id', $listing->id))
-        ->toMatchArray(['rentables_summary' => ['type' => 'room', 'total' => 3, 'available' => 3, 'reserved' => 0, 'occupied' => 0]]);
+    expect(collect($this->getJson('/api/v1/listings')->json('data'))->firstWhere('id', $listing->id)['rentables_summary'])
+        ->toMatchArray(['type' => 'room', 'total' => 3, 'available' => 3, 'reserved' => 0, 'occupied' => 0]);
 });
 
-test('public listings exclude archived units, rooms and beds', function () {
+test('public listings need a free priced place for rooms and beds and hide archived units', function () {
     $property = Property::factory()->create();
     addPublicListingImage($property);
     $unitListing = publishedListing($property);
     $unitListing->unit->forceFill(['status' => RecordStatus::Archived])->save();
 
-    $roomUnit = PropertyUnit::factory()->create(['property_id' => $property->id, 'rental_mode' => RentalMode::PerRoom]);
-    $room = Room::factory()->create(['unit_id' => $roomUnit->id, 'status' => RecordStatus::Archived]);
-    $roomListing = RentalListing::factory()->create([
-        'unit_id' => $roomUnit->id, 'rentable_type' => 'room', 'rentable_id' => $room->id,
-        'created_by' => $property->landlord_id, 'status' => RentalListingStatus::Published,
+    $roomProperty = Property::factory()->create();
+    addPublicListingImage($roomProperty);
+    $unpriced = publishedListing($roomProperty, ['rental_mode' => RentalMode::PerRoom]);
+    Room::factory()->create(['unit_id' => $unpriced->unit_id]);
+    Room::factory()->create(['unit_id' => $unpriced->unit_id, 'status' => RecordStatus::Archived, 'price_amount' => '2000']);
+
+    $bedProperty = Property::factory()->create();
+    addPublicListingImage($bedProperty);
+    $beds = publishedListing($bedProperty, ['rental_mode' => RentalMode::PerBed]);
+    $bedRoom = Room::factory()->create(['unit_id' => $beds->unit_id]);
+    $activeBed = Bed::factory()->create(['room_id' => $bedRoom->id, 'price_amount' => '1500']);
+    Bed::factory()->create(['room_id' => $bedRoom->id, 'status' => RecordStatus::Archived, 'price_amount' => '1200']);
+
+    $this->getJson('/api/v1/listings')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $beds->id)
+        ->assertJsonFragment(['type' => 'bed', 'id' => $activeBed->id, 'name' => $activeBed->label, 'room_name' => $bedRoom->name, 'capacity' => 1]);
+    expect([$unitListing->status, $unpriced->status])->toBe([RentalListingStatus::Published, RentalListingStatus::Published]);
+});
+
+test('public search filters sale and rent offers by purpose, audience, category and rental mode', function () {
+    $shopType = PropertyType::factory()->commercial()->create(['key' => 'shop-filter']);
+    $shopProperty = Property::factory()->create(['property_type_id' => $shopType->id]);
+    addPublicListingImage($shopProperty);
+    $shopRent = publishedListing($shopProperty, ['bedrooms' => 0, 'frontage_width_m' => 5, 'allowed_activity' => 'Pharmacy'], ['audience' => 'commercial', 'slug' => 'shop-rent']);
+    $shopSale = RentalListing::factory()->forSale()->create([
+        'unit_id' => $shopRent->unit_id, 'created_by' => $shopProperty->landlord_id, 'status' => RentalListingStatus::Published,
+        'slug' => 'shop-sale', 'payment_method' => 'installments', 'installment_details' => 'Over 2 years',
     ]);
 
-    $bedUnit = PropertyUnit::factory()->create(['property_id' => $property->id, 'rental_mode' => RentalMode::PerBed]);
-    $bedRoom = Room::factory()->create(['unit_id' => $bedUnit->id]);
-    $bed = Bed::factory()->create(['room_id' => $bedRoom->id, 'status' => RecordStatus::Archived]);
-    $bedListing = RentalListing::factory()->create([
-        'unit_id' => $bedUnit->id, 'rentable_type' => 'bed', 'rentable_id' => $bed->id,
-        'created_by' => $property->landlord_id, 'status' => RentalListingStatus::Published,
-    ]);
+    $homeProperty = Property::factory()->create();
+    addPublicListingImage($homeProperty);
+    $family = publishedListing($homeProperty, [], ['audience' => 'family']);
 
-    $activeRoom = Room::factory()->create(['unit_id' => $roomUnit->id, 'status' => RecordStatus::Active]);
-    $activeRoomListing = RentalListing::factory()->create([
-        'unit_id' => $roomUnit->id, 'rentable_type' => 'room', 'rentable_id' => $activeRoom->id,
-        'created_by' => $property->landlord_id, 'status' => RentalListingStatus::Published,
-    ]);
-    $activeBed = Bed::factory()->create(['room_id' => $bedRoom->id, 'status' => RecordStatus::Active]);
-    $activeBedListing = RentalListing::factory()->create([
-        'unit_id' => $bedUnit->id, 'rentable_type' => 'bed', 'rentable_id' => $activeBed->id,
-        'created_by' => $property->landlord_id, 'status' => RentalListingStatus::Published,
-    ]);
-
-    $this->getJson('/api/v1/listings')->assertOk()->assertJsonCount(2, 'data')
-        ->assertJsonFragment(['type' => 'room', 'id' => $activeRoom->id, 'name' => $activeRoom->name, 'capacity' => $activeRoom->capacity])
-        ->assertJsonFragment(['type' => 'bed', 'id' => $activeBed->id, 'name' => $activeBed->label, 'capacity' => 1]);
-    expect([$roomListing->status, $bedListing->status])->toBe([RentalListingStatus::Published, RentalListingStatus::Published]);
+    $this->getJson('/api/v1/listings?filter[purpose]=sale')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $shopSale->id)
+        ->assertJsonPath('data.0.payment_method', 'installments')
+        ->assertJsonPath('data.0.rentables_summary', null);
+    $this->getJson('/api/v1/listings?filter[category]=commercial&sort=newest')->assertOk()->assertJsonCount(2, 'data');
+    $this->getJson('/api/v1/listings?filter[purpose]=rent&filter[audience]=family')->assertOk()
+        ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $family->id);
+    $this->getJson('/api/v1/listings/shop-rent')->assertOk()
+        ->assertJsonPath('data.property.category', 'commercial')
+        ->assertJsonPath('data.property.property_type_key', 'shop-filter')
+        ->assertJsonPath('data.unit.allowed_activity', 'Pharmacy')
+        ->assertJsonPath('data.places', null)
+        ->assertJsonPath('data.payment_method', null);
+    $this->getJson('/api/v1/listings?filter[rental_mode]=per_bed')->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson('/api/v1/listings?filter[purpose]=lease')->assertUnprocessable();
 });
 
 test('university distance filter uses university coordinates and respects hidden property addresses', function () {
@@ -224,7 +248,6 @@ test('university distance filter uses university coordinates and respects hidden
 
         return RentalListing::factory()->create([
             'unit_id' => $unit->id,
-            'rentable_id' => $unit->id,
             'created_by' => $owner->id,
             'status' => RentalListingStatus::Published,
             'slug' => $slug,

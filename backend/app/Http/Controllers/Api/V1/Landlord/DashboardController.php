@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Landlord;
 
 use App\Enums\BookingStatus;
-use App\Enums\PropertyApprovalStatus;
+use App\Enums\RecordStatus;
 use App\Enums\RentalListingStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
@@ -25,13 +25,13 @@ class DashboardController extends Controller
         $propertyIds = Property::query()->where('landlord_id', $user->id)->pluck('id');
 
         $properties = Property::query()->whereIn('id', $propertyIds)
-            ->select('approval_status', DB::raw('count(*) as total'))
-            ->groupBy('approval_status')
-            ->pluck('total', 'approval_status')
+            ->select('status', DB::raw('count(*) as total'))
+            ->groupBy('status')
+            ->pluck('total', 'status')
             ->map(fn ($count) => (int) $count);
-        $propertyApproval = [];
-        foreach (PropertyApprovalStatus::cases() as $case) {
-            $propertyApproval[$case->value] = (int) ($properties[$case->value] ?? 0);
+        $propertyStatus = [];
+        foreach (RecordStatus::cases() as $case) {
+            $propertyStatus[$case->value] = (int) ($properties[$case->value] ?? 0);
         }
 
         $rentables = [
@@ -89,7 +89,7 @@ class DashboardController extends Controller
             ->map(fn ($count) => (int) $count);
 
         return response()->json(['data' => [
-            'properties' => ['total' => $propertyIds->count(), 'by_approval' => $propertyApproval],
+            'properties' => ['total' => $propertyIds->count(), 'by_status' => $propertyStatus],
             'rentables' => $rentables,
             'listings' => $listings,
             'bookings' => $bookings,

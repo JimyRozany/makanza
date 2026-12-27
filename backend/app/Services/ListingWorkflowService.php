@@ -2,63 +2,93 @@
 
 namespace App\Services;
 
-use App\Enums\PropertyApprovalStatus;
+use App\Enums\BookingStatus;
+use App\Enums\ListingAudience;
+use App\Enums\ListingPurpose;
+use App\Enums\PropertyCategory;
 use App\Enums\RecordStatus;
 use App\Enums\RentalListingStatus;
 use App\Enums\RentalMode;
+use App\Enums\RentalStatus;
 use App\Exceptions\ApiException;
 use App\Models\Bed;
+use App\Models\Booking;
 use App\Models\Property;
+use App\Models\PropertyType;
 use App\Models\PropertyUnit;
+use App\Models\Rental;
 use App\Models\RentalListing;
 use App\Models\Room;
-use App\Models\Setting;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Stage R listing workflow (D93, D101–D103, D110):
+ *  - a listing is the offer (sale or rent) on a property's hidden unit; one non-terminal listing per purpose
+ *  - allowed purpose/audience/mode combinations come from the property type (category, allows_room_rental)
+ *  - only listings are reviewed (no property approval); a published edit stays live and, except for price and
+ *    availability, raises `edited_needs_review` for the admin (post-moderation)
+ *  - submit/resume/renew pass the advertiser gate (route middleware) and the plan quota (`ListingQuota`, R5)
+ */
 class ListingWorkflowService
 {
+    /** Fields a published listing may change without a new review (D103). */
+    private const LIVE_FIELDS = ['price_amount', 'price_negotiable', 'payment_method', 'installment_details', 'deposit_amount', 'available_from', 'available_until'];
+
+    /** Fields that may change only before the listing is first submitted. */
+    private const SHAPE_FIELDS = ['audience', 'rental_mode'];
+
     public function __construct(
         private StatusHistoryRecorder $historyRecorder,
         private AuditLogger $auditLogger,
         private Notifier $notifier,
+        private PropertyService $properties,
+        private RentableAvailability $availability,
+        private ListingQuota $quota,
     ) {}
 
-    /** @param array<string, mixed> $data */
+    /** @param array<string, mixed> $data validated CreateListingRequest data */
     public function createDraft(User $owner, array $data): RentalListing
     {
         try {
             return DB::transaction(function () use ($owner, $data): RentalListing {
-                [$property, $unit, $rentable] = $this->lockRentableForOwner($data['rentable_type'], (int) $data['rentable_id'], $owner);
-                $this->assertPropertyAndRentableWritable($property, $unit, $rentable);
-                $this->assertModeMatches($data['rentable_type'], $unit);
+                $property = $this->lockOwnedProperty((int) $data['property_id'], $owner);
+                if ($property->isArchived()) {
+                    throw new ApiException('property_archived', 'Restore the property before adding a listing.', 422);
+                }
+                $unit = $this->properties->unitOf($property);
+                $purpose = ListingPurpose::from($data['purpose']);
+                $audience = $purpose === ListingPurpose::Rent ? ListingAudience::from($data['audience']) : null;
+                $mode = $purpose === ListingPurpose::Rent ? RentalMode::from($data['rental_mode'] ?? RentalMode::WholeUnit->value) : RentalMode::WholeUnit;
+                $this->assertCombination($property->propertyType, $purpose, $audience, $mode);
                 $this->assertCurrencyActive($data['currency_code']);
-                $this->assertRentalPeriodAllowed($data['rental_period']);
+                if ($purpose === ListingPurpose::Rent) {
+                    $this->setUnitMode($unit, $mode);
+                }
 
-                $listing = new RentalListing($data);
+                $listing = new RentalListing(collect($data)->except(['property_id', 'purpose', 'rental_mode'])->all());
+                $listing->purpose = $purpose;
+                $listing->audience = $audience;
                 $listing->unit_id = $unit->id;
-                $listing->rentable_type = $data['rentable_type'];
-                $listing->rentable_id = $rentable->id;
                 $listing->created_by = $owner->id;
                 $listing->status = RentalListingStatus::Draft;
-                $listing->slug = $this->uniqueSlug($data['title'], $data['rentable_type'], $rentable->id);
+                $listing->price_amount = $mode === RentalMode::WholeUnit ? $data['price_amount'] : ($this->lowestPlacePrice($unit, $mode) ?? $data['price_amount'] ?? '0');
+                $listing->slug = $this->uniqueSlug($data['title'], $purpose, $unit->id);
                 $listing->save();
                 $this->auditLogger->recordCreated('listing.created', $listing, $owner);
 
                 return $listing->refresh();
             });
         } catch (UniqueConstraintViolationException) {
-            throw new ApiException('conflict', 'This rentable already has a non-terminal listing.', 409);
+            throw new ApiException('conflict', 'This property already has an open listing for this purpose.', 409);
         }
     }
 
-    /** @param array<string, mixed> $data */
+    /** @param array<string, mixed> $data validated SaveListingRequest data */
     public function update(RentalListing $listing, User $owner, array $data): RentalListing
     {
         return DB::transaction(function () use ($listing, $owner, $data): RentalListing {
@@ -66,29 +96,50 @@ class ListingWorkflowService
             if ((int) $locked->created_by !== $owner->id) {
                 throw (new ModelNotFoundException)->setModel(RentalListing::class, [$locked->id]);
             }
-            if (! in_array($locked->status, [RentalListingStatus::Draft, RentalListingStatus::Rejected, RentalListingStatus::Published, RentalListingStatus::Paused], true)) {
+            if (! $locked->status->isEditable()) {
                 $this->invalidTransition();
             }
-
-            $oldValues = $locked->attributesToArray();
+            $beforeFirstSubmit = in_array($locked->status, [RentalListingStatus::Draft, RentalListingStatus::Rejected], true);
+            $shapeChanges = array_intersect_key($data, array_flip(self::SHAPE_FIELDS));
+            if ($shapeChanges && ! $beforeFirstSubmit && $this->changes($locked, $shapeChanges)) {
+                throw ValidationException::withMessages(array_map(fn () => ['This can only change while the listing is a draft or rejected.'], $shapeChanges));
+            }
             if (isset($data['currency_code'])) {
                 $this->assertCurrencyActive($data['currency_code']);
             }
-            $this->assertRentalPeriodAllowed($data['rental_period'] ?? $locked->rental_period);
+            $unit = PropertyUnit::query()->lockForUpdate()->findOrFail($locked->unit_id);
+            $property = Property::query()->with('propertyType')->findOrFail($unit->property_id);
+            if ($locked->purpose === ListingPurpose::Rent && $shapeChanges) {
+                $audience = isset($data['audience']) ? ListingAudience::from($data['audience']) : $locked->audience;
+                $mode = isset($data['rental_mode']) ? RentalMode::from($data['rental_mode']) : $unit->rental_mode;
+                $this->assertCombination($property->propertyType, ListingPurpose::Rent, $audience, $mode);
+                $this->setUnitMode($unit, $mode);
+            }
             $availableFrom = $data['available_from'] ?? $locked->available_from?->toDateString();
             $availableUntil = array_key_exists('available_until', $data) ? $data['available_until'] : $locked->available_until?->toDateString();
             if ($availableFrom !== null && $availableUntil !== null && $availableUntil < $availableFrom) {
                 throw ValidationException::withMessages(['available_until' => ['The available until date must be after or equal to the available from date.']]);
             }
 
+            $oldValues = $locked->attributesToArray();
             $from = $locked->status;
-            $locked->fill($data);
+            $reviewedChanges = $this->changes($locked, array_diff_key($data, array_flip(array_merge(self::LIVE_FIELDS, self::SHAPE_FIELDS))));
+            $locked->fill(collect($data)->except('rental_mode')->all());
+            if ($locked->isPerPlace()) {
+                $locked->price_amount = $this->lowestPlacePrice($unit, $unit->rental_mode) ?? $locked->price_amount;
+            }
             if ($from === RentalListingStatus::Rejected) {
                 $locked->status = RentalListingStatus::Draft;
                 $locked->rejection_reason = null;
             }
+            if (in_array($from, [RentalListingStatus::Published, RentalListingStatus::Paused], true) && $reviewedChanges) {
+                $locked->edited_needs_review = true;
+                $locked->edited_at = now();
+            }
+            if ($from === RentalListingStatus::Expired && $locked->isDirty()) {
+                $locked->edited_at = now();
+            }
             $locked->save();
-
             if ($from === RentalListingStatus::Rejected) {
                 $this->recordStatus($locked, $from, RentalListingStatus::Draft, $owner, 'Owner revised the rejected listing.');
             }
@@ -98,32 +149,32 @@ class ListingWorkflowService
         });
     }
 
-    /**
-     * A listing may be submitted together with its property while the property awaits review, so the owner
-     * submits once. It still cannot be published before the property is approved (see approve()).
-     */
     public function submit(RentalListing $listing, User $owner): RentalListing
     {
-        return $this->transitionWithEligibleRentable(
+        return $this->transitionWhenEligible(
             $listing,
             $owner,
             [RentalListingStatus::Draft, RentalListingStatus::Rejected],
             RentalListingStatus::PendingReview,
             ['submitted_at' => now(), 'rejection_reason' => null, 'reviewed_by' => null, 'reviewed_at' => null],
-            allowPendingProperty: true,
+            'listing.submitted',
+            occupiesSlot: true,
         );
     }
 
     public function approve(RentalListing $listing, User $admin): RentalListing
     {
-        return $this->notifyOwner($this->transitionWithEligibleRentable(
+        $published = $this->transitionWhenEligible(
             $listing,
             $admin,
             [RentalListingStatus::PendingReview],
             RentalListingStatus::Published,
-            ['published_at' => now(), 'reviewed_by' => $admin->id, 'reviewed_at' => now(), 'rejection_reason' => null],
+            ['published_at' => now(), 'reviewed_by' => $admin->id, 'reviewed_at' => now(), 'rejection_reason' => null, 'edited_needs_review' => false],
             'listing.approved',
-        ), 'listing.approved', 'Listing published', 'is now published and visible to students.');
+            expiresFor: true,
+        );
+
+        return $this->notifyOwner($published, 'listing.approved', 'Listing published', 'is now published and visible on MAKANZA.');
     }
 
     public function reject(RentalListing $listing, User $admin, string $reason): RentalListing
@@ -160,14 +211,22 @@ class ListingWorkflowService
                 $this->invalidTransition();
             }
 
-            return $this->transitionWithEligibleRentable(
-                $locked,
-                $admin,
-                [RentalListingStatus::Paused],
-                RentalListingStatus::Published,
-                ['reviewed_by' => $admin->id, 'reviewed_at' => now()],
-                'listing.restored',
-            );
+            return $this->transitionWhenEligible($locked, $admin, [RentalListingStatus::Paused], RentalListingStatus::Published, ['reviewed_by' => $admin->id, 'reviewed_at' => now()], 'listing.restored');
+        });
+    }
+
+    /** Post-moderation (D103): the admin looked at a published edit. */
+    public function markEditReviewed(RentalListing $listing, User $admin): RentalListing
+    {
+        return DB::transaction(function () use ($listing, $admin): RentalListing {
+            $locked = RentalListing::query()->lockForUpdate()->findOrFail($listing->id);
+            if (! $locked->edited_needs_review) {
+                $this->invalidTransition();
+            }
+            $locked->forceFill(['edited_needs_review' => false, 'reviewed_by' => $admin->id, 'reviewed_at' => now()])->save();
+            $this->auditLogger->record('listing.edit_reviewed', $locked, ['edited_needs_review' => true], ['edited_needs_review' => false], $admin);
+
+            return $locked->refresh();
         });
     }
 
@@ -184,17 +243,33 @@ class ListingWorkflowService
             if ($this->isSuspendedByAdmin($locked)) {
                 $this->invalidTransition();
             }
-            $this->assertAvailableForResume($locked);
+            if ($locked->status === RentalListingStatus::Paused && ! $this->hasFreePlace($locked)) {
+                throw new ApiException('rentable_unavailable', 'Every place of this listing is reserved or occupied.', 422);
+            }
 
-            return $this->transitionWithEligibleRentable(
-                $locked,
-                $owner,
-                [RentalListingStatus::Paused],
-                RentalListingStatus::Published,
-                [],
-                'listing.resumed',
-            );
+            return $this->transitionWhenEligible($locked, $owner, [RentalListingStatus::Paused], RentalListingStatus::Published, [], 'listing.resumed', occupiesSlot: true);
         });
+    }
+
+    /** D102: an expired listing comes back as published, or for review when it was edited after it expired. */
+    public function renew(RentalListing $listing, User $owner): RentalListing
+    {
+        return DB::transaction(function () use ($listing, $owner): RentalListing {
+            $locked = RentalListing::query()->lockForUpdate()->findOrFail($listing->id);
+            $edited = $locked->edited_at !== null && ($locked->expires_at === null || $locked->edited_at->greaterThan($locked->expires_at));
+
+            return $edited
+                ? $this->transitionWhenEligible($locked, $owner, [RentalListingStatus::Expired], RentalListingStatus::PendingReview, ['submitted_at' => now(), 'reviewed_by' => null, 'reviewed_at' => null], 'listing.renewed', occupiesSlot: true)
+                : $this->transitionWhenEligible($locked, $owner, [RentalListingStatus::Expired], RentalListingStatus::Published, ['published_at' => now()], 'listing.renewed', occupiesSlot: true, expiresFor: true);
+        });
+    }
+
+    /** The owner sold or rented the property outside MAKANZA (D102). Closed is final; the slot frees up. */
+    public function close(RentalListing $listing, User $owner): RentalListing
+    {
+        $note = $listing->purpose === ListingPurpose::Sale ? 'Closed by the owner: sold.' : 'Closed by the owner: rented.';
+
+        return $this->transition($listing, $owner, [RentalListingStatus::Published, RentalListingStatus::Paused], RentalListingStatus::Closed, [], 'listing.closed', $note);
     }
 
     public function archive(RentalListing $listing, User $owner): RentalListing
@@ -202,35 +277,48 @@ class ListingWorkflowService
         return $this->transition(
             $listing,
             $owner,
-            [RentalListingStatus::Draft, RentalListingStatus::Rejected, RentalListingStatus::Paused, RentalListingStatus::Published],
+            [RentalListingStatus::Draft, RentalListingStatus::Rejected, RentalListingStatus::Paused, RentalListingStatus::Published, RentalListingStatus::Expired],
             RentalListingStatus::Archived,
             ['archived_at' => now()],
             'listing.archived',
         );
     }
 
-    /** The listing is paused by the system when its rentable is rented (D28). */
-    public function systemPauseForRental(RentalListing $listing, ?User $actor = null): RentalListing
+    /**
+     * After a booking is completed (D28, D110 (3)): a whole-unit listing pauses while the place is taken; a per-room
+     * or per-bed listing stays published while a place is free and closes once none is left.
+     */
+    public function afterRentalCreated(RentalListing $listing, ?User $actor = null): RentalListing
     {
         return DB::transaction(function () use ($listing, $actor): RentalListing {
             $locked = RentalListing::query()->lockForUpdate()->findOrFail($listing->id);
             if ($locked->status !== RentalListingStatus::Published) {
                 return $locked;
             }
+            if (! $locked->isPerPlace()) {
+                $locked->status = RentalListingStatus::Paused;
+                $locked->save();
+                $this->recordStatus($locked, RentalListingStatus::Published, RentalListingStatus::Paused, $actor, 'The place is reserved or occupied.');
+                $this->auditLogger->record('listing.system_paused', $locked, ['status' => 'published'], ['status' => 'paused'], $actor);
 
-            $locked->status = RentalListingStatus::Paused;
+                return $locked->refresh();
+            }
+            if ($this->hasFreePlace($locked)) {
+                return $locked;
+            }
+            $locked->status = RentalListingStatus::Closed;
             $locked->save();
-            $this->recordStatus($locked, RentalListingStatus::Published, RentalListingStatus::Paused, $actor, 'The rentable is reserved or occupied.');
-            $this->auditLogger->record('listing.system_paused', $locked, ['status' => 'published'], ['status' => 'paused'], $actor);
+            $this->recordStatus($locked, RentalListingStatus::Published, RentalListingStatus::Closed, $actor, 'No free place is left.');
+            $this->auditLogger->record('listing.system_closed', $locked, ['status' => 'published'], ['status' => 'closed'], $actor);
 
             return $locked->refresh();
         });
     }
 
+    /** Archiving a property takes its published listings offline. */
     public function pausePublishedForProperty(Property $property, ?User $actor = null, string $note = 'Property is no longer eligible for listings.'): void
     {
         $listings = RentalListing::query()->where('status', RentalListingStatus::Published)->whereHas('unit', fn ($query) => $query->where('property_id', $property->id))->lockForUpdate()->get();
-
         foreach ($listings as $listing) {
             $from = $listing->status;
             $listing->status = RentalListingStatus::Paused;
@@ -240,84 +328,108 @@ class ListingWorkflowService
         }
     }
 
-    /**
-     * When the property is rejected (or its approval revoked), listings awaiting review go back to draft so the
-     * owner can edit them and submit them again with the property.
-     */
-    public function returnPendingToDraftForProperty(Property $property, ?User $actor = null, string $note = 'The property was rejected.'): void
+    /** Keep a per-room/per-bed listing's price at its lowest place price (D93) after a room or bed changes. */
+    public function syncPlacePrice(PropertyUnit $unit): void
     {
-        $listings = RentalListing::query()->where('status', RentalListingStatus::PendingReview)->whereHas('unit', fn ($query) => $query->where('property_id', $property->id))->lockForUpdate()->get();
-
-        foreach ($listings as $listing) {
-            $listing->forceFill(['status' => RentalListingStatus::Draft, 'submitted_at' => null])->save();
-            $this->recordStatus($listing, RentalListingStatus::PendingReview, RentalListingStatus::Draft, $actor, $note);
-            $this->auditLogger->record('listing.returned_to_draft', $listing, ['status' => RentalListingStatus::PendingReview->value], ['status' => RentalListingStatus::Draft->value], $actor);
+        if ($unit->rental_mode === RentalMode::WholeUnit) {
+            return;
         }
-    }
-
-    public function assertCanArchiveUnit(PropertyUnit $unit): void
-    {
-        $hasListing = RentalListing::query()->where('unit_id', $unit->id)->nonTerminal()->exists();
-        $hasRental = Schema::hasTable('rentals') && DB::table('rentals')->where('unit_id', $unit->id)->whereIn('status', ['upcoming', 'active'])->exists();
-        $this->throwIfOccupied($hasListing || $hasRental, 'The unit has a non-terminal listing or rental and cannot be archived.');
+        $lowest = $this->lowestPlacePrice($unit, $unit->rental_mode);
+        if ($lowest === null) {
+            return;
+        }
+        RentalListing::query()->where('unit_id', $unit->id)->where('purpose', ListingPurpose::Rent)->nonTerminal()
+            ->update(['price_amount' => $lowest]);
     }
 
     public function assertCanArchiveRoom(Room $room): void
     {
-        $bedIds = Bed::query()->select('id')->where('room_id', $room->id);
-        $hasListing = RentalListing::query()->where('unit_id', $room->unit_id)->nonTerminal()->where(function ($query) use ($room, $bedIds): void {
-            $query->where(fn ($roomQuery) => $roomQuery->where('rentable_type', 'room')->where('rentable_id', $room->id))
-                ->orWhere(fn ($bedQuery) => $bedQuery->where('rentable_type', 'bed')->whereIn('rentable_id', $bedIds));
-        })->exists();
-        $hasRental = Schema::hasTable('rentals') && DB::table('rentals')->where('unit_id', $room->unit_id)->whereIn('status', ['upcoming', 'active'])->where(function ($query) use ($room, $bedIds): void {
-            $query->where(fn ($roomQuery) => $roomQuery->where('rentable_type', 'room')->where('rentable_id', $room->id))
-                ->orWhere(fn ($bedQuery) => $bedQuery->where('rentable_type', 'bed')->whereIn('rentable_id', $bedIds));
-        })->exists();
-        $this->throwIfOccupied($hasListing || $hasRental, 'The room has a non-terminal listing or rental and cannot be archived.');
+        $bedIds = Bed::query()->where('room_id', $room->id)->pluck('id')->all();
+        $taken = $this->placeTaken('room', [$room->id]) || ($bedIds && $this->placeTaken('bed', $bedIds));
+        $this->throwIfOccupied($taken, 'The room has an open booking or rental and cannot be archived.');
     }
 
     public function assertCanArchiveBed(Bed $bed): void
     {
-        $unitId = $bed->room->unit_id;
-        $hasListing = RentalListing::query()->where('rentable_type', 'bed')->where('rentable_id', $bed->id)->nonTerminal()->exists();
-        $hasRental = Schema::hasTable('rentals') && DB::table('rentals')->where('unit_id', $unitId)->where('rentable_type', 'bed')->where('rentable_id', $bed->id)->whereIn('status', ['upcoming', 'active'])->exists();
-        $this->throwIfOccupied($hasListing || $hasRental, 'The bed has a non-terminal listing or rental and cannot be archived.');
+        $this->throwIfOccupied($this->placeTaken('bed', [$bed->id]), 'The bed has an open booking or rental and cannot be archived.');
     }
 
-    /** @param list<RentalListingStatus> $allowedFrom
+    /**
+     * D102 matrix: residential → sale, or rent for family/student; commercial → sale, or rent for commercial.
+     * Per-room/per-bed only for student rent on a type that allows room rental.
+     */
+    public function assertCombination(?PropertyType $type, ListingPurpose $purpose, ?ListingAudience $audience, RentalMode $mode): void
+    {
+        $category = $type?->category ?? PropertyCategory::Residential;
+        if ($purpose === ListingPurpose::Sale) {
+            if ($mode !== RentalMode::WholeUnit) {
+                throw ValidationException::withMessages(['rental_mode' => ['A sale listing offers the whole property.']]);
+            }
+
+            return;
+        }
+        if ($audience === null || ! in_array($audience, $category->rentAudiences(), true)) {
+            throw ValidationException::withMessages(['audience' => ['This audience is not available for this property type.']]);
+        }
+        if ($mode !== RentalMode::WholeUnit && ($audience !== ListingAudience::Student || ! $type?->allows_room_rental)) {
+            throw ValidationException::withMessages(['rental_mode' => ['Rooms and beds can be rented separately only to students, on a type that allows it.']]);
+        }
+    }
+
+    /** Whether the listing has a free place (whole unit, or at least one free active priced room/bed). */
+    public function hasFreePlace(RentalListing $listing): bool
+    {
+        return $this->availability->listingIsAvailable($listing);
+    }
+
+    /**
+     * @param  list<RentalListingStatus>  $allowedFrom
      * @param  array<string, mixed>  $changes
      */
-    private function transitionWithEligibleRentable(
+    private function transitionWhenEligible(
         RentalListing $listing,
         User $actor,
         array $allowedFrom,
         RentalListingStatus $to,
         array $changes,
-        ?string $action = null,
-        bool $allowPendingProperty = false,
+        string $action,
+        bool $occupiesSlot = false,
+        bool $expiresFor = false,
     ): RentalListing {
-        return DB::transaction(function () use ($listing, $actor, $allowedFrom, $to, $changes, $action, $allowPendingProperty): RentalListing {
+        return DB::transaction(function () use ($listing, $actor, $allowedFrom, $to, $changes, $action, $occupiesSlot, $expiresFor): RentalListing {
             $unlocked = RentalListing::query()->findOrFail($listing->id);
-            [$property, $unit, $rentable] = $this->lockRentableForOwner($unlocked->rentable_type, $unlocked->rentable_id, $unlocked->createdBy);
-            $this->assertPropertyAndRentableWritable($property, $unit, $rentable);
-            $eligibleApproval = $allowPendingProperty
-                ? [PropertyApprovalStatus::Approved, PropertyApprovalStatus::Pending]
-                : [PropertyApprovalStatus::Approved];
-            if (! in_array($property->approval_status, $eligibleApproval, true)) {
-                throw new ApiException('property_not_approved', $allowPendingProperty
-                    ? 'The property was rejected. Resubmit the property before submitting its listing.'
-                    : 'The property must be approved before its listing can be published.', 422);
+            if (! in_array($unlocked->status, $allowedFrom, true)) {
+                $this->invalidTransition();
             }
-            $this->assertModeMatches($unlocked->rentable_type, $unit);
-            $this->assertHasImage($property, $unit);
+            $property = Property::query()->with('propertyType')->lockForUpdate()->findOrFail($unlocked->unit()->value('property_id'));
+            $unit = PropertyUnit::query()->lockForUpdate()->findOrFail($unlocked->unit_id);
+            if ($property->status !== RecordStatus::Active || $unit->status !== RecordStatus::Active) {
+                throw new ApiException('rentable_unavailable', 'The property is archived.', 422);
+            }
+            $mode = $unlocked->purpose === ListingPurpose::Rent ? $unit->rental_mode : RentalMode::WholeUnit;
+            $this->assertCombination($property->propertyType, $unlocked->purpose, $unlocked->audience, $mode);
+            $this->assertHasImage($property);
             $this->assertCurrencyActive($unlocked->currency_code);
-            $this->assertRentalPeriodAllowed($unlocked->rental_period);
+            if ($mode !== RentalMode::WholeUnit) {
+                $lowest = $this->lowestPlacePrice($unit, $mode);
+                if ($lowest === null) {
+                    throw ValidationException::withMessages(['places' => ['Add at least one room or bed with a price before submitting.']]);
+                }
+                $changes['price_amount'] = $lowest;
+            }
+            if ($occupiesSlot) {
+                $this->quota->assertCanOccupySlot(User::query()->findOrFail($unlocked->created_by), $unlocked);
+            }
+            if ($expiresFor) {
+                $changes['expires_at'] = $this->quota->expiresAt(User::query()->findOrFail($unlocked->created_by));
+            }
 
             return $this->transition($unlocked, $actor, $allowedFrom, $to, $changes, $action);
         });
     }
 
-    /** @param list<RentalListingStatus> $allowedFrom
+    /**
+     * @param  list<RentalListingStatus>  $allowedFrom
      * @param  array<string, mixed>  $changes
      */
     private function transition(
@@ -334,7 +446,6 @@ class ListingWorkflowService
             if (! in_array($locked->status, $allowedFrom, true)) {
                 $this->invalidTransition();
             }
-
             $from = $locked->status;
             $locked->forceFill(['status' => $to] + $changes)->save();
             $this->recordStatus($locked, $from, $to, $actor, $note);
@@ -344,57 +455,71 @@ class ListingWorkflowService
         });
     }
 
-    /** @return array{Property, PropertyUnit, Model} */
-    private function lockRentableForOwner(string $type, int $id, User $owner): array
+    private function lockOwnedProperty(int $propertyId, User $owner): Property
     {
-        $initial = match ($type) {
-            'unit' => PropertyUnit::query()->findOrFail($id),
-            'room' => Room::query()->findOrFail($id),
-            'bed' => Bed::query()->findOrFail($id),
-            default => throw new ApiException('rental_mode_conflict', 'The rentable type is not supported.', 422),
-        };
-        $unitId = match ($type) {
-            'unit' => $initial->id,
-            'room' => $initial->unit_id,
-            'bed' => $initial->room()->value('unit_id'),
-        };
-        $unitForProperty = PropertyUnit::query()->findOrFail($unitId);
-        $property = Property::query()->lockForUpdate()->findOrFail($unitForProperty->property_id);
-        if ((int) $property->landlord_id !== $owner->id) {
-            throw (new ModelNotFoundException)->setModel(Property::class, [$property->id]);
+        $property = Property::query()->with('propertyType')->lockForUpdate()->find($propertyId);
+        if (! $property || (int) $property->landlord_id !== $owner->id) {
+            throw (new ModelNotFoundException)->setModel(Property::class, [$propertyId]);
         }
 
-        $unit = PropertyUnit::query()->lockForUpdate()->findOrFail($unitId);
-        if ($type === 'bed') {
-            Room::query()->where('unit_id', $unit->id)->lockForUpdate()->findOrFail($initial->room_id);
-        }
-        $rentable = match ($type) {
-            'unit' => $unit,
-            'room' => Room::query()->where('unit_id', $unit->id)->lockForUpdate()->findOrFail($id),
-            'bed' => Bed::query()->whereHas('room', fn ($query) => $query->where('unit_id', $unit->id))->lockForUpdate()->findOrFail($id),
-        };
-
-        return [$property, $unit, $rentable];
+        return $property;
     }
 
-    private function assertPropertyAndRentableWritable(Property $property, PropertyUnit $unit, Model $rentable): void
+    /** The rent listing's mode is stored on the hidden unit; it cannot change while a place is booked or rented. */
+    private function setUnitMode(PropertyUnit $unit, RentalMode $mode): void
     {
-        if ($property->status !== RecordStatus::Active || $unit->status !== RecordStatus::Active || ($rentable instanceof Room || $rentable instanceof Bed) && $rentable->status !== RecordStatus::Active) {
-            throw new ApiException('rentable_unavailable', 'The selected rentable is inactive or archived.', 422);
+        if ($unit->rental_mode === $mode) {
+            return;
         }
+        $hasRental = Rental::query()->where('unit_id', $unit->id)->whereIn('status', [RentalStatus::Upcoming, RentalStatus::Active])->exists();
+        $hasBooking = Booking::query()->whereIn('status', BookingStatus::active())
+            ->whereIn('rental_listing_id', RentalListing::query()->select('id')->where('unit_id', $unit->id))->exists();
+        if ($hasRental || $hasBooking) {
+            throw new ApiException('conflict', 'The rental mode cannot change while a place is booked or rented.', 409);
+        }
+        $unit->rental_mode = $mode;
+        $unit->save();
     }
 
-    private function assertModeMatches(string $type, PropertyUnit $unit): void
+    /** Lowest price among the active rooms (per_room) or the active beds in active rooms (per_bed). */
+    private function lowestPlacePrice(PropertyUnit $unit, ?RentalMode $mode): ?string
     {
-        $expected = match ($type) {
-            'unit' => RentalMode::WholeUnit,
-            'room' => RentalMode::PerRoom,
-            'bed' => RentalMode::PerBed,
+        $price = match ($mode) {
+            RentalMode::PerRoom => Room::query()->where('unit_id', $unit->id)->where('status', RecordStatus::Active)->whereNotNull('price_amount')->min('price_amount'),
+            RentalMode::PerBed => Bed::query()->where('status', RecordStatus::Active)->whereNotNull('price_amount')
+                ->whereHas('room', fn ($room) => $room->where('unit_id', $unit->id)->where('status', RecordStatus::Active))->min('price_amount'),
             default => null,
         };
-        if ($expected === null || $unit->rental_mode !== $expected) {
-            throw new ApiException('rental_mode_conflict', 'The rentable type does not match the unit rental mode.', 422);
+
+        return $price === null ? null : (string) $price;
+    }
+
+    /** @param list<int> $ids */
+    private function placeTaken(string $type, array $ids): bool
+    {
+        return Rental::query()->where('rentable_type', $type)->whereIn('rentable_id', $ids)->whereIn('status', [RentalStatus::Upcoming, RentalStatus::Active])->exists()
+            || Booking::query()->where('rentable_type', $type)->whereIn('rentable_id', $ids)->whereIn('status', BookingStatus::active())->exists();
+    }
+
+    /** @param array<string, mixed> $data */
+    private function changes(RentalListing $listing, array $data): bool
+    {
+        foreach ($data as $field => $value) {
+            if ($field === 'rental_mode') {
+                if ($value !== $listing->rentalMode()->value) {
+                    return true;
+                }
+
+                continue;
+            }
+            $current = $listing->getAttribute($field);
+            $current = $current instanceof \BackedEnum ? $current->value : ($current instanceof \DateTimeInterface ? $current->format('Y-m-d') : $current);
+            if (is_array($current) || is_array($value) ? $current != $value : (string) $current !== (string) $value) {
+                return true;
+            }
         }
+
+        return false;
     }
 
     private function assertCurrencyActive(string $currencyCode): void
@@ -404,19 +529,9 @@ class ListingWorkflowService
         }
     }
 
-    private function assertRentalPeriodAllowed(string $period): void
+    private function assertHasImage(Property $property): void
     {
-        $allowedPeriods = Setting::query()->find('rental.allowed_periods')?->value;
-        if (is_array($allowedPeriods) && ! in_array($period, $allowedPeriods, true)) {
-            throw ValidationException::withMessages(['rental_period' => ['The selected rental period is disabled by platform settings.']]);
-        }
-    }
-
-    private function assertHasImage(Property $property, PropertyUnit $unit): void
-    {
-        $hasImage = DB::table('property_images')->where('property_id', $property->id)
-            ->where(fn ($query) => $query->whereNull('unit_id')->orWhere('unit_id', $unit->id))->exists();
-        if (! $hasImage) {
+        if (! DB::table('property_images')->where('property_id', $property->id)->exists()) {
             throw ValidationException::withMessages(['images' => ['At least one property image is required before submitting a listing.']]);
         }
     }
@@ -430,7 +545,6 @@ class ListingWorkflowService
         if ($listing->status !== RentalListingStatus::Paused) {
             return false;
         }
-
         $lastPauseAction = DB::table('audit_logs')
             ->where('auditable_type', 'listing')
             ->where('auditable_id', $listing->id)
@@ -441,16 +555,9 @@ class ListingWorkflowService
         return $lastPauseAction === 'listing.suspended';
     }
 
-    private function assertAvailableForResume(RentalListing $listing): void
+    private function uniqueSlug(string $title, ListingPurpose $purpose, int $unitId): string
     {
-        if (Schema::hasTable('rentals') && DB::table('rentals')->where('unit_id', $listing->unit_id)->where('rentable_type', $listing->rentable_type)->where('rentable_id', $listing->rentable_id)->whereIn('status', ['upcoming', 'active'])->exists()) {
-            throw new ApiException('rentable_unavailable', 'The rentable is reserved or occupied.', 422);
-        }
-    }
-
-    private function uniqueSlug(string $title, string $type, int $rentableId): string
-    {
-        $base = Str::slug($title).'-'.$type.'-'.$rentableId;
+        $base = Str::slug($title).'-'.$purpose->value.'-'.$unitId;
         if (RentalListing::query()->where('slug', $base)->exists()) {
             return $base.'-'.Str::lower(Str::random(8));
         }

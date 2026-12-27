@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RentalListingStatus;
+use App\Enums\RentalMode;
 use App\Enums\RentalStatus;
 use App\Models\Booking;
 use App\Models\Commission;
@@ -10,6 +11,7 @@ use App\Models\PropertyUnit;
 use App\Models\Rental;
 use App\Models\RentalListing;
 use App\Models\RentPayment;
+use App\Models\Room;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\CommissionService;
@@ -35,7 +37,7 @@ function phase5Listing(Property $property, User $owner, array $attrs = []): Rent
     $unit = PropertyUnit::factory()->create(['property_id' => $property->id]);
 
     return RentalListing::factory()->create($attrs + [
-        'unit_id' => $unit->id, 'rentable_type' => 'unit', 'rentable_id' => $unit->id,
+        'unit_id' => $unit->id,
         'created_by' => $owner->id, 'status' => RentalListingStatus::Published, 'published_at' => now(),
     ]);
 }
@@ -151,6 +153,49 @@ test('duplicate active booking returns 409 and other students are not blocked', 
 test('student profile is required to book by default', function () {
     $noProfile = userWithRole('tenant');
     phase5Book($noProfile, $this->listing)->assertStatus(422)->assertJsonPath('code', 'student_profile_required');
+});
+
+test('Stage R: a sale listing cannot be booked and the student profile rule applies to student listings only', function () {
+    $sale = phase5Listing(Property::factory()->ownedBy($this->owner)->create(), $this->owner, ['purpose' => 'sale', 'audience' => null]);
+    phase5Book($this->student, $sale)->assertUnprocessable()->assertJsonPath('code', 'listing_not_rentable');
+
+    $family = phase5Listing(Property::factory()->ownedBy($this->owner)->create(), $this->owner, ['audience' => 'family']);
+    phase5Book(userWithRole('tenant'), $family)->assertCreated()->assertJsonPath('data.rentable.type', 'unit');
+    Sanctum::actingAs($this->student);
+    $this->postJson('/api/v1/tenant/bookings', ['listing_id' => $family->id, 'place_id' => 5])
+        ->assertUnprocessable()->assertJsonValidationErrors(['place_id']);
+});
+
+test('Stage R: a per-room booking takes the chosen priced room; the listing stays published until no room is left', function () {
+    $listing = phase5Listing(Property::factory()->ownedBy($this->owner)->create(), $this->owner);
+    $listing->unit->update(['rental_mode' => RentalMode::PerRoom]);
+    $roomA = Room::factory()->create(['unit_id' => $listing->unit_id, 'price_amount' => '3000']);
+    $roomB = Room::factory()->create(['unit_id' => $listing->unit_id, 'price_amount' => '2500']);
+    $unpriced = Room::factory()->create(['unit_id' => $listing->unit_id]);
+    $foreign = Room::factory()->create(['price_amount' => '1000']);
+
+    Sanctum::actingAs($this->student);
+    foreach ([null, $foreign->id, $unpriced->id] as $placeId) {
+        $this->postJson('/api/v1/tenant/bookings', array_filter(['listing_id' => $listing->id, 'place_id' => $placeId]))
+            ->assertUnprocessable()->assertJsonValidationErrors(['place_id']);
+    }
+    $first = $this->postJson('/api/v1/tenant/bookings', ['listing_id' => $listing->id, 'place_id' => $roomA->id])->assertCreated()
+        ->assertJsonPath('data.rentable', ['type' => 'room', 'id' => $roomA->id])->json('data.id');
+    $rental = phase5Rental(Booking::findOrFail($first), $this->owner);
+    expect($rental->rentable_type)->toBe('room')
+        ->and((string) $rental->price_amount)->toBe('3000.000')
+        ->and($rental->rental_period)->toBe('monthly')
+        ->and($listing->refresh()->status)->toBe(RentalListingStatus::Published);
+
+    $other = userWithRole('tenant');
+    $other->studentProfile()->create([]);
+    Sanctum::actingAs($other);
+    $this->postJson('/api/v1/tenant/bookings', ['listing_id' => $listing->id, 'place_id' => $roomA->id])
+        ->assertUnprocessable()->assertJsonPath('code', 'listing_unavailable');
+    $second = $this->postJson('/api/v1/tenant/bookings', ['listing_id' => $listing->id, 'place_id' => $roomB->id])->assertCreated()->json('data.id');
+    phase5Rental(Booking::findOrFail($second), $this->owner);
+
+    expect($listing->refresh()->status)->toBe(RentalListingStatus::Closed);
 });
 
 test('second completion for the same rentable cannot create another rental', function () {

@@ -22,8 +22,6 @@ function dashboardListing(User $owner, User $creator): RentalListing
 
     return RentalListing::factory()->create([
         'unit_id' => $unit->id,
-        'rentable_type' => 'unit',
-        'rentable_id' => $unit->id,
         'created_by' => $creator->id,
         'status' => RentalListingStatus::Published,
         'published_at' => now(),

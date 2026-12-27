@@ -7,7 +7,7 @@ Status: **Phase 3 (Batch C and 3a–3e) is implemented and feature-tested on SQL
 1. **Property → unit → room → bed → listing.** *Property* = the building/site (address, location, shared amenities). *Unit* = an apartment/flat/villa inside a property. *Room* = a room inside a unit. *Bed* = a bed inside a room. A *rentable* is whichever level a listing offers: the whole unit, a room, or a bed. *Listing* = a time-bound public offer to rent one rentable (price, period, availability, moderation status). A detached house is a property with one unit (D25).
 2. **Rental mode.** `property_units.rental_mode` ∈ `whole_unit | per_room | per_bed` (default `whole_unit`). A unit is rented in exactly one mode; the listing's rentable level must match the unit's mode. Changing the mode is blocked while any listing, booking or rental on the unit or its rooms/beds is non-terminal (service check under a unit row lock; `422 rental_mode_conflict`). Whole-unit and per-bed rental of the same unit is **not** allowed (Q20).
 3. **Ownership (MVP):** one primary owner per property: `properties.landlord_id → users.id` (role key `landlord`, UI label "Owner"). Units, rooms, beds, listings and rentals inherit ownership via the property. Future co-owners/agencies: add `property_memberships`; ownership checks stay in one policy helper. Admins with `properties.manage` pass the same policy (D31).
-4. **Approval vs. status.** `properties.status` (`active|archived`) is unchanged. New `properties.approval_status` (`pending|approved|rejected`) and `is_featured`. The client's Property Status (Pending, Approved, Rejected, Available, Rented, Inactive) is **derived** (§4.7, D30). A listing can be submitted only for an `approved` property.
+4. **Approval vs. status.** `properties.status` (`active|archived`) is unchanged. ~~`properties.approval_status`~~ was removed in Stage R R3 (D103): only listings are reviewed. The derived property status is now Available / Rented / Inactive (§4.7).
 5. **One active listing per rentable (DB-enforced).** `rental_listings` has three STORED generated columns, `active_unit_id`, `active_room_id`, `active_bed_id`, each equal to `rentable_id` when `rentable_type` matches and `status ∈ (draft, pending_review, published, paused)`, else NULL, each with a UNIQUE index. `CASE WHEN`, never `IF()`, so the migration runs on MySQL 8 and SQLite. (Supersedes the old single `active_unit_id` rule, D6→D26.)
 6. **Bookings → rentals.** A student creates a `booking` on a listing (`pending, accepted, rejected, cancelled, completed`). Completing an accepted booking creates a `rental` (dates, price snapshot, status history) and makes the rentable Reserved/Occupied. One non-terminal rental per rentable is DB-enforced with the same generated-column pattern (D27, D28).
 7. **Occupancy and availability are derived**, not stored: *Occupied* = a rental in `active`; *Reserved* = a rental in `upcoming`; *Available* = neither (and the rentable, its unit and property are active). Occupants = `rentals.occupants_count` of the active rental; capacity = `property_units.max_occupants` (whole unit), `rooms.capacity` (room) or 1 (bed). Rules in §4.7.
@@ -137,10 +137,10 @@ Tenant data lives on `users` (no tenant profile table in MVP).
 
 Indexes (verified): UNIQUE (parent_id, slug), (type, is_active); `parent_id` is covered by the self-FK and the unique prefix.
 
-### property_types [implemented, 3a/3e.5]
-`key` VARCHAR(50) UNIQUE · `name` · `name_translations` JSON null · `sort_order` SMALLINT default 0 · `is_active`. Admin-managed. Initial student-housing seed: apartment, studio, shared_room, private_room, shared_bed. Earlier baseline types remain as inactive rows to preserve property references.
+### property_types [implemented, 3a/3e.5] + [Stage R R3, D101]
+`key` VARCHAR(50) UNIQUE · `name` · `name_translations` JSON null · `sort_order` SMALLINT default 0 · `is_active` · **`category` ENUM('residential','commercial') default 'residential'** (decides the property's fields and the allowed listing combinations) · **`allows_room_rental` BOOL default 0** (rooms/beds may be rented separately, D102). Admin-managed; admins may add types under an existing category. Stage R seed: apartment (residential, rooms yes), studio (residential, rooms no), villa (residential, rooms yes), shop (commercial, rooms no). The old student-housing types (`shared_room`, `private_room`, `shared_bed`) and the legacy baseline types stay as inactive rows.
 
-### properties [done] + [change C, #20; 8, #44]
+### properties [done] + [change C, #20; 8, #44] + [Stage R R3: approval removed, D103]
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | landlord_id | BIGINT UNSIGNED | no | | FK users, Del RESTRICT |
@@ -153,20 +153,16 @@ Indexes (verified): UNIQUE (parent_id, slug), (type, is_active); `parent_id` is 
 | latitude / longitude | DECIMAL(10,7) | yes | | |
 | hide_exact_address | BOOL | no | 1 | public pages show approximate location |
 | status | ENUM('active','archived') | no | 'active' | unchanged; archived = the client's "Inactive" |
-| **approval_status** | ENUM('pending','approved','rejected') | no | 'pending' | **[change C]** the migration backfills existing rows to `approved`; new owner-created rows are `pending`, admin-created rows are `approved`. Not fillable from any payload |
-| **approval_reviewed_by** | BIGINT UNSIGNED | yes | | **[change C]** FK users, Del RESTRICT |
-| **approval_reviewed_at** | TIMESTAMP | yes | | **[change C]** |
-| **approval_rejection_reason** | VARCHAR(500) | yes | | **[change C]** required when rejecting; shown to the owner |
 | **is_featured** | BOOL | no | 0 | **[change C]** admin-controlled; search sorts featured first on the default sort |
 | **featured_at** | TIMESTAMP | yes | | **[change C]** |
 | **featured_until** | TIMESTAMP | yes | | **[change 8, #44]** the scheduled job clears `is_featured` after it |
 | **featured_campaign_id** | BIGINT UNSIGNED | yes | | **[change 8, #44]** FK campaigns, Del RESTRICT |
 | deleted_at | TIMESTAMP | yes | | administrative removal |
 
-Indexes: (landlord_id,status), (location_id), (latitude,longitude), **(approval_status,status)**, **(is_featured)**.
-Invariants: archiving a property pauses/archives its non-terminal listings (service, transactional); **losing approval (`approved → rejected`) does the same**; an approved property is required to submit a listing; `approval_status` and `is_featured` are written only by services (`properties.approve`, `properties.feature`).
+Indexes: (landlord_id,status), (location_id), (latitude,longitude), **(is_featured)**.
+Invariants: archiving a property pauses its published listings (service, transactional). **Stage R (D103):** `approval_status`, `approval_reviewed_by`, `approval_reviewed_at` and `approval_rejection_reason` were dropped (migration `2026_12_27_100300`); only listings are reviewed. `is_featured` is written only by `PropertyFeatureService` (`properties.feature`). The ownership badge (`verified`) comes from the latest `property_ownership` verification request (D79). A property owns exactly one hidden unit (D110 (2)), created with it by `PropertyService`.
 
-### property_units [done] + [change C, #21]
+### property_units [done] + [change C, #21] + [Stage R R3, D101/D110 (2)]
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | property_id | BIGINT UNSIGNED | no | | FK, Del RESTRICT |
@@ -180,9 +176,14 @@ Invariants: archiving a property pauses/archives its non-terminal listings (serv
 | description | TEXT | yes | | |
 | status | ENUM('active','archived') | no | 'active' | |
 | **rental_mode** | ENUM('whole_unit','per_room','per_bed') | no | 'whole_unit' | **[change C]** default keeps every existing row valid. Changing it is guarded (§1 item 2) |
+| **floors_count** | TINYINT UNSIGNED | yes | | **[R3]** residential only (villa) |
+| **frontage_width_m** | DECIMAL(6,2) | yes | | **[R3]** commercial only |
+| **utilities** | JSON | yes | | **[R3]** commercial only: `{electricity, water, bathroom}` booleans |
+| **allowed_activity** | VARCHAR(150) | yes | | **[R3]** commercial only |
 | deleted_at | TIMESTAMP | yes | | |
 
 Indexes: (property_id,status), (bedrooms), (bathrooms).
+**Stage R:** one hidden unit per property (name `Main`), created and archived with the property; the API has no unit create/archive/restore routes. `rental_mode` is set by the rent listing (create, or edit before the first submission) and cannot change while a place has an open booking or rental (`409 conflict`). A commercial unit refuses bedrooms/furnishing/max_occupants/floors_count; a residential unit refuses the shop fields.
 
 ### amenities, property_amenities, unit_amenities [done]
 `amenities`: `key` UNIQUE, `name`, `name_translations` JSON null, `icon` VARCHAR(50) null, `category` VARCHAR(50) null, `sort_order`, `is_active`.
@@ -197,49 +198,57 @@ Pivots: `property_amenities(property_id, amenity_id)` and `unit_amenities(unit_i
 | area_sqm | DECIMAL(8,2) | yes | | |
 | furnishing | ENUM('unfurnished','partially_furnished','furnished') | yes | | |
 | description | TEXT | yes | | |
+| **price_amount** | DECIMAL(14,3) | yes | | **[R3, D93]** monthly price on a per-room listing; a room without a price is not bookable |
 | status | ENUM('active','archived') | no | 'active' | |
 | deleted_at | TIMESTAMP | yes | | administrative removal |
 
-Index: (unit_id,status). A room is *rentable* only when its unit is `per_room`; in other modes it is descriptive.
+Index: (unit_id,status). A room is *rentable* only when its unit is `per_room`; in other modes it is descriptive. Rooms and beds can be added only when the property type `allows_room_rental` (`422 rental_mode_conflict`). The per-place listing's `price_amount` follows the lowest active place price.
 
 ### beds [in progress, C, #23]
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | room_id | BIGINT UNSIGNED | no | | FK rooms, Del RESTRICT |
 | label | VARCHAR(50) | no | | e.g. "Bed A"; UNIQUE (room_id, label) |
+| **price_amount** | DECIMAL(14,3) | yes | | **[R3, D93]** monthly price on a per-bed listing |
 | status | ENUM('active','archived') | no | 'active' | |
 | deleted_at | TIMESTAMP | yes | | |
 
 Index: (room_id,status). Capacity is always 1. A bed is *rentable* only when its unit is `per_bed`.
 
-### rental_listings [implemented, 3d.4, #10; migration/rollback commands owner-confirmed]
+### rental_listings [implemented, 3d.4, #10] + [Stage R R3: restructured, D93/D101–D103]
+The table keeps its name; a row is a **listing** (sale or rent offer) on a property's hidden unit. Migration `2026_12_27_100400_restructure_rental_listings_for_stage_r` (rolls back on MySQL 8 and SQLite).
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
-| unit_id | BIGINT UNSIGNED | no | | FK property_units, RESTRICT. The unit that contains the rentable (equals `rentable_id` when `rentable_type = 'unit'`); used for joins |
-| rentable_type | ENUM('unit','room','bed') | no | | must match `property_units.rental_mode` |
-| rentable_id | BIGINT UNSIGNED | no | | polymorphic, **no FK** (rows are archived, not deleted; integrity by service) |
+| unit_id | BIGINT UNSIGNED | no | | FK property_units, RESTRICT (the property's hidden unit) |
+| **purpose** | ENUM('sale','rent') | no | 'rent' | **[R3]** |
+| **audience** | ENUM('family','student','commercial') | yes | | **[R3]** rent only; residential → family/student, commercial → commercial |
 | created_by | BIGINT UNSIGNED | no | | FK users, RESTRICT |
 | title | VARCHAR(190) | no | | |
-| slug | VARCHAR(220) | no | | UNIQUE |
+| slug | VARCHAR(220) | no | | UNIQUE; `slug(title)-purpose-unitId` |
 | description | TEXT | yes | | |
-| price_amount | DECIMAL(14,3) | no | | > 0 |
+| price_amount | DECIMAL(14,3) | no | | sale price, monthly rent, or for per-room/per-bed the lowest place price |
 | currency_code | CHAR(3) | no | | FK currencies |
-| rental_period | ENUM('daily','weekly','monthly','yearly') | no | | restricted by setting `rental.allowed_periods` |
-| deposit_amount | DECIMAL(14,3) | yes | | same currency |
-| available_from / available_until | DATE | yes | | until ≥ from |
-| status | ENUM('draft','pending_review','published','rejected','paused','archived') | no | 'draft' | |
-| active_unit_id | BIGINT UNSIGNED | yes | | STORED generated, UNIQUE |
-| active_room_id | BIGINT UNSIGNED | yes | | STORED generated, UNIQUE |
-| active_bed_id | BIGINT UNSIGNED | yes | | STORED generated, UNIQUE |
+| **price_negotiable** | BOOL | no | 0 | **[R3]** sale only |
+| **payment_method** | ENUM('cash','installments','both') | yes | | **[R3]** sale only |
+| **installment_details** | TEXT | yes | | **[R3]** sale only, free text |
+| deposit_amount | DECIMAL(14,3) | yes | | rent only |
+| **min_duration_months** | TINYINT UNSIGNED | yes | | **[R3]** rent only |
+| **included_utilities** | JSON | yes | | **[R3]** rent only: subset of electricity, water, gas, internet |
+| available_from / available_until | DATE | yes | | rent only; until ≥ from |
+| status | ENUM('draft','pending_review','published','rejected','paused','expired','closed','archived') | no | 'draft' | **[R3]** adds `expired`, `closed` |
+| **expires_at** | TIMESTAMP | yes | | **[R3]** set on publish by the plan quota hook (R5); null until then |
+| **edited_needs_review** | BOOL | no | 0 | **[R3, D103]** a published/paused listing edited outside price/availability; cleared by the admin |
+| **edited_at** | TIMESTAMP | yes | | **[R3]** last reviewed-field edit (also edits of an expired listing) |
+| active_sale_unit_id / active_rent_unit_id | BIGINT UNSIGNED | yes | | **[R3]** generated (STORED on MySQL, VIRTUAL on SQLite), each UNIQUE |
 | submitted_at, published_at, archived_at | TIMESTAMP | yes | | |
 | reviewed_by | BIGINT UNSIGNED | yes | | FK users |
 | reviewed_at | TIMESTAMP | yes | | |
 | rejection_reason | TEXT | yes | | shown to the owner |
 
-Generated columns (same shape for room and bed):
-`active_unit_id BIGINT UNSIGNED GENERATED ALWAYS AS (CASE WHEN status IN ('draft','pending_review','published','paused') AND rentable_type = 'unit' THEN rentable_id ELSE NULL END) STORED, UNIQUE`.
-Search indexes: (status, published_at), (status, rental_period, price_amount), (unit_id), (currency_code), (rentable_type, rentable_id). Location/bedroom filters join `property_units`→`properties` using indexes above. If profiling later shows joins are the bottleneck, add a denormalized read table or a search engine (documented trigger, not MVP).
-Submit rules (service): property `approved` and `active`; unit/room/bed `active`; rentable type matches `rental_mode`; ≥1 image; required fields present.
+Removed in R3: `rentable_type`, `rentable_id`, `rental_period` (rent is monthly only), `active_unit_id`, `active_room_id`, `active_bed_id`. The rental mode lives on `property_units.rental_mode`; bookings and rentals keep their own `rentable_type/rentable_id` (the chosen unit, room or bed).
+Generated column: `active_rent_unit_id = CASE WHEN status IN ('draft','pending_review','published','paused','expired') AND purpose = 'rent' THEN unit_id END` (same for sale) → at most one open sale and one open rent listing per property (D102).
+Indexes: (status, published_at), (status, purpose, price_amount), (status, edited_needs_review), (unit_id), (currency_code).
+Submit/resume/renew rules (service): property and unit `active`; the purpose/audience/mode combination allowed by the property type; ≥1 image; active currency; per-room/per-bed needs ≥1 active priced place; plan quota hook (R5).
 
 ### property_images [done]
 | Column | Type | Null | Notes |
@@ -340,7 +349,7 @@ Laravel's standard `notifications` table (UUID PK, `type`, `notifiable_type/id`,
 
 ### status_histories [implemented, 3d, #15; migration/rollback commands owner-confirmed]
 `subject_type`, `subject_id` · `from_status` VARCHAR(30) null · `to_status` VARCHAR(30) · `actor_id` FK users null (null = system, e.g. expiry job) · `note` VARCHAR(500) null · `created_at`. Index (subject_type, subject_id, created_at). Append-only.
-Subject types (morph aliases): `listing`, `booking`, `rental`, `rent_payment`, `commission`, `refund`, `property` (the `status` column), `property_approval` (the `approval_status` column), `user`, `maintenance_request`, `support_case`, `review`, `verification_request`, `appointment`.
+Subject types (morph aliases): `listing`, `booking`, `rental`, `rent_payment`, `commission`, `refund`, `property` (the `status` column), `property_approval` (historic rows only; the column was dropped in Stage R R3), `user`, `maintenance_request`, `support_case`, `review`, `verification_request`, `appointment`.
 
 ### audit_logs [implemented; migration/rollback commands owner-confirmed, 3d, #18b]
 `actor_id` FK null · `action` VARCHAR(100) (e.g. `listing.approved`) · `auditable_type` VARCHAR(255) null · `auditable_id` VARCHAR(64) null (string so models with non-numeric keys, e.g. currency codes, can be audited) · `old_values`, `new_values` JSON null · `ip_address` VARCHAR(45) · `user_agent` VARCHAR(255) · `request_id` CHAR(36) · `created_at`. Indexes: (actor_id,created_at), (action,created_at), (auditable_type,auditable_id). Append-only; never updated or deleted by the app. Never store passwords/tokens in values.
@@ -611,7 +620,7 @@ Editing a published listing: changes to price, period, availability dates, descr
 
 ### 4.7 Property approval, derived property status, availability
 **Approval:** `pending → approved | rejected` (`properties.approve`; rejection needs a reason) · `rejected → pending` (owner resubmits after editing) · `approved → rejected` (revocation with reason; system-pauses non-terminal listings) · `approved → pending` only if `property.reedit_requires_review` is on and a sensitive field changed (Q30). History uses `subject_type = property_approval`.
-**Derived property status** (the client's six values; never stored): archived → **Inactive**; else `approval_status = pending` → **Pending**; `rejected` → **Rejected**; `approved` and at least one Available rentable → **Available**; `approved` and none → **Rented**.
+**Derived property status** (never stored; Stage R R3): archived → **Inactive**; else at least one Available rentable → **Available**; none → **Rented**. (Pending/Rejected came from the dropped property approval, D103.)
 **Rentable state:** Occupied (rental `active`) · Reserved (rental `upcoming`) · Available (neither; rentable, unit, property active; property approved). **Unit state:** `whole_unit` = its own state; `per_room`/`per_bed` = Available if ≥1 rentable Available, else Reserved if any Reserved, else Occupied; counts are returned (`rentables_total/available/reserved/occupied`, `occupants`, `capacity`).
 
 ### 4.8 User status (D36)
@@ -660,7 +669,7 @@ Editing a published listing: changes to price, period, availability dates, descr
 
 ## 7. Index summary for common queries
 Public search: `rental_listings (status, published_at)`, `(status, rental_period, price_amount)`, `(rentable_type, rentable_id)`; `property_units (bedrooms)`, `(bathrooms)`; `properties (location_id)`, `(latitude, longitude)`, `(is_featured)`; amenity filter via pivot PKs plus reverse index `(amenity_id, property_id)` / `(amenity_id, unit_id)`.
-Dashboards: `bookings (tenant_id,status,created_at)`, `(rental_listing_id,status)`; `rentals (owner_id,status)`, `(student_id,status)`, `(status,start_date/end_date)`; `rent_payments (status,due_date)`; `commissions (status,due_date)`; `properties (landlord_id,status)`, `(approval_status,status)`; `favorites (user_id)`; `messages (conversation_id,id)`.
+Dashboards: `bookings (tenant_id,status,created_at)`, `(rental_listing_id,status)`; `rentals (owner_id,status)`, `(student_id,status)`, `(status,start_date/end_date)`; `rent_payments (status,due_date)`; `commissions (status,due_date)`; `properties (landlord_id,status)`; `favorites (user_id)`; `messages (conversation_id,id)`.
 Admin queues: `maintenance_requests (status,created_at)`, `support_cases (type,status,created_at)`, `abuse_reports (status,created_at)`, `verification_requests (status,created_at)`.
 Analytics are live aggregate queries over these indexes plus a short cache (D53); add a snapshot table only after profiling.
 

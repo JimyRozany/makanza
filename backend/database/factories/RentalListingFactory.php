@@ -24,8 +24,8 @@ class RentalListingFactory extends Factory
     {
         return [
             'unit_id' => PropertyUnit::factory(),
-            'rentable_type' => 'unit',
-            'rentable_id' => fn (array $attributes): int => $attributes['unit_id'],
+            'purpose' => 'rent',
+            'audience' => 'student',
             'created_by' => User::factory(),
             'title' => fake()->sentence(4),
             'slug' => fn (array $attributes): string => Str::slug($attributes['title']).'-'.Str::lower(Str::random(8)),
@@ -35,11 +35,17 @@ class RentalListingFactory extends Factory
                 ['code' => 'EGP'],
                 ['name' => 'Egyptian Pound', 'symbol' => 'E£', 'minor_unit' => 2, 'is_active' => true],
             )->code,
-            'rental_period' => 'monthly',
+
             'deposit_amount' => null,
             'available_from' => null,
             'available_until' => null,
             'status' => RentalListingStatus::Draft,
         ];
+    }
+
+    /** Stage R D101: a sale offer (no audience, no rent fields). */
+    public function forSale(): static
+    {
+        return $this->state(['purpose' => 'sale', 'audience' => null, 'price_amount' => '2500000.000']);
     }
 }

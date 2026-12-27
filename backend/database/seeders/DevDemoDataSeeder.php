@@ -6,7 +6,6 @@ use App\Enums\AppointmentStatus;
 use App\Enums\BookingStatus;
 use App\Enums\CommissionStatus;
 use App\Enums\LandlordVerificationStatus;
-use App\Enums\PropertyApprovalStatus;
 use App\Enums\RefundStatus;
 use App\Enums\RentalListingStatus;
 use App\Enums\RentalMode;
@@ -103,6 +102,7 @@ class DevDemoDataSeeder extends Seeder
                 if (! $disk->exists($image->path) && ! $disk->put($image->path, $this->demoCoverImage($property->id))) {
                     throw new \RuntimeException("Could not restore the demo cover image for property {$property->id}.");
                 }
+
                 continue;
             }
 
@@ -251,6 +251,8 @@ class DevDemoDataSeeder extends Seeder
     }
 
     /**
+     * Stage R D101/D102: one property = one hidden unit; listings are sale or rent offers on it.
+     *
      * @param  array<string, User>  $u
      * @return array<string, RentalListing>
      */
@@ -259,58 +261,68 @@ class DevDemoDataSeeder extends Seeder
         $type = fn (string $key): int => (int) PropertyType::query()->where('key', $key)->value('id');
         $loc = fn (string $slug): int => (int) Location::query()->where('slug', $slug)->value('id');
 
-        $make = function (User $owner, string $typeKey, string $locSlug, string $title, float $lat, float $lng, PropertyApprovalStatus $approval = PropertyApprovalStatus::Approved) use ($type, $loc): Property {
-            return Property::factory()->ownedBy($owner)->create([
+        /** @param array<string, mixed> $specs */
+        $make = function (User $owner, string $typeKey, string $locSlug, string $title, float $lat, float $lng, array $specs = []) use ($type, $loc): PropertyUnit {
+            $property = Property::factory()->ownedBy($owner)->create([
                 'property_type_id' => $type($typeKey), 'location_id' => $loc($locSlug), 'title' => $title,
-                'description' => "$title — close to universities, transport and shops.", 'address_line' => fake()->streetAddress(),
-                'latitude' => $lat, 'longitude' => $lng, 'approval_status' => $approval,
+                'description' => "$title — close to transport, services and shops.", 'address_line' => fake()->streetAddress(),
+                'latitude' => $lat, 'longitude' => $lng,
+            ]);
+
+            return PropertyUnit::factory()->create($specs + [
+                'property_id' => $property->id, 'name' => 'Main', 'bedrooms' => 2, 'bathrooms' => 1, 'area_sqm' => 90,
+                'floor' => random_int(1, 6), 'rental_mode' => RentalMode::WholeUnit, 'furnishing' => 'furnished', 'max_occupants' => 4,
             ]);
         };
-        $unit = fn (Property $p, string $name, int $beds, RentalMode $mode = RentalMode::WholeUnit, string $furnishing = 'furnished'): PropertyUnit => PropertyUnit::factory()->create([
-            'property_id' => $p->id, 'name' => $name, 'bedrooms' => $beds, 'bathrooms' => 1, 'area_sqm' => 40 + $beds * 20,
-            'floor' => random_int(1, 6), 'rental_mode' => $mode, 'max_occupants' => max(1, $beds * 2),
-        ]);
-        $list = function (PropertyUnit $unit, User $owner, string $title, string $price, RentalListingStatus $status, string $rentableType = 'unit', ?int $rentableId = null, ?string $deposit = null) {
-            return RentalListing::factory()->create([
-                'unit_id' => $unit->id, 'rentable_type' => $rentableType, 'rentable_id' => $rentableId ?? $unit->id,
-                'created_by' => $owner->id, 'title' => $title, 'slug' => Str::slug($title).'-'.Str::lower(Str::random(6)),
-                'description' => "$title. Utilities negotiable, students welcome.", 'price_amount' => $price, 'deposit_amount' => $deposit,
-                'currency_code' => 'EGP', 'rental_period' => 'monthly', 'status' => $status,
-                'available_from' => now()->toDateString(),
+        /** @param array<string, mixed> $extra */
+        $list = function (PropertyUnit $unit, User $owner, string $title, string $price, RentalListingStatus $status, string $purpose = 'rent', ?string $audience = 'family', array $extra = []) {
+            $rent = $purpose === 'rent';
+
+            return RentalListing::factory()->create($extra + [
+                'unit_id' => $unit->id, 'purpose' => $purpose, 'audience' => $rent ? $audience : null,
+                'created_by' => $owner->id, 'title' => $title, 'slug' => Str::slug($title).'-'.$purpose.'-'.$unit->id,
+                'description' => "$title. Contact the owner for details.", 'price_amount' => $price,
+                'currency_code' => 'EGP', 'status' => $status,
+                'min_duration_months' => $rent ? 6 : null,
+                'available_from' => $rent ? now()->toDateString() : null,
                 'submitted_at' => $status === RentalListingStatus::Draft ? null : now(),
-                'published_at' => $status === RentalListingStatus::Published || $status === RentalListingStatus::Paused ? now() : null,
+                'published_at' => in_array($status, [RentalListingStatus::Published, RentalListingStatus::Paused], true) ? now() : null,
             ]);
         };
 
-        $maadi = $make($u['landlord'], 'apartment', 'maadi', 'Maadi Student Apartments', 29.9602, 31.2569);
-        $nasr = $make($u['landlord'], 'studio', 'nasr-city', 'Nasr City Studios', 30.0561, 31.3301);
-        $dokki = $make($u['landlord2'], 'apartment', 'dokki', 'Dokki Shared Flats', 30.0384, 31.2118);
-        $faiyum = $make($u['landlord2'], 'apartment', 'faiyum', 'Faiyum University Residence', 29.3084, 30.8428);
-        $pending = $make($u['landlord2'], 'studio', 'maadi', 'Maadi New Studio (awaiting approval)', 29.9650, 31.2600, PropertyApprovalStatus::Pending);
+        $maadiA = $make($u['landlord'], 'apartment', 'maadi', 'Maadi Garden Apartment', 29.9602, 31.2569, ['bedrooms' => 2, 'area_sqm' => 110]);
+        $maadiB = $make($u['landlord'], 'apartment', 'maadi', 'Maadi Family Flat', 29.9611, 31.2581, ['bedrooms' => 3, 'area_sqm' => 140]);
+        $nasrC = $make($u['landlord'], 'studio', 'nasr-city', 'Nasr City Studio 1', 30.0561, 31.3301, ['bedrooms' => 0, 'area_sqm' => 45, 'max_occupants' => 2]);
+        $nasrD = $make($u['landlord'], 'studio', 'nasr-city', 'Nasr City Studio 2', 30.0570, 31.3310, ['bedrooms' => 0, 'area_sqm' => 42, 'max_occupants' => 2]);
+        $saleApt = $make($u['landlord'], 'apartment', 'nasr-city', 'Nasr City Apartment for Sale', 30.0590, 31.3350, ['bedrooms' => 3, 'area_sqm' => 160, 'furnishing' => 'unfurnished']);
+        $shared = $make($u['landlord2'], 'apartment', 'dokki', 'Dokki Shared Flat', 30.0384, 31.2118, ['bedrooms' => 3, 'rental_mode' => RentalMode::PerRoom, 'max_occupants' => 4]);
+        $bedFlat = $make($u['landlord2'], 'apartment', 'dokki', 'Dokki Student Beds', 30.0390, 31.2125, ['bedrooms' => 2, 'rental_mode' => RentalMode::PerBed, 'max_occupants' => 6]);
+        $faiyum = $make($u['landlord2'], 'apartment', 'faiyum', 'Faiyum University Residence', 29.3084, 30.8428, ['bedrooms' => 2]);
+        $villa = $make($u['landlord2'], 'villa', 'giza', 'Giza Standalone Villa', 30.0131, 31.2089, ['bedrooms' => 5, 'bathrooms' => 3, 'area_sqm' => 350, 'floors_count' => 2]);
+        $shop = $make($u['landlord2'], 'shop', 'dokki', 'Dokki Street Shop', 30.0378, 31.2101, [
+            'bedrooms' => 0, 'furnishing' => null, 'max_occupants' => null, 'floor' => 0, 'area_sqm' => 60,
+            'frontage_width_m' => 6.5, 'utilities' => ['electricity' => true, 'water' => true, 'bathroom' => true], 'allowed_activity' => 'Retail, pharmacy or café',
+        ]);
 
-        $unitA = $unit($maadi, 'Apartment A', 2);
-        $unitB = $unit($maadi, 'Apartment B', 3);
-        $unitC = $unit($nasr, 'Studio 1', 0);
-        $unitD = $unit($nasr, 'Studio 2', 0);
-        $shared = $unit($dokki, 'Shared flat 1', 3, RentalMode::PerRoom);
-        $bedFlat = $unit($dokki, 'Bed flat 1', 2, RentalMode::PerBed);
-        $unitF = $unit($faiyum, 'Residence 1', 2);
-        $unitP = $unit($pending, 'Studio P1', 0);
-
-        $roomA = Room::factory()->create(['unit_id' => $shared->id, 'name' => 'Room A', 'capacity' => 2]);
-        Room::factory()->create(['unit_id' => $shared->id, 'name' => 'Room B', 'capacity' => 1]);
+        Room::factory()->create(['unit_id' => $shared->id, 'name' => 'Room A', 'capacity' => 2, 'price_amount' => '3800']);
+        Room::factory()->create(['unit_id' => $shared->id, 'name' => 'Room B', 'capacity' => 1, 'price_amount' => '3500']);
         $bedRoom = Room::factory()->create(['unit_id' => $bedFlat->id, 'name' => 'Bedroom 1', 'capacity' => 3]);
-        $beds = collect(['Bed 1', 'Bed 2', 'Bed 3'])->map(fn (string $label) => Bed::factory()->create(['room_id' => $bedRoom->id, 'label' => $label]));
+        foreach (['Bed 1' => '1600', 'Bed 2' => '1600', 'Bed 3' => '1500'] as $label => $price) {
+            Bed::factory()->create(['room_id' => $bedRoom->id, 'label' => $label, 'price_amount' => $price]);
+        }
 
         return [
-            'maadiA' => $list($unitA, $u['landlord'], 'Bright 2-bedroom apartment in Maadi', '9500', RentalListingStatus::Published, deposit: '9500'),
-            'maadiB' => $list($unitB, $u['landlord'], 'Spacious 3-bedroom flat in Maadi', '13000', RentalListingStatus::Published, deposit: '13000'),
-            'nasrC' => $list($unitC, $u['landlord'], 'Furnished studio near Ain Shams', '5500', RentalListingStatus::Published),
-            'nasrD' => $list($unitD, $u['landlord'], 'Cozy studio in Nasr City (draft)', '5200', RentalListingStatus::Draft),
-            'room' => $list($shared, $u['landlord2'], 'Private room in Dokki shared flat', '3800', RentalListingStatus::Published, 'room', $roomA->id),
-            'bed' => $list($bedFlat, $u['landlord2'], 'Bed in shared room, Dokki', '1600', RentalListingStatus::Published, 'bed', $beds[0]->id),
-            'faiyum' => $list($unitF, $u['landlord2'], 'Apartment next to Fayoum University', '4200', RentalListingStatus::Published),
-            'pendingListing' => $list($unitP, $u['landlord2'], 'New Maadi studio (pending review)', '6000', RentalListingStatus::PendingReview),
+            'maadiA' => $list($maadiA, $u['landlord'], 'Bright 2-bedroom apartment in Maadi', '9500', RentalListingStatus::Published, extra: ['deposit_amount' => '9500', 'included_utilities' => ['water']]),
+            'maadiB' => $list($maadiB, $u['landlord'], 'Spacious 3-bedroom family flat in Maadi', '13000', RentalListingStatus::Published, extra: ['deposit_amount' => '13000']),
+            'nasrC' => $list($nasrC, $u['landlord'], 'Furnished studio near Ain Shams', '5500', RentalListingStatus::Published, audience: 'student', extra: ['included_utilities' => ['electricity', 'water', 'internet']]),
+            'nasrD' => $list($nasrD, $u['landlord'], 'Cozy studio in Nasr City (draft)', '5200', RentalListingStatus::Draft),
+            'saleApt' => $list($saleApt, $u['landlord'], '3-bedroom apartment for sale in Nasr City', '2750000', RentalListingStatus::Published, 'sale', extra: ['price_negotiable' => true, 'payment_method' => 'both', 'installment_details' => '30% down payment, the rest over 3 years.']),
+            'room' => $list($shared, $u['landlord2'], 'Private rooms in Dokki shared flat', '3500', RentalListingStatus::Published, audience: 'student'),
+            'bed' => $list($bedFlat, $u['landlord2'], 'Beds for students in Dokki', '1500', RentalListingStatus::Published, audience: 'student'),
+            'faiyum' => $list($faiyum, $u['landlord2'], 'Apartment next to Fayoum University', '4200', RentalListingStatus::Published, audience: 'student'),
+            'villa' => $list($villa, $u['landlord2'], 'Standalone villa in Giza (pending review)', '6500000', RentalListingStatus::PendingReview, 'sale', extra: ['payment_method' => 'cash']),
+            'shopRent' => $list($shop, $u['landlord2'], 'Street shop for rent in Dokki', '15000', RentalListingStatus::Published, audience: 'commercial', extra: ['deposit_amount' => '30000', 'min_duration_months' => 12]),
+            'shopSale' => $list($shop, $u['landlord2'], 'Street shop for sale in Dokki', '3200000', RentalListingStatus::Published, 'sale', extra: ['price_negotiable' => false, 'payment_method' => 'cash']),
         ];
     }
 
@@ -334,7 +346,7 @@ class DevDemoDataSeeder extends Seeder
             'responded_by' => $u['landlord2']->id, 'responded_at' => now()->subDays(3), 'response_note' => 'Already reserved.',
         ]);
         Booking::factory()->create([
-            'rental_listing_id' => $l['room']->id, 'rentable_type' => 'room', 'rentable_id' => $l['room']->rentable_id, 'tenant_id' => $u['tenant3']->id,
+            'rental_listing_id' => $l['room']->id, 'rentable_type' => 'room', 'rentable_id' => $this->firstRoomId($l['room']), 'tenant_id' => $u['tenant3']->id,
             'status' => BookingStatus::Cancelled, 'cancelled_by' => $u['tenant3']->id, 'cancelled_at' => now()->subDays(2), 'cancel_reason_code' => 'changed_mind',
         ]);
 
@@ -361,7 +373,7 @@ class DevDemoDataSeeder extends Seeder
 
         // A second rental that has already ended, for history views.
         $endedBooking = Booking::factory()->create([
-            'rental_listing_id' => $l['room']->id, 'rentable_type' => 'room', 'rentable_id' => $l['room']->rentable_id, 'tenant_id' => $u['tenant4']->id,
+            'rental_listing_id' => $l['room']->id, 'rentable_type' => 'room', 'rentable_id' => $this->firstRoomId($l['room']), 'tenant_id' => $u['tenant4']->id,
             'status' => BookingStatus::Completed, 'completed_by' => $u['landlord2']->id, 'completed_at' => now()->subYear(),
         ]);
         Rental::factory()->create([
@@ -398,5 +410,10 @@ class DevDemoDataSeeder extends Seeder
         $notifier->send($tenant, 'viewing.proposed', 'Viewing proposed', 'Your viewing request was sent to the owner.', []);
         $notifier->send($tenant, 'payment.overdue', 'Rent overdue', 'Your rent for last month is overdue.', ['rental_id' => $rental->id]);
         $notifier->send($u['tenant2'], 'booking.accepted', 'Booking accepted', 'Your booking request was accepted.', ['booking_id' => $accepted->id]);
+    }
+
+    private function firstRoomId(RentalListing $listing): int
+    {
+        return (int) Room::query()->where('unit_id', $listing->unit_id)->orderBy('id')->value('id');
     }
 }

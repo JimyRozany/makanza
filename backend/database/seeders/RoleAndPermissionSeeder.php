@@ -38,7 +38,6 @@ class RoleAndPermissionSeeder extends Seeder
             'audit_logs.view',
             'roles.manage',
             'properties.manage',
-            'properties.approve',
             'properties.feature',
             'properties.verify',
             'units.manage',
@@ -120,7 +119,7 @@ class RoleAndPermissionSeeder extends Seeder
                 'occupancy.view', 'contracts.view', 'payments.view', 'maintenance.view_all', 'maintenance.manage', 'maintenance.assign',
                 'tickets.view', 'tickets.manage', 'complaints.view', 'complaints.manage', 'disputes.view', 'disputes.manage', 'support.assign', 'alerts.receive', 'contact_messages.manage',
             ],
-            'moderator' => ['dashboard.view', 'users.view', 'properties.view_all', 'properties.approve', 'properties.verify', 'users.verify', 'listings.view_all', 'listings.moderate', 'reviews.view', 'reviews.moderate', 'alerts.receive'],
+            'moderator' => ['dashboard.view', 'users.view', 'properties.view_all', 'properties.verify', 'users.verify', 'listings.view_all', 'listings.moderate', 'reviews.view', 'reviews.moderate', 'alerts.receive'],
             'finance' => [
                 'dashboard.view', 'dashboard.financial', 'bookings.view_all', 'requests.view_all', 'rentals.view_all',
                 'payments.view', 'payments.record', 'payments.record_platform', 'commissions.view',

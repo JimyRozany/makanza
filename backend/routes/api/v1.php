@@ -340,6 +340,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('reject', [AdminListingController::class, 'reject']);
             Route::post('suspend', [AdminListingController::class, 'suspend']);
             Route::post('restore', [AdminListingController::class, 'restore']);
+            Route::post('edit-reviewed', [AdminListingController::class, 'editReviewed']);
         });
 
         // 8.1 CMS administration
@@ -498,11 +499,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::delete('properties/{property}', [AdminPropertyController::class, 'destroy'])->whereNumber('property');
             Route::post('properties/{property}/restore', [AdminPropertyController::class, 'restore'])->whereNumber('property');
         });
-        Route::middleware('permission:properties.approve')->group(function () {
-            Route::post('properties/{property}/approve', [AdminPropertyController::class, 'approve'])->whereNumber('property');
-            Route::post('properties/{property}/reject', [AdminPropertyController::class, 'reject'])->whereNumber('property');
-            Route::post('properties/{property}/revoke', [AdminPropertyController::class, 'revoke'])->whereNumber('property');
-        });
         // 8.5 campaign analytics
         Route::get('marketing/campaigns/{campaign}/analytics', [AdminCampaignController::class, 'analytics'])->whereNumber('campaign')->middleware('permission:marketing_analytics.view');
         // 8.4 referrals (#43)
@@ -533,13 +529,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         });
         Route::prefix('properties/{landlordProperty}')->middleware(['permission:units.manage', 'throttle:writes'])->group(function () {
             Route::get('units', [AdminUnitController::class, 'index']);
-            Route::post('units', [AdminUnitController::class, 'store']);
         });
         Route::prefix('units/{landlordUnit}')->middleware(['permission:units.manage', 'throttle:writes'])->group(function () {
             Route::get('/', [AdminUnitController::class, 'show']);
             Route::match(['put', 'patch'], '/', [AdminUnitController::class, 'update']);
-            Route::delete('/', [AdminUnitController::class, 'destroy']);
-            Route::post('restore', [AdminUnitController::class, 'restore']);
             Route::get('rooms', [AdminRoomController::class, 'index']);
             Route::post('rooms', [AdminRoomController::class, 'store']);
         });
@@ -634,13 +627,13 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('listings/{landlordListing}/pause', [LandlordListingController::class, 'pause']);
         Route::post('listings/{landlordListing}/resume', [LandlordListingController::class, 'resume'])->middleware('advertiser.verified');
         Route::post('listings/{landlordListing}/archive', [LandlordListingController::class, 'archive']);
+        Route::post('listings/{landlordListing}/renew', [LandlordListingController::class, 'renew'])->middleware('advertiser.verified');
+        Route::post('listings/{landlordListing}/close', [LandlordListingController::class, 'close']);
 
         Route::apiResource('properties', LandlordPropertyController::class)
             ->parameters(['properties' => 'landlordProperty']);
         Route::post('properties/{landlordProperty}/restore', [LandlordPropertyController::class, 'restore']);
-        Route::post('properties/{landlordProperty}/resubmit', [LandlordPropertyController::class, 'resubmit']);
         Route::get('properties/{landlordProperty}/units', [LandlordUnitController::class, 'index']);
-        Route::post('properties/{landlordProperty}/units', [LandlordUnitController::class, 'store']);
         Route::get('units/{landlordUnit}/rooms', [LandlordRoomController::class, 'index']);
         Route::post('units/{landlordUnit}/rooms', [LandlordRoomController::class, 'store']);
         Route::get('rooms/{landlordRoom}', [LandlordRoomController::class, 'show']);
@@ -664,8 +657,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
         Route::get('units/{landlordUnit}', [LandlordUnitController::class, 'show']);
         Route::match(['put', 'patch'], 'units/{landlordUnit}', [LandlordUnitController::class, 'update']);
-        Route::delete('units/{landlordUnit}', [LandlordUnitController::class, 'destroy']);
-        Route::post('units/{landlordUnit}/restore', [LandlordUnitController::class, 'restore']);
     });
 
     Route::prefix('tenant')->middleware(['role:tenant'])->group(function () {

@@ -64,10 +64,8 @@ test('an approved active property is available while it has a free place and ren
     expect($whole->refresh()->display_status)->toBe('available');
 });
 
-test('archived, pending and rejected properties keep their display status (BE-4)', function () {
-    expect(Property::factory()->archived()->create()->display_status)->toBe('inactive')
-        ->and(Property::factory()->pending()->create()->display_status)->toBe('pending')
-        ->and(Property::factory()->rejected()->create()->display_status)->toBe('rejected');
+test('archived properties are inactive; there is no approval status since Stage R (D103)', function () {
+    expect(Property::factory()->archived()->create()->display_status)->toBe('inactive');
 });
 
 test('the admin display_status filter matches the available and rented rule (BE-4)', function () {
@@ -78,7 +76,7 @@ test('the admin display_status filter matches the available and rented rule (BE-
     $takenUnit = PropertyUnit::factory()->create(['property_id' => $taken->id, 'rental_mode' => RentalMode::WholeUnit]);
     rentPlace($takenUnit, 'unit', $takenUnit->id, RentalStatus::Active);
 
-    Property::factory()->pending()->create();
+    Property::factory()->archived()->create();
 
     Sanctum::actingAs(userWithRole('platform_owner'));
 

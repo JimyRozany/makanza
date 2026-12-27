@@ -38,7 +38,9 @@ class RoomController extends Controller
     {
         $this->authorize('manage', $landlordUnit);
         $this->ensureWritableUnit($landlordUnit);
+        $this->ensureRoomRentalAllowed($landlordUnit);
         $room = $landlordUnit->rooms()->create($request->validated() + ['status' => RecordStatus::Active]);
+        $this->syncPrice($landlordUnit);
 
         return (new RoomResource($room->refresh()))->response()->setStatusCode(201);
     }
@@ -58,6 +60,7 @@ class RoomController extends Controller
             throw new ApiException('room_archived', 'This room is archived. Restore it before changing it.', 422);
         }
         $landlordRoom->update($request->validated());
+        $this->syncPrice($landlordRoom->unit);
 
         return new RoomResource($landlordRoom->refresh());
     }
@@ -73,6 +76,7 @@ class RoomController extends Controller
             $workflow->assertCanArchiveRoom($room);
             $room->status = RecordStatus::Archived;
             $room->save();
+            $workflow->syncPlacePrice($room->unit);
         });
 
         return response()->noContent();
@@ -85,6 +89,7 @@ class RoomController extends Controller
         if ($landlordRoom->status === RecordStatus::Archived) {
             $landlordRoom->status = RecordStatus::Active;
             $landlordRoom->save();
+            $this->syncPrice($landlordRoom->unit);
         }
 
         return new RoomResource($landlordRoom->refresh());
@@ -98,5 +103,18 @@ class RoomController extends Controller
         if ($unit->isArchived()) {
             throw new ApiException('unit_archived', 'This unit is archived.', 422);
         }
+    }
+
+    /** Stage R D102: rooms and beds are rented separately only on a type that allows it (apartment, villa). */
+    private function ensureRoomRentalAllowed(PropertyUnit $unit): void
+    {
+        if (! $unit->property->propertyType?->allows_room_rental) {
+            throw new ApiException('rental_mode_conflict', 'This property type does not rent rooms or beds separately.', 422);
+        }
+    }
+
+    private function syncPrice(PropertyUnit $unit): void
+    {
+        app(ListingWorkflowService::class)->syncPlacePrice($unit);
     }
 }

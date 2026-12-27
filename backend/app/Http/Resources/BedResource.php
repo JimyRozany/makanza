@@ -22,6 +22,7 @@ class BedResource extends JsonResource
             'id' => $bed->id,
             'room_id' => $bed->room_id,
             'label' => $bed->label,
+            'price_amount' => $bed->price_amount,
             'status' => $bed->status->value,
             'created_at' => $bed->created_at?->toIso8601String(),
             'updated_at' => $bed->updated_at?->toIso8601String(),

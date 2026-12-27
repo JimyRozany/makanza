@@ -30,14 +30,11 @@ class SettingsRegistry
             'booking.require_verified_student' => ['group' => 'booking', 'type' => 'boolean', 'default' => false, 'rules' => ['required', 'boolean']],
             'booking.max_active_per_student' => ['group' => 'booking', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:1', 'max:100']],
 
-            'rental.allowed_periods' => ['group' => 'rental', 'type' => 'array', 'default' => null, 'rules' => ['nullable', 'array', 'list', 'min:1', 'max:4'], 'nested_rules' => ['*' => ['string', 'distinct', 'in:daily,weekly,monthly,yearly']]],
             'rental.min_duration' => ['group' => 'rental', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:1', 'max:3650']],
             'rental.max_duration' => ['group' => 'rental', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:1', 'max:3650']],
             'rental.overdue_grace_days' => ['group' => 'rental', 'type' => 'integer', 'default' => 0, 'rules' => ['required', 'integer', 'min:0', 'max:365']],
 
             'payment.methods' => ['group' => 'payment', 'type' => 'array', 'default' => null, 'rules' => ['nullable', 'array', 'list', 'max:10'], 'nested_rules' => ['*' => ['string', 'distinct', 'max:40']]],
-            'listing.reedit_requires_review' => ['group' => 'listing', 'type' => 'boolean', 'default' => false, 'rules' => ['required', 'boolean']],
-            'property.reedit_requires_review' => ['group' => 'property', 'type' => 'boolean', 'default' => false, 'rules' => ['required', 'boolean']],
             'nearby_place.categories' => ['group' => 'property', 'type' => 'array', 'default' => null, 'rules' => ['nullable', 'array', 'list', 'max:50'], 'nested_rules' => ['*' => ['string', 'distinct', 'max:50', 'regex:/^[a-z0-9_]+$/']]],
             'registration.requires_approval' => ['group' => 'registration', 'type' => 'boolean', 'default' => false, 'rules' => ['required', 'boolean']],
 

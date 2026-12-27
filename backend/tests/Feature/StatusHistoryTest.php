@@ -1,13 +1,15 @@
 <?php
 
-use App\Enums\PropertyApprovalStatus;
+use App\Enums\RentalListingStatus;
 use App\Enums\UserStatus;
 use App\Models\Property;
 use App\Models\PropertyUnit;
+use App\Models\RentalListing;
 use App\Models\StatusHistory;
 use App\Models\User;
-use App\Services\PropertyApprovalService;
+use App\Services\ListingWorkflowService;
 use App\Services\StatusHistoryRecorder;
+use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Support\Facades\Auth;
 
 test('status changes are recorded through the generic recorder with morph aliases', function () {
@@ -26,21 +28,27 @@ test('status changes are recorded through the generic recorder with morph aliase
         ->and($history->subject->is($user))->toBeTrue();
 });
 
-test('property approval histories use their dedicated morph alias and retain actor and reason', function () {
-    $actor = User::factory()->create();
-    $property = Property::factory()->pending()->create();
+test('listing histories use the listing morph alias and retain actor and reason', function () {
+    $this->seed(RoleAndPermissionSeeder::class);
+    $actor = userWithRole('platform_owner');
+    $property = Property::factory()->create();
+    $listing = RentalListing::factory()->create([
+        'unit_id' => PropertyUnit::factory()->create(['property_id' => $property->id])->id,
+        'created_by' => $property->landlord_id,
+        'status' => RentalListingStatus::PendingReview,
+    ]);
 
-    app(PropertyApprovalService::class)->reject($property, $actor, 'Missing documents');
+    app(ListingWorkflowService::class)->reject($listing, $actor, 'Missing documents');
 
     $history = StatusHistory::query()->sole();
-    expect($history->subject_type)->toBe('property_approval')
-        ->and($history->subject_id)->toBe($property->id)
-        ->and($history->from_status)->toBe(PropertyApprovalStatus::Pending->value)
-        ->and($history->to_status)->toBe(PropertyApprovalStatus::Rejected->value)
+    expect($history->subject_type)->toBe('listing')
+        ->and($history->subject_id)->toBe($listing->id)
+        ->and($history->from_status)->toBe(RentalListingStatus::PendingReview->value)
+        ->and($history->to_status)->toBe(RentalListingStatus::Rejected->value)
         ->and($history->actor_id)->toBe($actor->id)
         ->and($history->note)->toBe('Missing documents')
-        ->and($history->subject)->toBeInstanceOf(Property::class)
-        ->and($history->subject->is($property))->toBeTrue();
+        ->and($history->subject)->toBeInstanceOf(RentalListing::class)
+        ->and($history->subject->is($listing))->toBeTrue();
 });
 
 test('status history records cannot be updated or deleted', function () {

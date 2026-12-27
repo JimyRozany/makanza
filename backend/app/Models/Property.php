@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\PropertyApprovalStatus;
 use App\Enums\RecordStatus;
 use App\Enums\RentalMode;
 use App\Enums\RentalStatus;
@@ -34,10 +33,8 @@ class Property extends Model
     {
         return [
             'status' => RecordStatus::class,
-            'approval_status' => PropertyApprovalStatus::class,
             'hide_exact_address' => 'boolean',
             'is_featured' => 'boolean',
-            'approval_reviewed_at' => 'datetime',
             'featured_at' => 'datetime',
             'featured_until' => 'datetime',
         ];
@@ -67,6 +64,26 @@ class Property extends Model
     public function units(): HasMany
     {
         return $this->hasMany(PropertyUnit::class);
+    }
+
+    /** Stage R D110 (2): the hidden 1:1 unit that holds the specs and the listings. */
+    public function unit(): HasOne
+    {
+        return $this->hasOne(PropertyUnit::class)->oldestOfMany();
+    }
+
+    /** Latest ownership verification request; an approved one shows the "verified property" badge (D79, D103). */
+    public function latestOwnershipRequest(): HasOne
+    {
+        return $this->hasOne(VerificationRequest::class, 'subject_id')
+            ->where('subject_type', 'property')
+            ->where('type', 'property_ownership')
+            ->latestOfMany();
+    }
+
+    public function isVerified(): bool
+    {
+        return $this->latestOwnershipRequest?->status === 'approved';
     }
 
     public function images(): HasMany
@@ -99,12 +116,6 @@ class Property extends Model
     {
         if ($this->isArchived()) {
             return 'inactive';
-        }
-        if ($this->approval_status === PropertyApprovalStatus::Pending) {
-            return 'pending';
-        }
-        if ($this->approval_status === PropertyApprovalStatus::Rejected) {
-            return 'rejected';
         }
 
         return static::query()->whereKey($this->getKey())->withFreePlace()->exists() ? 'available' : 'rented';

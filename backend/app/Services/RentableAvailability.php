@@ -2,11 +2,15 @@
 
 namespace App\Services;
 
+use App\Enums\ListingPurpose;
+use App\Enums\RecordStatus;
+use App\Enums\RentalMode;
 use App\Enums\RentalStatus;
 use App\Models\Bed;
 use App\Models\PropertyUnit;
 use App\Models\Rental;
 use App\Models\RentalListing;
+use App\Models\Room;
 
 /** Derived availability: Occupied = active rental, Reserved = upcoming rental, else Available. */
 class RentableAvailability
@@ -31,9 +35,28 @@ class RentableAvailability
         return $this->state($rentableType, $rentableId) === 'available';
     }
 
+    /**
+     * Stage R: a sale listing is always available; a rent listing while its whole unit, or one of its active
+     * priced rooms/beds (D93), is free.
+     */
     public function listingIsAvailable(RentalListing $listing): bool
     {
-        return $this->isAvailable($listing->rentable_type, $listing->rentable_id);
+        if ($listing->purpose === ListingPurpose::Sale) {
+            return true;
+        }
+        $unit = $listing->unit()->first();
+        if ($unit === null) {
+            return false;
+        }
+
+        return match ($unit->rental_mode) {
+            RentalMode::PerRoom => Room::query()->where('unit_id', $unit->id)->where('status', RecordStatus::Active)->whereNotNull('price_amount')
+                ->pluck('id')->contains(fn (int $id): bool => $this->isAvailable('room', $id)),
+            RentalMode::PerBed => Bed::query()->where('status', RecordStatus::Active)->whereNotNull('price_amount')
+                ->whereHas('room', fn ($room) => $room->where('unit_id', $unit->id)->where('status', RecordStatus::Active))
+                ->pluck('id')->contains(fn (int $id): bool => $this->isAvailable('bed', $id)),
+            default => $this->isAvailable('unit', $unit->id),
+        };
     }
 
     /**

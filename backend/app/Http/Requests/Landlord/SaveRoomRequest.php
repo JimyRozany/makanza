@@ -31,6 +31,8 @@ class SaveRoomRequest extends FormRequest
             'area_sqm' => ['nullable', 'numeric', 'between:1,100000'],
             'furnishing' => ['nullable', Rule::enum(Furnishing::class)],
             'description' => ['nullable', 'string', 'max:5000'],
+            // Stage R D93: monthly price of this room on a per-room rent listing.
+            'price_amount' => ['nullable', 'string', 'regex:/^(?=.*[1-9])\d{1,11}(\.\d{1,3})?$/'],
         ];
     }
 }

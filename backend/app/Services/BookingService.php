@@ -3,6 +3,10 @@
 namespace App\Services;
 
 use App\Enums\BookingStatus;
+use App\Enums\ListingAudience;
+use App\Enums\ListingPurpose;
+use App\Enums\RecordStatus;
+use App\Enums\RentalMode;
 use App\Enums\RentalStatus;
 use App\Enums\StudentVerificationStatus;
 use App\Exceptions\ApiException;
@@ -17,6 +21,7 @@ use App\Support\SettingsRegistry;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class BookingService
 {
@@ -39,17 +44,21 @@ class BookingService
             return DB::transaction(function () use ($student, $data): Booking {
                 $listing = RentalListing::query()->lockForUpdate()->findOrFail($data['listing_id']);
 
+                if ($listing->purpose === ListingPurpose::Sale) {
+                    throw new ApiException('listing_not_rentable', 'A sale listing cannot be booked. Request a viewing or contact the owner.', 422);
+                }
                 if ($listing->status->value !== 'published') {
                     throw new ApiException('listing_unavailable', 'The listing is not available for booking.', 422);
                 }
                 if ((int) $listing->created_by === $student->id) {
                     throw new ApiException('listing_unavailable', 'You cannot book your own listing.', 422);
                 }
-                if (! $this->availability->isAvailable($listing->rentable_type, $listing->rentable_id)) {
-                    throw new ApiException('listing_unavailable', 'The rentable is reserved or occupied.', 422);
+                [$rentableType, $rentableId] = $this->resolvePlace($listing, isset($data['place_id']) ? (int) $data['place_id'] : null);
+                if (! $this->availability->isAvailable($rentableType, $rentableId)) {
+                    throw new ApiException('listing_unavailable', 'The place is reserved or occupied.', 422);
                 }
 
-                $this->assertStudentEligible($student);
+                $this->assertStudentEligible($student, $listing);
 
                 $moveIn = $data['desired_move_in'] ?? null;
                 if ($moveIn !== null) {
@@ -69,8 +78,8 @@ class BookingService
                 ]);
                 $booking->rental_listing_id = $listing->id;
                 $booking->tenant_id = $student->id;
-                $booking->rentable_type = $listing->rentable_type;
-                $booking->rentable_id = $listing->rentable_id;
+                $booking->rentable_type = $rentableType;
+                $booking->rentable_id = $rentableId;
                 $booking->status = BookingStatus::Pending;
                 $booking->expires_at = now()->addDays((int) $this->settings->value('booking.expiry_days'));
                 $booking->save();
@@ -183,9 +192,9 @@ class BookingService
                     'owner_id' => $property->landlord_id,
                     'start_date' => $startDate->toDateString(),
                     'end_date' => $endDate->toDateString(),
-                    'price_amount' => $listing->price_amount,
+                    'price_amount' => $this->placePrice($locked->rentable_type, $rentable) ?? $listing->price_amount,
                     'currency_code' => $listing->currency_code,
-                    'rental_period' => $listing->rental_period,
+                    'rental_period' => 'monthly',
                     'deposit_amount' => $listing->deposit_amount,
                     'status' => $status,
                     'activated_at' => $status === RentalStatus::Active ? now() : null,
@@ -201,7 +210,7 @@ class BookingService
                 $this->historyRecorder->record($rental, null, $status->value, $actor->id, 'Created from an accepted booking.', 'rental');
 
                 $this->cancelCompetingBookings($locked, $actor);
-                $this->listingWorkflow->systemPauseForRental($listing, $actor);
+                $this->listingWorkflow->afterRentalCreated($listing, $actor);
                 $this->schedule->generateForRental($rental);
                 $this->commissions->generateForRental($rental);
                 $this->referrals->onRentalEvent($rental, 'rental_created');
@@ -238,9 +247,11 @@ class BookingService
         return $count;
     }
 
-    private function assertStudentEligible(User $student): void
+    /** D110 (1): the student-profile rules apply to student-audience listings only. */
+    private function assertStudentEligible(User $student, RentalListing $listing): void
     {
-        if ((bool) $this->settings->value('booking.require_student_profile')) {
+        $forStudents = $listing->audience === ListingAudience::Student;
+        if ($forStudents && (bool) $this->settings->value('booking.require_student_profile')) {
             $profile = $student->studentProfile()->first();
             $requiredFields = $this->settings->value('student_profile.required_fields');
             if ($profile === null || ! $profile->isComplete(is_array($requiredFields) ? $requiredFields : null)) {
@@ -248,7 +259,7 @@ class BookingService
             }
         }
 
-        if ((bool) $this->settings->value('booking.require_verified_student')) {
+        if ($forStudents && (bool) $this->settings->value('booking.require_verified_student')) {
             $profile = $student->studentProfile()->first();
             if ($profile?->verification_status !== StudentVerificationStatus::Verified) {
                 throw new ApiException('student_not_verified', 'A verified student profile is required before booking.', 422);
@@ -261,24 +272,56 @@ class BookingService
         }
     }
 
+    /** Rent is monthly only (Stage R D101): durations are counted in months. */
     private function assertDurationAllowed(RentalListing $listing, CarbonImmutable $start, CarbonImmutable $end): void
     {
-        $days = (int) $start->diffInDays($end) + 1;
-        $periods = match ($listing->rental_period) {
-            'daily' => $days,
-            'weekly' => (int) ceil($days / 7),
-            'monthly' => (int) $start->diffInMonths($end) + 1,
-            'yearly' => (int) $start->diffInYears($end) + 1,
-            default => $days,
-        };
+        $months = (int) $start->diffInMonths($end) + 1;
         $min = $this->settings->value('rental.min_duration');
         $max = $this->settings->value('rental.max_duration');
-        if (is_int($min) && $periods < $min) {
+        if (is_int($min) && $months < $min) {
             throw new ApiException('invalid_duration', 'The rental duration is shorter than allowed.', 422);
         }
-        if (is_int($max) && $periods > $max) {
+        if (is_int($max) && $months > $max) {
             throw new ApiException('invalid_duration', 'The rental duration is longer than allowed.', 422);
         }
+    }
+
+    /**
+     * The place a booking takes: the unit for a whole-unit listing, or the chosen active, priced room/bed of the
+     * listing's unit for a per-room/per-bed listing (D93).
+     *
+     * @return array{0: string, 1: int}
+     */
+    private function resolvePlace(RentalListing $listing, ?int $placeId): array
+    {
+        $unit = $listing->unit;
+        $mode = $listing->rentalMode();
+        if ($mode === RentalMode::WholeUnit) {
+            if ($placeId !== null) {
+                throw ValidationException::withMessages(['place_id' => ['This listing rents the whole property.']]);
+            }
+
+            return ['unit', $unit->id];
+        }
+        if ($placeId === null) {
+            throw ValidationException::withMessages(['place_id' => ['Choose a room or bed.']]);
+        }
+        $exists = $mode === RentalMode::PerRoom
+            ? Room::query()->whereKey($placeId)->where('unit_id', $unit->id)->where('status', RecordStatus::Active)->whereNotNull('price_amount')->exists()
+            : Bed::query()->whereKey($placeId)->where('status', RecordStatus::Active)->whereNotNull('price_amount')
+                ->whereHas('room', fn ($room) => $room->where('unit_id', $unit->id)->where('status', RecordStatus::Active))->exists();
+        if (! $exists) {
+            throw ValidationException::withMessages(['place_id' => ['The selected place is not part of this listing.']]);
+        }
+
+        return [$mode === RentalMode::PerRoom ? 'room' : 'bed', $placeId];
+    }
+
+    private function placePrice(string $type, PropertyUnit|Room|Bed $rentable): ?string
+    {
+        return in_array($type, ['room', 'bed'], true) && ($rentable instanceof Room || $rentable instanceof Bed) && $rentable->price_amount !== null
+            ? (string) $rentable->price_amount
+            : null;
     }
 
     private function assertCapacity(string $type, PropertyUnit|Room|Bed $rentable, int $occupants): void

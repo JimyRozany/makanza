@@ -9,18 +9,17 @@ use App\Http\Requests\Landlord\SaveUnitRequest;
 use App\Http\Resources\PropertyUnitResource;
 use App\Models\Property;
 use App\Models\PropertyUnit;
-use App\Services\ListingWorkflowService;
+use App\Services\RentableAvailability;
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 /**
- * Units of the landlord's own properties. Properties/units are resolved through ownership
+ * Stage R D110 (2): each property has one hidden unit, created with the property (no create/archive here).
+ * Its specs are edited with the property (`specs`) or here. Units of the landlord's own properties. Properties/units are resolved through ownership
  * scoped route bindings (`landlordProperty`, `landlordUnit`): anything else is a 404.
  */
 class UnitController extends Controller
@@ -42,31 +41,6 @@ class UnitController extends Controller
         return ApiResponse::paginated($units, PropertyUnitResource::class, $request);
     }
 
-    public function store(SaveUnitRequest $request, Property $landlordProperty): JsonResponse
-    {
-        $this->authorize('manage', $landlordProperty);
-        if ($landlordProperty->isArchived()) {
-            throw new ApiException('property_archived', 'Units cannot be added to an archived property.', 422);
-        }
-
-        $data = $request->validated();
-        $amenityIds = $data['amenity_ids'] ?? [];
-        unset($data['amenity_ids']);
-
-        $unit = DB::transaction(function () use ($landlordProperty, $data, $amenityIds) {
-            $unit = new PropertyUnit($data);
-            $unit->property_id = $landlordProperty->id;
-            $unit->status = RecordStatus::Active;
-            $unit->save();
-            $unit->refresh(); // pick up database defaults (bedrooms, bathrooms)
-            $unit->amenities()->sync($amenityIds);
-
-            return $unit;
-        });
-
-        return (new PropertyUnitResource($unit->load('amenities')))->response()->setStatusCode(201);
-    }
-
     public function show(PropertyUnit $landlordUnit): PropertyUnitResource
     {
         $this->authorize('manage', $landlordUnit);
@@ -74,7 +48,7 @@ class UnitController extends Controller
         return new PropertyUnitResource($landlordUnit->load('amenities'));
     }
 
-    public function occupancy(PropertyUnit $landlordUnit, \App\Services\RentableAvailability $availability): JsonResponse
+    public function occupancy(PropertyUnit $landlordUnit, RentableAvailability $availability): JsonResponse
     {
         $this->authorize('manage', $landlordUnit);
 
@@ -97,11 +71,6 @@ class UnitController extends Controller
 
         DB::transaction(function () use ($landlordUnit, $data, $amenityIds): void {
             $unit = PropertyUnit::query()->lockForUpdate()->findOrFail($landlordUnit->id);
-            $requestedMode = $data['rental_mode'] ?? null;
-            if ($requestedMode !== null && $requestedMode !== $unit->rental_mode?->value && $this->hasNonTerminalRentalActivity($unit)) {
-                throw new ApiException('rental_mode_conflict', 'Rental mode cannot change while this unit has active listings, bookings, or rentals.', 422);
-            }
-
             $unit->update($data);
             if ($amenityIds !== null) {
                 $unit->amenities()->sync($amenityIds);
@@ -109,61 +78,5 @@ class UnitController extends Controller
         });
 
         return new PropertyUnitResource($landlordUnit->refresh()->load('amenities'));
-    }
-
-    /** DELETE archives the unit. Idempotent. (Phase 3d: also blocked while it has an active listing.) */
-    public function destroy(PropertyUnit $landlordUnit, ListingWorkflowService $workflow): Response
-    {
-        $this->authorize('manage', $landlordUnit);
-
-        DB::transaction(function () use ($landlordUnit, $workflow): void {
-            $unit = PropertyUnit::query()->lockForUpdate()->findOrFail($landlordUnit->id);
-            if ($unit->isArchived()) {
-                return;
-            }
-            $workflow->assertCanArchiveUnit($unit);
-            $unit->status = RecordStatus::Archived;
-            $unit->save();
-        });
-
-        return response()->noContent();
-    }
-
-    public function restore(PropertyUnit $landlordUnit): PropertyUnitResource
-    {
-        $this->authorize('manage', $landlordUnit);
-        if ($landlordUnit->property->isArchived()) {
-            throw new ApiException('property_archived', 'Restore the property before restoring its units.', 422);
-        }
-
-        if ($landlordUnit->isArchived()) {
-            $landlordUnit->status = RecordStatus::Active;
-            $landlordUnit->save();
-        }
-
-        return new PropertyUnitResource($landlordUnit->load('amenities'));
-    }
-
-    private function hasNonTerminalRentalActivity(PropertyUnit $unit): bool
-    {
-        if (Schema::hasTable('rental_listings') && DB::table('rental_listings')->where('unit_id', $unit->id)->where('status', '!=', 'archived')->exists()) {
-            return true;
-        }
-
-        if (Schema::hasTable('bookings') && Schema::hasTable('rental_listings')) {
-            $hasActiveBooking = DB::table('bookings')
-                ->join('rental_listings', 'rental_listings.id', '=', 'bookings.rental_listing_id')
-                ->where('rental_listings.unit_id', $unit->id)
-                ->whereIn('bookings.status', ['pending', 'accepted'])
-                ->exists();
-            if ($hasActiveBooking) {
-                return true;
-            }
-        }
-
-        return Schema::hasTable('rentals') && DB::table('rentals')
-            ->where('unit_id', $unit->id)
-            ->whereIn('status', ['upcoming', 'active'])
-            ->exists();
     }
 }

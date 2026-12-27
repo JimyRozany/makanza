@@ -27,7 +27,6 @@ test('scenario 1: landlord B gets 404 on every operation against landlord A prop
     $this->deleteJson($base)->assertNotFound();
     $this->postJson("{$base}/restore")->assertNotFound();
     $this->getJson("{$base}/units")->assertNotFound();
-    $this->postJson("{$base}/units", ['name' => 'Injected'])->assertNotFound();
 
     $property = $this->propertyA->fresh();
     expect($property->title)->toBe('A property')
@@ -42,8 +41,8 @@ test('scenario 1: landlord B gets 404 on every operation against landlord A unit
     $this->getJson($base)->assertNotFound();
     $this->putJson($base, ['name' => 'Hijacked'])->assertNotFound();
     $this->patchJson($base, ['bedrooms' => 9])->assertNotFound();
-    $this->deleteJson($base)->assertNotFound();
-    $this->postJson("{$base}/restore")->assertNotFound();
+    $this->getJson("{$base}/rooms")->assertNotFound();
+    $this->postJson("{$base}/rooms", ['name' => 'Injected'])->assertNotFound();
 
     $unit = $this->unitA->fresh();
     expect($unit->name)->toBe('A1')->and($unit->status)->toBe(RecordStatus::Active);
@@ -162,7 +161,7 @@ test('admin property access is permission gated for reads and writes', function 
         'location_id' => $this->propertyA->location_id,
         'title' => 'Admin created',
         'address_line' => '2 Admin Street',
-    ])->assertCreated()->assertJsonPath('data.approval_status', 'approved');
+    ])->assertCreated()->assertJsonPath('data.unit.name', 'Main')->assertJsonMissingPath('data.approval_status');
 
     $this->deleteJson("/api/v1/admin/properties/{$this->propertyA->id}")->assertNoContent();
     expect($this->propertyA->fresh()->status)->toBe(RecordStatus::Archived);

@@ -38,7 +38,11 @@ class BedController extends Controller
     {
         $this->authorize('manage', $landlordRoom);
         $this->ensureWritableRoom($landlordRoom);
+        if (! $landlordRoom->unit->property->propertyType?->allows_room_rental) {
+            throw new ApiException('rental_mode_conflict', 'This property type does not rent rooms or beds separately.', 422);
+        }
         $bed = $landlordRoom->beds()->create($request->validated() + ['status' => RecordStatus::Active]);
+        $this->syncPrice($landlordRoom);
 
         return (new BedResource($bed->refresh()))->response()->setStatusCode(201);
     }
@@ -58,6 +62,7 @@ class BedController extends Controller
             throw new ApiException('bed_archived', 'This bed is archived. Restore it before changing it.', 422);
         }
         $landlordBed->update($request->validated());
+        $this->syncPrice($landlordBed->room);
 
         return new BedResource($landlordBed->refresh());
     }
@@ -73,6 +78,7 @@ class BedController extends Controller
             $workflow->assertCanArchiveBed($bed);
             $bed->status = RecordStatus::Archived;
             $bed->save();
+            $workflow->syncPlacePrice($bed->room->unit);
         });
 
         return response()->noContent();
@@ -85,6 +91,7 @@ class BedController extends Controller
         if ($landlordBed->status === RecordStatus::Archived) {
             $landlordBed->status = RecordStatus::Active;
             $landlordBed->save();
+            $this->syncPrice($landlordBed->room);
         }
 
         return new BedResource($landlordBed->refresh());
@@ -101,5 +108,10 @@ class BedController extends Controller
         if ($room->unit->property->isArchived()) {
             throw new ApiException('property_archived', 'This property is archived.', 422);
         }
+    }
+
+    private function syncPrice(Room $room): void
+    {
+        app(ListingWorkflowService::class)->syncPlacePrice($room->unit);
     }
 }

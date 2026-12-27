@@ -15,11 +15,11 @@ class Bed extends Model
     /** @use HasFactory<BedFactory> */
     use HasFactory, HasStatusHistory, SoftDeletes;
 
-    protected $fillable = ['label'];
+    protected $fillable = ['label', 'price_amount'];
 
     protected function casts(): array
     {
-        return ['status' => RecordStatus::class];
+        return ['status' => RecordStatus::class, 'price_amount' => 'decimal:3'];
     }
 
     public function room(): BelongsTo

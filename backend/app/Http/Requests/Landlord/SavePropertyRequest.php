@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Landlord;
 
+use App\Enums\Furnishing;
+use App\Enums\PropertyCategory;
 use App\Models\Amenity;
 use App\Models\Location;
 use App\Models\Property;
@@ -9,6 +11,7 @@ use App\Models\PropertyType;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * Create (POST) and update (PUT/PATCH) of a property. landlord_id and status are never
@@ -25,7 +28,9 @@ class SavePropertyRequest extends FormRequest
     {
         $required = $this->isMethod('POST') ? 'required' : 'sometimes';
         /** @var Property|null $current */
-        $current = $this->route('landlordProperty');
+        $current = $this->route('landlordProperty') ?? $this->route('property');
+        $typeId = $this->input('property_type_id', $current?->property_type_id);
+        $residential = (is_numeric($typeId) ? PropertyType::query()->find((int) $typeId)?->category : null) !== PropertyCategory::Commercial;
 
         return [
             'property_type_id' => [$required, 'integer', $this->activeOrCurrent(PropertyType::class, $current?->property_type_id)],
@@ -37,6 +42,19 @@ class SavePropertyRequest extends FormRequest
             'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
             'hide_exact_address' => ['sometimes', 'boolean'],
+            // Stage R D101: specs of the hidden unit; each category accepts only its own fields.
+            'specs' => ['sometimes', 'array'],
+            'specs.bathrooms' => ['nullable', 'numeric', 'between:0,20', 'multiple_of:0.5'],
+            'specs.area_sqm' => ['nullable', 'numeric', 'between:1,100000'],
+            'specs.floor' => ['nullable', 'integer', 'between:-5,200'],
+            'specs.bedrooms' => [$residential ? 'nullable' : 'prohibited', 'integer', 'between:0,20'],
+            'specs.furnishing' => [$residential ? 'nullable' : 'prohibited', Rule::enum(Furnishing::class)],
+            'specs.max_occupants' => [$residential ? 'nullable' : 'prohibited', 'integer', 'between:1,50'],
+            'specs.floors_count' => [$residential ? 'nullable' : 'prohibited', 'integer', 'between:1,20'],
+            'specs.frontage_width_m' => [$residential ? 'prohibited' : 'nullable', 'numeric', 'between:0.5,1000'],
+            'specs.utilities' => [$residential ? 'prohibited' : 'nullable', 'array:electricity,water,bathroom'],
+            'specs.utilities.*' => ['boolean'],
+            'specs.allowed_activity' => [$residential ? 'prohibited' : 'nullable', 'string', 'max:150'],
             'amenity_ids' => ['sometimes', 'array', 'max:50'],
             'amenity_ids.*' => ['integer', 'distinct', $this->activeOrCurrent(Amenity::class, null, $current?->amenities()->pluck('amenities.id')->all() ?? [])],
         ];

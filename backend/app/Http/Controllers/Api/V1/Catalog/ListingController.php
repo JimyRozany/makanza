@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers\Api\V1\Catalog;
 
+use App\Enums\ListingAudience;
+use App\Enums\ListingPurpose;
+use App\Enums\PropertyCategory;
+use App\Enums\RentalMode;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PublicRentalListingResource;
 use App\Http\Resources\ReviewResource;
@@ -20,7 +24,10 @@ class ListingController extends Controller
     public function index(Request $request, ListingSearch $search): JsonResponse
     {
         $validated = $request->validate([
-            'filter.rentable_type' => ['nullable', 'in:unit,room,bed'],
+            'filter.purpose' => ['nullable', Rule::enum(ListingPurpose::class)],
+            'filter.audience' => ['nullable', Rule::enum(ListingAudience::class)],
+            'filter.category' => ['nullable', Rule::enum(PropertyCategory::class)],
+            'filter.rental_mode' => ['nullable', Rule::enum(RentalMode::class)],
             'filter.location_id' => ['nullable', 'integer', 'min:1'],
             'filter.property_type_id' => ['nullable', 'integer', Rule::exists('property_types', 'id')->where('is_active', true)],
             'filter.university_id' => ['nullable', 'integer', 'exists:universities,id'],
@@ -28,7 +35,6 @@ class ListingController extends Controller
             'filter.bedrooms' => ['nullable', 'integer', 'min:0'],
             'filter.bathrooms' => ['nullable', 'integer', 'min:0'],
             'filter.currency_code' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
-            'filter.rental_period' => ['nullable', 'in:daily,weekly,monthly,yearly'],
             'filter.min_price' => ['nullable', 'numeric', 'min:0'],
             'filter.max_price' => ['nullable', 'numeric', 'min:0', 'gte:filter.min_price'],
             'filter.featured' => ['nullable', 'boolean'],

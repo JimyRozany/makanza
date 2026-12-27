@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\V1\Landlord;
 
-use App\Enums\PropertyApprovalStatus;
 use App\Enums\RecordStatus;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
@@ -10,7 +9,7 @@ use App\Http\Requests\Landlord\SavePropertyRequest;
 use App\Http\Resources\PropertyResource;
 use App\Models\Property;
 use App\Services\ListingWorkflowService;
-use App\Services\PropertyApprovalService;
+use App\Services\PropertyService;
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
@@ -42,7 +41,7 @@ class PropertyController extends Controller
         $column = self::SORTS[ltrim($sort, '-')];
 
         $properties = $request->user()->properties()
-            ->with(['propertyType', 'location', 'coverImage'])
+            ->with(['propertyType', 'location', 'coverImage', 'unit', 'latestOwnershipRequest', 'listings'])
             ->withCount('units')
             ->when($filter['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
             ->when($filter['location_id'] ?? null, fn ($q, $v) => $q->where('location_id', (int) $v))
@@ -54,23 +53,10 @@ class PropertyController extends Controller
         return ApiResponse::paginated($properties, PropertyResource::class, $request);
     }
 
-    public function store(SavePropertyRequest $request): JsonResponse
+    /** Stage R D101/D103: creates the property and its hidden unit (specs); there is no approval step. */
+    public function store(SavePropertyRequest $request, PropertyService $properties): JsonResponse
     {
-        $data = $request->validated();
-        $amenityIds = $data['amenity_ids'] ?? [];
-        unset($data['amenity_ids']);
-
-        $property = DB::transaction(function () use ($request, $data, $amenityIds) {
-            $property = new Property($data);
-            $property->landlord_id = $request->user()->id;
-            $property->status = RecordStatus::Active;
-            $property->approval_status = PropertyApprovalStatus::Pending;
-            $property->save();
-            $property->refresh(); // pick up database defaults (e.g. hide_exact_address)
-            $property->amenities()->sync($amenityIds);
-
-            return $property;
-        });
+        $property = $properties->create($request->user(), $request->validated());
 
         return (new PropertyResource($this->loaded($property)))->response()->setStatusCode(201);
     }
@@ -82,23 +68,12 @@ class PropertyController extends Controller
         return new PropertyResource($this->loaded($landlordProperty));
     }
 
-    public function update(SavePropertyRequest $request, Property $landlordProperty): PropertyResource
+    public function update(SavePropertyRequest $request, Property $landlordProperty, PropertyService $properties): PropertyResource
     {
         $this->authorize('manage', $landlordProperty);
         $this->ensureNotArchived($landlordProperty);
 
-        $data = $request->validated();
-        $amenityIds = $data['amenity_ids'] ?? null;
-        unset($data['amenity_ids']);
-
-        DB::transaction(function () use ($landlordProperty, $data, $amenityIds) {
-            $landlordProperty->update($data);
-            if ($amenityIds !== null) {
-                $landlordProperty->amenities()->sync($amenityIds);
-            }
-        });
-
-        return new PropertyResource($this->loaded($landlordProperty->refresh()));
+        return new PropertyResource($this->loaded($properties->update($landlordProperty, $request->validated())));
     }
 
     /** DELETE archives the property (it is never hard-deleted). Idempotent. */
@@ -131,19 +106,9 @@ class PropertyController extends Controller
         return new PropertyResource($this->loaded($landlordProperty));
     }
 
-    public function resubmit(Property $landlordProperty, PropertyApprovalService $approval, Request $request): PropertyResource
-    {
-        $this->authorize('manage', $landlordProperty);
-        if ($landlordProperty->isArchived()) {
-            throw new ApiException('property_archived', 'Restore the property before resubmitting it.', 422);
-        }
-
-        return new PropertyResource($this->loaded($approval->resubmit($landlordProperty, $request->user())));
-    }
-
     private function loaded(Property $property): Property
     {
-        return $property->load(['propertyType', 'location', 'amenities', 'images'])->loadCount('units');
+        return $property->load(['propertyType', 'location', 'amenities', 'images', 'unit.rooms.beds', 'latestOwnershipRequest', 'listings'])->loadCount('units');
     }
 
     private function ensureNotArchived(Property $property): void

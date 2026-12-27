@@ -6,7 +6,6 @@
  */
 
 use App\Enums\BookingStatus;
-use App\Enums\PropertyApprovalStatus;
 use App\Enums\RentalListingStatus;
 use App\Enums\RentalMode;
 use App\Enums\RentalStatus;
@@ -67,7 +66,7 @@ function p9Listing(Property $property, User $owner, array $attrs = []): RentalLi
     $unit = PropertyUnit::factory()->create(['property_id' => $property->id, 'rental_mode' => RentalMode::WholeUnit]);
 
     return RentalListing::factory()->create($attrs + [
-        'unit_id' => $unit->id, 'rentable_type' => 'unit', 'rentable_id' => $unit->id,
+        'unit_id' => $unit->id,
         'created_by' => $owner->id, 'status' => RentalListingStatus::Published, 'published_at' => now(),
     ]);
 }
@@ -516,7 +515,7 @@ it('S20.c a non-party user cannot download a support attachment (404)', function
 
 // ---------------------------------------------------------------- Scenarios 21, 22
 
-it('S21.a an owner sending approval_status or is_featured has them ignored', function () {
+it('S21.a an owner sending is_featured or the removed approval_status has them ignored', function () {
     Sanctum::actingAs($this->owner);
     $id = $this->postJson('/api/v1/landlord/properties', [
         'property_type_id' => $this->property->property_type_id,
@@ -525,49 +524,48 @@ it('S21.a an owner sending approval_status or is_featured has them ignored', fun
         'address_line' => '1 Road 2',
         'approval_status' => 'approved',
         'is_featured' => true,
-    ])->assertCreated()->json('data.id');
+    ])->assertCreated()->assertJsonMissingPath('data.approval_status')->json('data.id');
 
     $created = Property::findOrFail($id);
-    expect($created->approval_status)->toBe(PropertyApprovalStatus::Pending)->and((bool) $created->is_featured)->toBeFalse();
+    expect((bool) $created->is_featured)->toBeFalse();
 
-    $pending = Property::factory()->ownedBy($this->owner)->pending()->create();
-    $this->patchJson("/api/v1/landlord/properties/{$pending->id}", ['title' => 'Renamed', 'approval_status' => 'approved', 'is_featured' => true])->assertOk();
-    $pending->refresh();
-    expect($pending->title)->toBe('Renamed')
-        ->and($pending->approval_status)->toBe(PropertyApprovalStatus::Pending)
-        ->and((bool) $pending->is_featured)->toBeFalse();
+    $this->patchJson("/api/v1/landlord/properties/{$id}", ['title' => 'Renamed', 'approval_status' => 'approved', 'is_featured' => true])->assertOk();
+    $created->refresh();
+    expect($created->title)->toBe('Renamed')->and((bool) $created->is_featured)->toBeFalse();
 });
 
-it('S21.b submitting a listing for a rejected property returns 422 property_not_approved', function () {
-    $property = Property::factory()->ownedBy($this->owner)->rejected()->create();
+it('S21.b submitting a listing for an archived property returns 422 rentable_unavailable', function () {
+    $property = Property::factory()->ownedBy($this->owner)->archived()->create();
     p9PropertyImage($property, $this->owner);
     $listing = p9Listing($property, $this->owner, ['status' => RentalListingStatus::Draft, 'published_at' => null]);
 
     Sanctum::actingAs($this->owner);
     $this->postJson("/api/v1/landlord/listings/{$listing->id}/submit")
-        ->assertUnprocessable()->assertJsonPath('code', 'property_not_approved');
+        ->assertUnprocessable()->assertJsonPath('code', 'rentable_unavailable');
     expect($listing->refresh()->status)->toBe(RentalListingStatus::Draft);
 });
 
-it('S22.b changing rental_mode while a non-terminal listing exists returns 422 rental_mode_conflict', function () {
+it('S22.b the rental mode cannot change after submission or through the unit endpoint', function () {
     $listing = p9Listing($this->property, $this->owner);
 
     Sanctum::actingAs($this->owner);
-    $this->patchJson("/api/v1/landlord/units/{$listing->unit_id}", ['rental_mode' => 'per_room'])
-        ->assertUnprocessable()->assertJsonPath('code', 'rental_mode_conflict');
+    $this->patchJson("/api/v1/landlord/listings/{$listing->id}", ['rental_mode' => 'per_room'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['rental_mode']);
+    $this->patchJson("/api/v1/landlord/units/{$listing->unit_id}", ['rental_mode' => 'per_room'])->assertOk();
     expect(PropertyUnit::findOrFail($listing->unit_id)->rental_mode)->toBe(RentalMode::WholeUnit);
 });
 
-it('S22.c a second non-terminal listing for the same rentable returns 409 via the API', function () {
-    $existing = p9Listing($this->property, $this->owner, ['status' => RentalListingStatus::Draft, 'published_at' => null]);
+it('S22.c a second open rent listing for the same property returns 409 via the API', function () {
+    $property = Property::factory()->ownedBy($this->owner)->create();
+    $existing = p9Listing($property, $this->owner, ['status' => RentalListingStatus::Draft, 'published_at' => null]);
 
     Sanctum::actingAs($this->owner);
     $this->postJson('/api/v1/landlord/listings', [
-        'rentable_type' => 'unit', 'rentable_id' => $existing->unit_id, 'title' => 'Duplicate listing',
-        'price_amount' => '8500.000', 'currency_code' => 'EGP', 'rental_period' => 'monthly',
+        'property_id' => $property->id, 'purpose' => 'rent', 'audience' => 'student', 'title' => 'Duplicate listing',
+        'price_amount' => '8500.000', 'currency_code' => 'EGP',
     ])->assertStatus(409)->assertJsonPath('code', 'conflict');
 
-    expect(RentalListing::query()->where('rentable_type', 'unit')->where('rentable_id', $existing->unit_id)->count())->toBe(1);
+    expect(RentalListing::query()->where('unit_id', $existing->unit_id)->where('purpose', 'rent')->count())->toBe(1);
 });
 
 it('S22.d a losing completion for an occupied rentable returns 409 rentable_occupied and creates no rental', function () {
@@ -587,7 +585,7 @@ it('S22.d a losing completion for an occupied rentable returns 409 rentable_occu
     $this->postJson("/api/v1/landlord/bookings/{$b2->id}/complete", p9Dates())
         ->assertStatus(409)->assertJsonPath('code', 'rentable_occupied');
 
-    expect(Rental::query()->where('rentable_type', 'unit')->where('rentable_id', $listing->rentable_id)->count())->toBe(1)
+    expect(Rental::query()->where('rentable_type', 'unit')->where('rentable_id', $listing->unit_id)->count())->toBe(1)
         ->and($b2->refresh()->status)->toBe(BookingStatus::Accepted);
 });
 

@@ -2,14 +2,14 @@
 
 namespace App\Queries;
 
-use App\Enums\PropertyApprovalStatus;
+use App\Enums\ListingPurpose;
 use App\Enums\RecordStatus;
 use App\Enums\RentalListingStatus;
-use App\Models\Bed;
-use App\Models\PropertyUnit;
+use App\Enums\RentalMode;
+use App\Enums\RentalStatus;
 use App\Models\RentalListing;
-use App\Models\Room;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 class ListingSearch
@@ -22,54 +22,48 @@ class ListingSearch
                 'unit.property.location',
                 'unit.property.propertyType',
                 'unit.property.coverImage',
+                'unit.property.latestOwnershipRequest',
                 'unit.property.nearbyPlaces' => fn ($places) => $places->active()->with('location'),
                 'unit.property.amenities',
                 'unit.amenities',
                 'unit.rooms' => fn ($rooms) => $rooms->where('status', RecordStatus::Active)->orderBy('name'),
                 'unit.rooms.beds' => fn ($beds) => $beds->where('status', RecordStatus::Active)->orderBy('label'),
                 'unit.property.landlord.landlordProfile',
-                'rentable',
             ])
             ->where('status', RentalListingStatus::Published)
-            ->whereNotExists(function ($rentals): void {
-                $rentals->select(DB::raw(1))
-                    ->from('rentals')
-                    ->whereColumn('rentals.rentable_type', 'rental_listings.rentable_type')
-                    ->whereColumn('rentals.rentable_id', 'rental_listings.rentable_id')
-                    ->whereIn('rentals.status', ['upcoming', 'active']);
-            })
             ->whereHas('unit', function (Builder $unit): void {
                 $unit->where('status', RecordStatus::Active)
                     ->whereHas('property', fn (Builder $property) => $property
                         ->where('status', RecordStatus::Active)
-                        ->where('approval_status', PropertyApprovalStatus::Approved)
                         ->whereHas('landlord', fn (Builder $owner) => $owner->where('status', 'active'))
                         ->whereHas('images'));
             })
-            ->where(function (Builder $query): void {
-                $query->where(function (Builder $unit): void {
-                    $unit->where('rentable_type', 'unit')->whereHasMorph('rentable', [PropertyUnit::class], fn (Builder $rentable) => $rentable
-                        ->where('status', RecordStatus::Active)
-                        ->where('rental_mode', 'whole_unit'));
-                })->orWhere(function (Builder $room): void {
-                    $room->where('rentable_type', 'room')->whereHasMorph('rentable', [Room::class], fn (Builder $rentable) => $rentable
-                        ->where('status', RecordStatus::Active)
-                        ->whereHas('unit', fn (Builder $unit) => $unit->where('status', RecordStatus::Active)->where('rental_mode', 'per_room')));
-                })->orWhere(function (Builder $bed): void {
-                    $bed->where('rentable_type', 'bed')->whereHasMorph('rentable', [Bed::class], fn (Builder $rentable) => $rentable
-                        ->where('status', RecordStatus::Active)
-                        ->whereHas('room', fn (Builder $room) => $room
-                            ->where('status', RecordStatus::Active)
-                            ->whereHas('unit', fn (Builder $unit) => $unit->where('status', RecordStatus::Active)->where('rental_mode', 'per_bed'))));
-                });
+            // Stage R: a sale listing is always shown; a rent listing needs a free place (whole unit, or a priced room/bed).
+            ->where(function (Builder $offer): void {
+                $offer->where('purpose', ListingPurpose::Sale)
+                    ->orWhere(fn (Builder $rent) => $rent->where('purpose', ListingPurpose::Rent)->whereHas('unit', function (Builder $unit): void {
+                        $unit->where(function (Builder $modes): void {
+                            $modes->where(fn (Builder $whole) => $whole->where('rental_mode', RentalMode::WholeUnit)
+                                ->whereNotExists(fn (QueryBuilder $rental) => self::takingRentals($rental, 'unit', 'property_units.id')))
+                                ->orWhere(fn (Builder $perRoom) => $perRoom->where('rental_mode', RentalMode::PerRoom)
+                                    ->whereHas('rooms', fn (Builder $room) => $room->where('status', RecordStatus::Active)->whereNotNull('price_amount')
+                                        ->whereNotExists(fn (QueryBuilder $rental) => self::takingRentals($rental, 'room', 'rooms.id'))))
+                                ->orWhere(fn (Builder $perBed) => $perBed->where('rental_mode', RentalMode::PerBed)
+                                    ->whereHas('rooms', fn (Builder $room) => $room->where('status', RecordStatus::Active)
+                                        ->whereHas('beds', fn (Builder $bed) => $bed->where('status', RecordStatus::Active)->whereNotNull('price_amount')
+                                            ->whereNotExists(fn (QueryBuilder $rental) => self::takingRentals($rental, 'bed', 'beds.id')))));
+                        });
+                    }));
             })
-            ->when($filters['rentable_type'] ?? null, fn (Builder $query, string $type) => $query->where('rentable_type', $type))
+            ->when($filters['purpose'] ?? null, fn (Builder $query, string $purpose) => $query->where('purpose', $purpose))
+            ->when($filters['audience'] ?? null, fn (Builder $query, string $audience) => $query->where('audience', $audience))
+            ->when($filters['rental_mode'] ?? null, fn (Builder $query, string $mode) => $query->where('purpose', ListingPurpose::Rent)->whereHas('unit', fn (Builder $unit) => $unit->where('rental_mode', $mode)))
+            ->when($filters['category'] ?? null, fn (Builder $query, string $category) => $query->whereHas('unit.property.propertyType', fn (Builder $type) => $type->where('category', $category)))
             ->when($filters['location_id'] ?? null, fn (Builder $query, int $id) => $query->whereHas('unit.property', fn (Builder $property) => $property->where('location_id', $id)))
             ->when($filters['property_type_id'] ?? null, fn (Builder $query, int $id) => $query->whereHas('unit.property', fn (Builder $property) => $property->where('property_type_id', $id)))
             ->when($filters['bedrooms'] ?? null, fn (Builder $query, int $count) => $query->whereHas('unit', fn (Builder $unit) => $unit->where('bedrooms', '>=', $count)))
             ->when($filters['bathrooms'] ?? null, fn (Builder $query, int $count) => $query->whereHas('unit', fn (Builder $unit) => $unit->where('bathrooms', '>=', $count)))
             ->when($filters['currency_code'] ?? null, fn (Builder $query, string $code) => $query->where('currency_code', $code))
-            ->when($filters['rental_period'] ?? null, fn (Builder $query, string $period) => $query->where('rental_period', $period))
             ->when(isset($filters['min_price']), fn (Builder $query) => $query->where('price_amount', '>=', $filters['min_price']))
             ->when(isset($filters['max_price']), fn (Builder $query) => $query->where('price_amount', '<=', $filters['max_price']))
             ->when($filters['amenity_ids'] ?? null, function (Builder $query, array $amenityIds): void {
@@ -164,5 +158,14 @@ class ListingSearch
             ->when(($filters['sort'] ?? 'featured') === 'price_desc', fn (Builder $query) => $query->orderByDesc('price_amount')->orderByDesc('id'))
             ->when(($filters['sort'] ?? 'featured') === 'newest', fn (Builder $query) => $query->orderByDesc('published_at')->orderByDesc('id'))
             ->when(($filters['sort'] ?? 'featured') === 'featured', fn (Builder $query) => $query->orderByRaw('(SELECT CASE WHEN p.is_featured = 1 AND (p.featured_until IS NULL OR p.featured_until > ?) THEN 1 ELSE 0 END FROM properties p WHERE p.id = (SELECT u.property_id FROM property_units u WHERE u.id = rental_listings.unit_id)) DESC', [now()])->orderByDesc('published_at')->orderByDesc('id'));
+    }
+
+    /** Upcoming or active rentals of the given place. */
+    private static function takingRentals(QueryBuilder $rental, string $rentableType, string $rentableIdColumn): void
+    {
+        $rental->selectRaw('1')->from('rentals')
+            ->where('rentals.rentable_type', $rentableType)
+            ->whereColumn('rentals.rentable_id', $rentableIdColumn)
+            ->whereIn('rentals.status', [RentalStatus::Upcoming->value, RentalStatus::Active->value]);
     }
 }

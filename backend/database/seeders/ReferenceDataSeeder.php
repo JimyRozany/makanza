@@ -29,20 +29,21 @@ class ReferenceDataSeeder extends Seeder
             ]);
         }
 
+        // Stage R D101: v1 types, each in a category that decides its fields; rooms/beds only where allowed (D102).
         foreach ([
-            ['apartment', 'Apartment', 'شقة'],
-            ['studio', 'Studio', 'استوديو'],
-            ['shared_room', 'Shared room', 'غرفة مشتركة'],
-            ['private_room', 'Private room', 'غرفة خاصة'],
-            ['shared_bed', 'Bed in shared room', 'سرير في غرفة مشتركة'],
-        ] as $i => [$key, $name, $ar]) {
-            PropertyType::firstOrCreate(['key' => $key], [
+            ['apartment', 'Apartment', 'شقة', 'residential', true],
+            ['studio', 'Studio', 'استوديو', 'residential', false],
+            ['villa', 'Villa / house', 'فيلا / بيت مستقل', 'residential', true],
+            ['shop', 'Commercial shop', 'محل تجاري', 'commercial', false],
+        ] as $i => [$key, $name, $ar, $category, $rooms]) {
+            PropertyType::query()->firstOrCreate(['key' => $key], [
                 'name' => $name, 'name_translations' => ['ar' => $ar], 'sort_order' => ($i + 1) * 10,
+                'category' => $category, 'allows_room_rental' => $rooms, 'is_active' => true,
             ]);
         }
 
         // Retain legacy rows (and property references) while removing obsolete seed types from catalogs.
-        PropertyType::query()->whereIn('key', ['villa', 'room', 'house', 'duplex'])->update(['is_active' => false]);
+        PropertyType::query()->whereIn('key', ['room', 'house', 'duplex', 'shared_room', 'private_room', 'shared_bed'])->update(['is_active' => false]);
 
         foreach ([
             ['wifi', 'Wi-Fi', 'واي فاي', 'wifi', 'connectivity'],

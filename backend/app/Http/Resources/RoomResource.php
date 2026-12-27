@@ -26,6 +26,7 @@ class RoomResource extends JsonResource
             'area_sqm' => $room->area_sqm !== null ? (float) $room->area_sqm : null,
             'furnishing' => $room->furnishing?->value,
             'description' => $room->description,
+            'price_amount' => $room->price_amount,
             'status' => $room->status->value,
             'beds_count' => $this->whenCounted('beds'),
             'beds' => BedResource::collection($this->whenLoaded('beds')),

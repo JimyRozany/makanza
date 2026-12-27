@@ -29,6 +29,8 @@ class SaveBedRequest extends FormRequest
 
         return [
             'label' => [$required, 'string', 'max:50', Rule::unique('beds', 'label')->where('room_id', $room?->id)->ignore($bed?->id)],
+            // Stage R D93: monthly price of this bed on a per-bed rent listing.
+            'price_amount' => ['nullable', 'string', 'regex:/^(?=.*[1-9])\d{1,11}(\.\d{1,3})?$/'],
         ];
     }
 }

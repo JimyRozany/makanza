@@ -22,7 +22,7 @@ beforeEach(function () {
     $property = Property::factory()->ownedBy($this->owner)->create();
     $unit = PropertyUnit::factory()->create(['property_id' => $property->id]);
     $this->listing = RentalListing::factory()->create([
-        'unit_id' => $unit->id, 'rentable_type' => 'unit', 'rentable_id' => $unit->id,
+        'unit_id' => $unit->id,
         'created_by' => $this->owner->id, 'status' => RentalListingStatus::Published, 'published_at' => now(),
     ]);
 });
@@ -52,6 +52,20 @@ test('appointments: student proposes, only the other party confirms, parties can
     $this->postJson("/api/v1/landlord/appointments/{$id}/confirm")->assertStatus(422);
     $this->postJson("/api/v1/landlord/appointments/{$id}/cancel", ['reason' => 'busy'])->assertOk();
     $this->postJson("/api/v1/landlord/appointments/{$id}/cancel")->assertStatus(422);
+});
+
+test('Stage R D104: the viewer sees the owner contact only once the viewing is confirmed', function () {
+    $this->owner->landlordProfile()->updateOrCreate([], ['display_name' => 'Owner Homes', 'contact_phone' => '+201234567890']);
+    Sanctum::actingAs($this->student);
+    $id = $this->postJson('/api/v1/tenant/appointments', ['listing_id' => $this->listing->id] + admSlot())
+        ->assertCreated()->assertJsonPath('data.owner_contact', null)->json('data.id');
+
+    Sanctum::actingAs($this->owner);
+    $this->postJson("/api/v1/landlord/appointments/{$id}/confirm")->assertOk()->assertJsonPath('data.owner_contact', null);
+
+    Sanctum::actingAs($this->student);
+    $row = collect($this->getJson('/api/v1/tenant/appointments')->assertOk()->json('data'))->firstWhere('id', $id);
+    expect($row['owner_contact'])->toBe(['name' => 'Owner Homes', 'phone' => '+201234567890']);
 });
 
 test('appointments: owner counter-proposes, student confirms, owner closes as done or no-show only after the start', function () {

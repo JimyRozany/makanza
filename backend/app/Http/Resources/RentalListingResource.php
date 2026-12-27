@@ -8,33 +8,46 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class RentalListingResource extends JsonResource
 {
     /**
-     * Transform the resource into an array.
+     * Stage R: the offer (sale or rent) on a property's hidden unit.
      *
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
     {
+        $unit = $this->unit;
+
         return [
             'id' => $this->id,
             'created_by' => $this->created_by,
+            'property_id' => $unit?->property_id,
             'unit_id' => $this->unit_id,
-            'rentable' => ['type' => $this->rentable_type, 'id' => $this->rentable_id],
+            'purpose' => $this->purpose?->value,
+            'audience' => $this->audience?->value,
+            'rental_mode' => $this->rentalMode()->value,
             'title' => $this->title,
             'slug' => $this->slug,
             'description' => $this->description,
             'price' => ['amount' => $this->price_amount, 'currency' => $this->currency_code],
-            'rental_period' => $this->rental_period,
+            'price_negotiable' => (bool) $this->price_negotiable,
+            'payment_method' => $this->payment_method?->value,
+            'installment_details' => $this->installment_details,
             'deposit' => $this->deposit_amount === null
                 ? null
                 : ['amount' => $this->deposit_amount, 'currency' => $this->currency_code],
+            'min_duration_months' => $this->min_duration_months,
+            'included_utilities' => $this->included_utilities ?? [],
             'available_from' => $this->available_from?->toDateString(),
             'available_until' => $this->available_until?->toDateString(),
             'status' => $this->status->value,
+            'expires_at' => $this->expires_at?->toIso8601String(),
+            'edited_needs_review' => (bool) $this->edited_needs_review,
+            'edited_at' => $this->edited_at?->toIso8601String(),
             'submitted_at' => $this->submitted_at?->toIso8601String(),
             'published_at' => $this->published_at?->toIso8601String(),
             'reviewed_at' => $this->reviewed_at?->toIso8601String(),
             'reviewed_by' => $this->reviewed_by,
             'rejection_reason' => $this->rejection_reason,
+            'property' => $this->whenLoaded('unit', fn () => $unit?->relationLoaded('property') && $unit->property ? ['id' => $unit->property->id, 'title' => $unit->property->title] : null),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

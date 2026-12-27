@@ -39,11 +39,15 @@ test('seeded reference data exposes only active amenities and currencies', funct
 
     $this->getJson('/api/v1/property-types', ['Accept-Language' => 'ar'])
         ->assertOk()
-        ->assertJsonCount(5, 'data')
+        ->assertJsonCount(4, 'data')
         ->assertJsonPath('data.0.key', 'apartment')
         ->assertJsonPath('data.0.name', 'شقة')
-        ->assertJsonPath('data.2.key', 'shared_room')
-        ->assertJsonPath('data.4.key', 'shared_bed');
+        ->assertJsonPath('data.0.category', 'residential')
+        ->assertJsonPath('data.0.allows_room_rental', true)
+        ->assertJsonPath('data.2.key', 'villa')
+        ->assertJsonPath('data.3.key', 'shop')
+        ->assertJsonPath('data.3.category', 'commercial')
+        ->assertJsonPath('data.3.allows_room_rental', false);
 
     $amenities = $this->getJson('/api/v1/amenities')->assertOk()->json('data');
     expect(collect($amenities)->pluck('key'))->not->toContain('wifi')->toContain('parking');

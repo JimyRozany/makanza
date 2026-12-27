@@ -41,7 +41,9 @@ test('landlord creates a property owned by themselves and ignores client-supplie
         ->assertJsonPath('data.title', 'Sunny building in Maadi')
         ->assertJsonPath('data.hide_exact_address', true)
         ->assertJsonPath('data.amenities.0.id', $wifi->id)
-        ->assertJsonPath('data.units_count', 0);
+        ->assertJsonPath('data.units_count', 1)
+        ->assertJsonPath('data.unit.name', 'Main')
+        ->assertJsonPath('data.unit.rental_mode', 'whole_unit');
 
     $property = Property::first();
     expect($property->landlord_id)->toBe($this->landlord->id)
@@ -123,9 +125,10 @@ test('deleting archives the property, is idempotent, and blocks edits until rest
 
     expect(Property::find($property->id)->status)->toBe(RecordStatus::Archived);
 
+    $unit = PropertyUnit::factory()->create(['property_id' => $property->id]);
     $this->patchJson("/api/v1/landlord/properties/{$property->id}", ['title' => 'Nope'])
         ->assertStatus(422)->assertJsonPath('code', 'property_archived');
-    $this->postJson("/api/v1/landlord/properties/{$property->id}/units", ['name' => 'A1'])
+    $this->patchJson("/api/v1/landlord/units/{$unit->id}", ['bedrooms' => 1])
         ->assertStatus(422)->assertJsonPath('code', 'property_archived');
 
     $this->postJson("/api/v1/landlord/properties/{$property->id}/restore")
@@ -133,49 +136,51 @@ test('deleting archives the property, is idempotent, and blocks edits until rest
     $this->patchJson("/api/v1/landlord/properties/{$property->id}", ['title' => 'Back'])->assertOk();
 });
 
-test('landlord creates units with amenities and unit names are unique per property', function () {
-    $property = Property::factory()->ownedBy($this->landlord)->create();
-    $otherProperty = Property::factory()->ownedBy($this->landlord)->create();
-    $ac = Amenity::factory()->create();
-
-    $this->postJson("/api/v1/landlord/properties/{$property->id}/units", [
-        'name' => 'Apt 3B', 'bedrooms' => 2, 'bathrooms' => 1.5, 'area_sqm' => 95.5,
-        'furnishing' => 'furnished', 'amenity_ids' => [$ac->id],
-        'property_id' => $otherProperty->id, 'status' => 'archived',
-    ])
+test('a property is created with one hidden unit whose specs are validated per category', function () {
+    $this->postJson('/api/v1/landlord/properties', propertyPayload([
+        'specs' => ['bedrooms' => 3, 'bathrooms' => 1.5, 'area_sqm' => 95.5, 'furnishing' => 'furnished', 'floors_count' => 2],
+    ]))
         ->assertCreated()
-        ->assertJsonPath('data.name', 'Apt 3B')
-        ->assertJsonPath('data.bathrooms', 1.5)
-        ->assertJsonPath('data.furnishing', 'furnished')
-        ->assertJsonPath('data.status', 'active')
-        ->assertJsonPath('data.amenities.0.id', $ac->id);
+        ->assertJsonPath('data.category', 'residential')
+        ->assertJsonPath('data.unit.bedrooms', 3)
+        ->assertJsonPath('data.unit.bathrooms', 1.5)
+        ->assertJsonPath('data.unit.furnishing', 'furnished')
+        ->assertJsonPath('data.unit.floors_count', 2);
+    $this->postJson('/api/v1/landlord/properties', propertyPayload(['specs' => ['frontage_width_m' => 4]]))
+        ->assertStatus(422)->assertJsonValidationErrors(['specs.frontage_width_m']);
 
-    $this->postJson("/api/v1/landlord/properties/{$otherProperty->id}/units", ['name' => 'Defaults'])
-        ->assertCreated()->assertJsonPath('data.bedrooms', 0)->assertJsonPath('data.bathrooms', 1);
+    $shop = PropertyType::factory()->commercial()->create();
+    $this->postJson('/api/v1/landlord/properties', propertyPayload(['property_type_id' => $shop->id, 'specs' => ['bedrooms' => 2, 'furnishing' => 'furnished']]))
+        ->assertStatus(422)->assertJsonValidationErrors(['specs.bedrooms', 'specs.furnishing']);
+    $id = $this->postJson('/api/v1/landlord/properties', propertyPayload(['property_type_id' => $shop->id, 'specs' => [
+        'area_sqm' => 40, 'frontage_width_m' => 6, 'utilities' => ['electricity' => true, 'water' => true, 'bathroom' => false], 'allowed_activity' => 'Pharmacy',
+    ]]))
+        ->assertCreated()
+        ->assertJsonPath('data.category', 'commercial')
+        ->assertJsonPath('data.unit.frontage_width_m', 6)
+        ->assertJsonPath('data.unit.utilities.bathroom', false)
+        ->assertJsonPath('data.unit.allowed_activity', 'Pharmacy')
+        ->json('data.id');
 
-    expect(PropertyUnit::first()->property_id)->toBe($property->id);
-
-    $this->postJson("/api/v1/landlord/properties/{$property->id}/units", ['name' => 'Apt 3B'])
-        ->assertStatus(422)->assertJsonValidationErrors(['name']);
-    // same name under another property is fine
-    $this->postJson("/api/v1/landlord/properties/{$otherProperty->id}/units", ['name' => 'Apt 3B'])->assertCreated();
-
-    // archived units still reserve their name (mirrors the DB unique index)
-    PropertyUnit::first()->forceFill(['status' => RecordStatus::Archived])->save();
-    expect(PropertyUnit::first()->status)->toBe(RecordStatus::Archived);
-    $this->postJson("/api/v1/landlord/properties/{$property->id}/units", ['name' => 'Apt 3B'])->assertStatus(422);
+    // D110 (2): there is no units layer; a building is entered apartment by apartment.
+    $this->postJson("/api/v1/landlord/properties/{$id}/units", ['name' => 'Second'])->assertStatus(405);
+    expect(PropertyUnit::query()->where('property_id', $id)->count())->toBe(1);
 });
 
-test('unit validation rejects bad values', function () {
+test('unit validation rejects bad values and fields of the other category', function () {
     $property = Property::factory()->ownedBy($this->landlord)->create();
-    $url = "/api/v1/landlord/properties/{$property->id}/units";
+    $url = '/api/v1/landlord/units/'.PropertyUnit::factory()->create(['property_id' => $property->id])->id;
 
-    $this->postJson($url, [])->assertStatus(422)->assertJsonValidationErrors(['name']);
-    $this->postJson($url, ['name' => 'X', 'bathrooms' => 1.3])->assertStatus(422)->assertJsonValidationErrors(['bathrooms']);
-    $this->postJson($url, ['name' => 'X', 'bedrooms' => 99])->assertStatus(422)->assertJsonValidationErrors(['bedrooms']);
-    $this->postJson($url, ['name' => 'X', 'furnishing' => 'luxury'])->assertStatus(422)->assertJsonValidationErrors(['furnishing']);
-    $this->postJson($url, ['name' => 'X', 'area_sqm' => -5])->assertStatus(422)->assertJsonValidationErrors(['area_sqm']);
-    expect(PropertyUnit::count())->toBe(0);
+    $this->patchJson($url, ['bathrooms' => 1.3])->assertStatus(422)->assertJsonValidationErrors(['bathrooms']);
+    $this->patchJson($url, ['bedrooms' => 99])->assertStatus(422)->assertJsonValidationErrors(['bedrooms']);
+    $this->patchJson($url, ['furnishing' => 'luxury'])->assertStatus(422)->assertJsonValidationErrors(['furnishing']);
+    $this->patchJson($url, ['area_sqm' => -5])->assertStatus(422)->assertJsonValidationErrors(['area_sqm']);
+    $this->patchJson($url, ['allowed_activity' => 'Café'])->assertStatus(422)->assertJsonValidationErrors(['allowed_activity']);
+
+    $shop = Property::factory()->ownedBy($this->landlord)->create(['property_type_id' => PropertyType::factory()->commercial()->create()->id]);
+    $shopUnit = PropertyUnit::factory()->create(['property_id' => $shop->id]);
+    $this->patchJson("/api/v1/landlord/units/{$shopUnit->id}", ['bedrooms' => 1])->assertStatus(422)->assertJsonValidationErrors(['bedrooms']);
+    $this->patchJson("/api/v1/landlord/units/{$shopUnit->id}", ['allowed_activity' => 'Café'])->assertOk()->assertJsonPath('data.allowed_activity', 'Café');
 });
 
 test('unit amenities: new inactive ones are rejected, already assigned ones are kept on resubmit', function () {
@@ -196,25 +201,18 @@ test('unit amenities: new inactive ones are rejected, already assigned ones are 
     expect($unit->amenities()->count())->toBe(0);
 });
 
-test('units can be updated, archived and restored; an archived property blocks unit restore', function () {
+test('the hidden unit can be updated; an archived property blocks unit edits', function () {
     $property = Property::factory()->ownedBy($this->landlord)->create();
     $unit = PropertyUnit::factory()->create(['property_id' => $property->id, 'name' => 'U1']);
 
     $this->putJson("/api/v1/landlord/units/{$unit->id}", ['bedrooms' => 3])->assertOk()->assertJsonPath('data.bedrooms', 3);
     // renaming to its own name is not a uniqueness clash
     $this->patchJson("/api/v1/landlord/units/{$unit->id}", ['name' => 'U1'])->assertOk();
-
-    $this->deleteJson("/api/v1/landlord/units/{$unit->id}")->assertNoContent();
-    expect($unit->fresh()->status)->toBe(RecordStatus::Archived);
-    $this->patchJson("/api/v1/landlord/units/{$unit->id}", ['bedrooms' => 1])
-        ->assertStatus(422)->assertJsonPath('code', 'unit_archived');
+    $this->deleteJson("/api/v1/landlord/units/{$unit->id}")->assertStatus(405);
 
     $property->forceFill(['status' => RecordStatus::Archived])->save();
-    $this->postJson("/api/v1/landlord/units/{$unit->id}/restore")
+    $this->patchJson("/api/v1/landlord/units/{$unit->id}", ['bedrooms' => 1])
         ->assertStatus(422)->assertJsonPath('code', 'property_archived');
-
-    $property->forceFill(['status' => RecordStatus::Active])->save();
-    $this->postJson("/api/v1/landlord/units/{$unit->id}/restore")->assertOk()->assertJsonPath('data.status', 'active');
 });
 
 test('property show returns relations and unit listing supports status filter', function () {

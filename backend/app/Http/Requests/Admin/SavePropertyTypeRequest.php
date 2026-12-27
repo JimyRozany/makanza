@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Enums\PropertyCategory;
 use App\Models\PropertyType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -31,6 +32,8 @@ class SavePropertyTypeRequest extends FormRequest
             'name' => [$required, 'string', 'max:100'],
             'name_translations' => ['nullable', 'array:'.$locales],
             'name_translations.*' => ['string', 'max:100'],
+            'category' => ['sometimes', Rule::enum(PropertyCategory::class)],
+            'allows_room_rental' => ['sometimes', 'boolean'],
             'sort_order' => ['sometimes', 'integer', 'between:0,65535'],
             'is_active' => ['sometimes', 'boolean'],
         ];

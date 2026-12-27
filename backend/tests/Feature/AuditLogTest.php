@@ -33,17 +33,17 @@ test('catalog mutations are audited with changed values and request id', functio
         ->and($updatedLog->new_values)->toBe(['name' => 'Arab Republic of Egypt']);
 });
 
-test('property approval actions create audit entries inside the workflow', function () {
+test('property featuring actions create audit entries inside the workflow', function () {
     Sanctum::actingAs(userWithRole('platform_owner'));
-    $property = Property::factory()->pending()->create();
+    $property = Property::factory()->create();
 
-    $this->postJson("/api/v1/admin/properties/{$property->id}/approve")->assertOk();
+    $this->postJson("/api/v1/admin/properties/{$property->id}/feature")->assertOk();
 
-    $log = AuditLog::query()->where('action', 'property.approved')->sole();
+    $log = AuditLog::query()->where('action', 'property.featured')->sole();
     expect($log->auditable_type)->toBe('property')
         ->and($log->auditable_id)->toBe((string) $property->id)
-        ->and($log->old_values)->toBe(['approval_status' => 'pending'])
-        ->and($log->new_values)->toBe(['approval_status' => 'approved', 'approval_rejection_reason' => null]);
+        ->and($log->old_values)->toBe(['is_featured' => false, 'featured_until' => null, 'featured_campaign_id' => null])
+        ->and($log->new_values)->toBe(['is_featured' => true, 'featured_until' => null, 'featured_campaign_id' => null]);
 });
 
 test('audit log listing requires permission and supports filters', function () {

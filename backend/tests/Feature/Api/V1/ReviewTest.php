@@ -20,8 +20,6 @@ beforeEach(function () {
     $this->property = Property::factory()->ownedBy($this->owner)->create();
     $this->listing = RentalListing::factory()->create([
         'unit_id' => PropertyUnit::factory()->create(['property_id' => $this->property->id])->id,
-        'rentable_type' => 'unit',
-        'rentable_id' => fn (array $attributes) => $attributes['unit_id'],
         'created_by' => $this->owner->id,
         'status' => RentalListingStatus::Published,
         'published_at' => now(),

@@ -17,11 +17,11 @@ class Room extends Model
     /** @use HasFactory<RoomFactory> */
     use HasFactory, HasStatusHistory, SoftDeletes;
 
-    protected $fillable = ['name', 'capacity', 'area_sqm', 'furnishing', 'description'];
+    protected $fillable = ['name', 'capacity', 'area_sqm', 'furnishing', 'description', 'price_amount'];
 
     protected function casts(): array
     {
-        return ['status' => RecordStatus::class, 'furnishing' => Furnishing::class, 'capacity' => 'integer'];
+        return ['status' => RecordStatus::class, 'furnishing' => Furnishing::class, 'capacity' => 'integer', 'price_amount' => 'decimal:3'];
     }
 
     public function unit(): BelongsTo

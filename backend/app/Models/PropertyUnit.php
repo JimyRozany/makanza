@@ -22,6 +22,7 @@ class PropertyUnit extends Model
     /** property_id and status are set by the application, never mass-assigned. */
     protected $fillable = [
         'name', 'bedrooms', 'bathrooms', 'area_sqm', 'floor', 'furnishing', 'max_occupants', 'description', 'rental_mode',
+        'floors_count', 'frontage_width_m', 'utilities', 'allowed_activity',
     ];
 
     protected function casts(): array
@@ -33,6 +34,8 @@ class PropertyUnit extends Model
             'bedrooms' => 'integer',
             'floor' => 'integer',
             'max_occupants' => 'integer',
+            'floors_count' => 'integer',
+            'utilities' => 'array',
         ];
     }
 

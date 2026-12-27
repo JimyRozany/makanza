@@ -19,7 +19,7 @@ class RentalFactory extends Factory
             'unit_id' => fn (array $attributes): int => (int) RentalListing::query()->findOrFail($attributes['rental_listing_id'])->unit_id,
             'property_id' => fn (array $attributes): int => (int) RentalListing::query()->findOrFail($attributes['rental_listing_id'])->unit->property_id,
             'rentable_type' => 'unit',
-            'rentable_id' => fn (array $attributes): int => (int) RentalListing::query()->findOrFail($attributes['rental_listing_id'])->rentable_id,
+            'rentable_id' => fn (array $attributes): int => (int) Booking::query()->findOrFail($attributes['booking_id'])->rentable_id,
             'student_id' => fn (array $attributes): int => (int) Booking::query()->findOrFail($attributes['booking_id'])->tenant_id,
             'owner_id' => fn (array $attributes): int => (int) RentalListing::query()->findOrFail($attributes['rental_listing_id'])->unit->property->landlord_id,
             'start_date' => now()->toDateString(),

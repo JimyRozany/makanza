@@ -2,30 +2,43 @@
 
 namespace App\Models;
 
+use App\Enums\ListingAudience;
+use App\Enums\ListingPurpose;
 use App\Enums\RentalListingStatus;
+use App\Enums\RentalMode;
+use App\Enums\SalePaymentMethod;
 use Database\Factories\RentalListingFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class RentalListing extends Model
 {
     /** @use HasFactory<RentalListingFactory> */
     use HasFactory;
 
+    /** purpose, unit_id, status and the review fields are set by the workflow, never mass-assigned. */
     protected $fillable = [
-        'title', 'description', 'price_amount', 'currency_code', 'rental_period',
-        'deposit_amount', 'available_from', 'available_until',
+        'title', 'description', 'price_amount', 'currency_code', 'audience',
+        'price_negotiable', 'payment_method', 'installment_details',
+        'deposit_amount', 'min_duration_months', 'included_utilities', 'available_from', 'available_until',
     ];
 
     protected function casts(): array
     {
         return [
             'status' => RentalListingStatus::class,
+            'purpose' => ListingPurpose::class,
+            'audience' => ListingAudience::class,
+            'payment_method' => SalePaymentMethod::class,
+            'price_negotiable' => 'boolean',
+            'included_utilities' => 'array',
+            'min_duration_months' => 'integer',
+            'edited_needs_review' => 'boolean',
+            'edited_at' => 'datetime',
+            'expires_at' => 'datetime',
             'unit_id' => 'integer',
-            'rentable_id' => 'integer',
             'created_by' => 'integer',
             'reviewed_by' => 'integer',
             'price_amount' => 'decimal:3',
@@ -41,12 +54,7 @@ class RentalListing extends Model
 
     public function scopeNonTerminal(Builder $query): Builder
     {
-        return $query->whereIn('status', [
-            RentalListingStatus::Draft,
-            RentalListingStatus::PendingReview,
-            RentalListingStatus::Published,
-            RentalListingStatus::Paused,
-        ]);
+        return $query->whereIn('status', RentalListingStatus::nonTerminal());
     }
 
     public function unit(): BelongsTo
@@ -54,9 +62,15 @@ class RentalListing extends Model
         return $this->belongsTo(PropertyUnit::class);
     }
 
-    public function rentable(): MorphTo
+    /** The rental mode of a rent listing lives on the hidden unit (one rent listing per unit, D110 (2)); sale is whole. */
+    public function rentalMode(): RentalMode
     {
-        return $this->morphTo();
+        return $this->purpose === ListingPurpose::Rent ? ($this->unit?->rental_mode ?? RentalMode::WholeUnit) : RentalMode::WholeUnit;
+    }
+
+    public function isPerPlace(): bool
+    {
+        return $this->rentalMode() !== RentalMode::WholeUnit;
     }
 
     public function createdBy(): BelongsTo

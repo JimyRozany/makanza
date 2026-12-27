@@ -1,6 +1,9 @@
 <?php
 
+use App\Enums\BookingStatus;
+use App\Enums\RentalListingStatus;
 use App\Enums\RentalStatus;
+use App\Models\Booking;
 use App\Models\MaintenanceRequest;
 use App\Models\Property;
 use App\Models\PropertyUnit;
@@ -17,16 +20,14 @@ beforeEach(function () {
     $this->unit = PropertyUnit::factory()->create(['property_id' => $this->property->id]);
     $this->listing = RentalListing::factory()->create([
         'unit_id' => $this->unit->id,
-        'rentable_type' => 'unit',
-        'rentable_id' => $this->unit->id,
         'created_by' => $this->owner->id,
-        'status' => \App\Enums\RentalListingStatus::Published,
+        'status' => RentalListingStatus::Published,
         'published_at' => now(),
     ]);
-    $this->booking = \App\Models\Booking::factory()->create([
+    $this->booking = Booking::factory()->create([
         'rental_listing_id' => $this->listing->id,
         'tenant_id' => $this->student->id,
-        'status' => \App\Enums\BookingStatus::Completed,
+        'status' => BookingStatus::Completed,
     ]);
     $this->rental = Rental::factory()->create([
         'booking_id' => $this->booking->id,
@@ -81,7 +82,7 @@ test('owner and staff can start resolve reject and assign maintenance requests',
     $this->postJson("/api/v1/landlord/maintenance-requests/{$id}/reject", ['reason' => 'Duplicate'])
         ->assertStatus(422);
 
-    $second = new MaintenanceRequest();
+    $second = new MaintenanceRequest;
     $second->forceFill([
         'rental_id' => $this->rental->id,
         'student_id' => $this->student->id,

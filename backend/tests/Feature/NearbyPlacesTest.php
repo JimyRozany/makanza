@@ -73,7 +73,6 @@ test('property nearby place association is permission-gated, active-only, and ap
     createNearbyTestImage($property, $owner);
     $listing = RentalListing::factory()->create([
         'unit_id' => $unit->id,
-        'rentable_id' => $unit->id,
         'created_by' => $owner->id,
         'status' => RentalListingStatus::Published,
         'slug' => 'nearby-detail-listing',

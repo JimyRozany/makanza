@@ -2,9 +2,17 @@
 
 namespace App\Http\Requests\Landlord;
 
+use App\Enums\ListingAudience;
+use App\Enums\ListingPurpose;
+use App\Enums\RentalMode;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
+/**
+ * Stage R: edits of a listing. Purpose and property never change; audience and rental mode change only before the
+ * first submission (checked by ListingWorkflowService), and only on rent listings.
+ */
 class SaveListingRequest extends FormRequest
 {
     public function authorize(): bool
@@ -12,17 +20,17 @@ class SaveListingRequest extends FormRequest
         return true;
     }
 
+    /** @return array<string, ValidationRule|array<mixed>|string> */
     public function rules(): array
     {
+        $listing = $this->route('landlordListing');
+        $sale = $listing?->purpose === ListingPurpose::Sale;
+
         return [
-            'title' => ['sometimes', 'string', 'min:3', 'max:190'],
-            'description' => ['nullable', 'string', 'max:5000'],
-            'price_amount' => ['sometimes', 'string', 'regex:/^(?=.*[1-9])\d{1,11}(\.\d{1,3})?$/'],
-            'currency_code' => ['sometimes', 'string', 'size:3', Rule::exists('currencies', 'code')->where('is_active', true)],
-            'rental_period' => ['sometimes', Rule::in(['daily', 'weekly', 'monthly', 'yearly'])],
-            'deposit_amount' => ['nullable', 'string', 'regex:/^\d{1,11}(\.\d{1,3})?$/'],
-            'available_from' => ['nullable', 'date_format:Y-m-d'],
-            'available_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:available_from'],
-        ];
+            'property_id' => ['prohibited'],
+            'purpose' => ['prohibited'],
+            'audience' => [$sale ? 'prohibited' : 'sometimes', Rule::enum(ListingAudience::class)],
+            'rental_mode' => [$sale ? 'prohibited' : 'sometimes', Rule::enum(RentalMode::class)],
+        ] + CreateListingRequest::offerRules($sale, 'sometimes', 'sometimes');
     }
 }

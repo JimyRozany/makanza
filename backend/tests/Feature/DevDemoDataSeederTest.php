@@ -18,6 +18,15 @@ test('demo data seeder builds usable data for every dashboard and is idempotent'
         ->and(Booking::query()->count())->toBeGreaterThanOrEqual(6)
         ->and(Conversation::query()->count())->toBe(3);
 
+    // Stage R R3: a sale apartment, a family rent, a student per-bed rent, and a shop for rent and for sale.
+    $published = RentalListing::query()->where('status', 'published')->with('unit.property.propertyType')->get();
+    $has = fn (callable $match): bool => $published->contains($match);
+    expect($has(fn ($l) => $l->purpose->value === 'sale' && $l->unit->property->propertyType->key === 'apartment'))->toBeTrue()
+        ->and($has(fn ($l) => $l->purpose->value === 'rent' && $l->audience?->value === 'family'))->toBeTrue()
+        ->and($has(fn ($l) => $l->audience?->value === 'student' && $l->unit->rental_mode->value === 'per_bed'))->toBeTrue()
+        ->and($has(fn ($l) => $l->audience?->value === 'commercial' && $l->unit->property->propertyType->key === 'shop'))->toBeTrue()
+        ->and($has(fn ($l) => $l->purpose->value === 'sale' && $l->unit->property->propertyType->key === 'shop'))->toBeTrue();
+
     $tenant = User::query()->where('email', 'tenant@makanza.local')->firstOrFail();
     expect($tenant->notifications()->count())->toBeGreaterThan(0);
 

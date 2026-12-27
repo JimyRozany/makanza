@@ -23,7 +23,7 @@ function campaignListing(Property $property, string $published): RentalListing
     $unit = PropertyUnit::factory()->create(['property_id' => $property->id]);
 
     return RentalListing::factory()->create([
-        'unit_id' => $unit->id, 'rentable_type' => 'unit', 'rentable_id' => $unit->id, 'created_by' => $property->landlord_id,
+        'unit_id' => $unit->id, 'created_by' => $property->landlord_id,
         'status' => RentalListingStatus::Published, 'published_at' => $published,
     ]);
 }

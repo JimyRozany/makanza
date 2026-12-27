@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Enums\ListingPurpose;
 use App\Enums\RentalListingStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\RejectPropertyRequest;
@@ -19,13 +20,15 @@ class ListingController extends Controller
     {
         $request->validate([
             'filter.status' => ['nullable', Rule::enum(RentalListingStatus::class)],
-            'filter.rentable_type' => ['nullable', 'in:unit,room,bed'],
+            'filter.purpose' => ['nullable', Rule::enum(ListingPurpose::class)],
+            'filter.edited_needs_review' => ['nullable', 'boolean'],
             'filter.q' => ['nullable', 'string', 'max:100'],
         ]);
         $filter = (array) $request->query('filter', []);
         $listings = RentalListing::query()->with(['createdBy', 'unit.property'])
             ->when($filter['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
-            ->when($filter['rentable_type'] ?? null, fn ($query, $type) => $query->where('rentable_type', $type))
+            ->when($filter['purpose'] ?? null, fn ($query, $purpose) => $query->where('purpose', $purpose))
+            ->when(isset($filter['edited_needs_review']), fn ($query) => $query->where('edited_needs_review', filter_var($filter['edited_needs_review'], FILTER_VALIDATE_BOOLEAN)))
             ->when($filter['q'] ?? null, fn ($query, $term) => $query->where('title', 'like', '%'.addcslashes($term, '%_\\').'%'))
             ->orderByRaw("CASE WHEN status = 'pending_review' THEN 0 ELSE 1 END")
             ->orderByDesc('submitted_at')->orderByDesc('id')
@@ -57,5 +60,11 @@ class ListingController extends Controller
     public function restore(Request $request, RentalListing $listing, ListingWorkflowService $workflow): RentalListingResource
     {
         return new RentalListingResource($workflow->restore($listing, $request->user()));
+    }
+
+    /** Stage R D103 post-moderation: the admin reviewed a published edit and clears its flag. */
+    public function editReviewed(Request $request, RentalListing $listing, ListingWorkflowService $workflow): RentalListingResource
+    {
+        return new RentalListingResource($workflow->markEditReviewed($listing, $request->user()));
     }
 }

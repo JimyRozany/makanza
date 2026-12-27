@@ -49,6 +49,8 @@ class BookingController extends Controller
     {
         $data = $request->validate([
             'listing_id' => ['required', 'integer', Rule::exists('rental_listings', 'id')],
+            // Stage R D93: the room (per_room) or bed (per_bed) of the listing; refused on whole-unit listings.
+            'place_id' => ['nullable', 'integer', 'min:1'],
             'message' => ['nullable', 'string', 'max:2000'],
             'desired_move_in' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
             'occupants' => ['nullable', 'integer', 'min:1', 'max:255'],

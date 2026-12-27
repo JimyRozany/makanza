@@ -22,8 +22,6 @@ beforeEach(function () {
     $this->unit = PropertyUnit::factory()->create(['property_id' => $this->property->id]);
     $this->listing = RentalListing::factory()->create([
         'unit_id' => $this->unit->id,
-        'rentable_type' => 'unit',
-        'rentable_id' => $this->unit->id,
         'created_by' => $this->owner->id,
         'status' => RentalListingStatus::Published,
         'published_at' => now(),

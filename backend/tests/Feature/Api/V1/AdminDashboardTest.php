@@ -27,21 +27,19 @@ test('admin dashboard counts properties by derived display status', function () 
         'property_id' => $rented->id, 'unit_id' => $rentedUnit->id, 'rentable_type' => 'unit',
         'rentable_id' => $rentedUnit->id, 'status' => RentalStatus::Active,
     ]);
-    Property::factory()->ownedBy($landlord)->pending()->create();
-    Property::factory()->ownedBy($landlord)->rejected()->create();
-    Property::factory()->ownedBy($landlord)->pending()->archived()->create();
+    Property::factory()->ownedBy($landlord)->archived()->create();
 
     Sanctum::actingAs(staffWithPermissions(['dashboard.view']));
 
     $response = $this->getJson('/api/v1/admin/dashboard')->assertOk();
 
-    $expected = ['available' => 0, 'rented' => 0, 'pending' => 0, 'rejected' => 0, 'inactive' => 0];
+    $expected = ['available' => 0, 'rented' => 0, 'inactive' => 0];
     foreach (Property::all() as $property) {
         $expected[$property->display_status]++;
     }
 
     // Every derived status is represented, and the aggregate matches the per-property accessor.
-    expect($expected['rented'])->toBe(1)->and($expected['pending'])->toBe(1)->and($expected['rejected'])->toBe(1)
+    expect($expected['rented'])->toBe(1)
         ->and($expected['inactive'])->toBe(1)->and($expected['available'])->toBeGreaterThanOrEqual(1)
         ->and($response->json('data.properties.by_display_status'))->toBe($expected)
         ->and($response->json('data.properties.total'))->toBe(Property::count())

@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Enums\PropertyApprovalStatus;
 use App\Enums\RecordStatus;
 use App\Models\Location;
 use App\Models\Property;
@@ -27,7 +26,7 @@ class PropertyFactory extends Factory
             'longitude' => null,
             'hide_exact_address' => true,
             'status' => RecordStatus::Active,
-            'approval_status' => PropertyApprovalStatus::Approved,
+
             'is_featured' => false,
         ];
     }
@@ -40,15 +39,5 @@ class PropertyFactory extends Factory
     public function archived(): static
     {
         return $this->state(['status' => RecordStatus::Archived]);
-    }
-
-    public function pending(): static
-    {
-        return $this->state(['approval_status' => PropertyApprovalStatus::Pending]);
-    }
-
-    public function rejected(): static
-    {
-        return $this->state(['approval_status' => PropertyApprovalStatus::Rejected]);
     }
 }
