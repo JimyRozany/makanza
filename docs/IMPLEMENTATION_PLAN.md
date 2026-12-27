@@ -3,6 +3,8 @@
 Status legend: `[ ]` not started · `[-]` in progress · `[x]` completed · `[!]` blocked.
 A task is `[x]` only when implementation, validation, authorization, tests, docs, and acceptance criteria are all addressed. Current state (2026-12-03): **Phases 1–6 are implemented; the owner reports Phase 6.7 tests passed and confirms `npm run build` succeeds. Phase 7 is next; record the XLSX/PDF library choices before beginning.** Update 2026-12-09: the Phase 1–6 frontend integration (Stage B) was accepted by the owner (D76, `PHASE1-6_STAGE_B_CLOSURE_REPORT.md`); Phase 7 may start. Follow-ups outside this closure include a manual browser check for 6.7, booking-flow Playwright E2E and manual browser pass, and fuller dashboard metrics tracked in 7.1. Phase 3e.5 uses the confirmed student-housing categories in D58; radius search applies a coordinate bounding box before Haversine distance. Two Phase 2 follow-ups remain open (owner profile endpoints, manual login → dashboard check). Re-planned for the student-housing product (see `GAP_ANALYSIS.md`, decisions D23–D58).
 
+**Update 2026-12-27: Stage R (business-model restructure, D89–D110) is the current work; see the Stage R section below and `docs/STAGE_R_RESTRUCTURE_PLAN.md`.**
+
 ## AI execution task sizing (added 2026-11-21)
 
 The phase checklist is the roadmap, not a prompt-sized assignment. AI sessions must execute one small, coherent task at a time using `docs/AI_TASK_TEMPLATE.md` and the low-token protocol in `docs/AI_WORKFLOW.md`. Split work when it spans Backend + Website + broad E2E verification or multiple independent modules. Use execution sub-IDs (e.g. 6.1-A/B/C) without changing official roadmap IDs. Deliver only changed files, preferably a patch; update `docs/AI_PROGRESS.md` and `docs/AI_HANDOFF.md` at checkpoints and at the end. Never let a whole phase become one AI task.
@@ -188,5 +190,18 @@ Depends on: P4, P7. Record the Markdown renderer dependency (PD3) first.
 DoD: all negative scenarios automated; restore tested; runbook written; open questions Q18/Q19/Q26 answered or their defaults explicitly accepted.
 **Phase 9 code work accepted by the owner 2026-12-10 (D88).** Restore drill and production deploy remain owner launch steps (`RUNBOOK.md` §1).
 
+## Stage R: Business-model restructure (owner decisions D89–D110, 2026-12-27)
+Subscriptions replace commission; sale and commercial shops join rent; property and listing are separated; advertiser identity verification is mandatory; forms autosave. Detailed tasks, contracts to define, touched files and tests: `docs/STAGE_R_RESTRUCTURE_PLAN.md`. Runs before the production launch steps (D109, hold confirmed by the owner 2026-12-27). Each module is split into backend (-A/-B) and website (-C/-D) tasks, one per session; acceptance per module.
+- [x] R0 Preconditions — **done 2026-12-27**: owner confirmed all data is fake and may be dropped/rebuilt (D100), the launch hold (D109) and the D110 defaults; workspace `CLAUDE.md` sequence updated to Stage R at the owner's request.
+- [ ] R1 Accounts gate — Seeker/Advertiser sign-up, "advertise a property" for seekers, mandatory advertiser identity verification (server gate + site-wide banner + notification/email), home-page redirect with safe return path (D105–D107, D110 (4)).
+- [ ] R2 Browser autosave — shared draft hook; sign-up, verification text, booking request, support case, profile edit (D108; wizard autosave lands in R3).
+- [ ] R3 Property / listing separation — property type categories and type-specific fields, hidden 1:1 unit, listings with purpose (sale/rent) and audience (family/student/commercial), rooms/beds inside one listing, statuses incl. `expired`/`closed`, one active sale + one active rent per property, listing-only review with post-moderation, property approval removed, ownership badge, sale viewing flow, new wizard with server drafts, public search/detail for sale and shops (D93, D101–D104, D110 (1)(2)(3)).
+- [ ] R4 Remove commission — commissions, refunds, `collected_via_platform`, `payments.record_platform`, commission settings/analytics/UI; coupons disabled until R8; referrals paused (D89, D91).
+- [ ] R5 Subscriptions — plans (admin-managed, seeded), subscription requests with receipt and manual approval, quotas, Free 4-month expiry, upgrade/downgrade/expiry/grace, reminders, public plans page, "My subscription", admin screens, subscription revenue (D90, D92, D98, D99, D110 (5)).
+- [ ] R6 Featured and priority — listing-level featured with plan credits and admin/campaign featuring, featured block (4, rotated, filtered), priority tier in the default sort (D94, D95).
+- [ ] R7 Statistics and support priority — daily unique views, favorites/requests counts, per-plan stats screens, support case priority (D96, D97).
+- [ ] R8 Coupons on subscriptions — coupon redemption against subscription requests; referral rewards stay paused (D91).
+- [ ] R9 Closure — copy changes (D109), docs/OpenAPI/matrix updated, full backend suite, `tsc` + `next build`, recorded browser pass per module (D73), owner acceptance.
+
 ## Later phases
-Payment gateway, e-signature, agencies/co-owners, subscriptions, saved searches, real-time messaging, staff 2FA: each starts with a design update to these docs and a decision recorded in `DECISIONS_AND_OPEN_QUESTIONS.md`.
+Payment gateway, e-signature, agencies/co-owners, ~~subscriptions~~ (Stage R), saved searches, real-time messaging, staff 2FA: each starts with a design update to these docs and a decision recorded in `DECISIONS_AND_OPEN_QUESTIONS.md`.

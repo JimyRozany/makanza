@@ -1,7 +1,12 @@
 # AI Handoff
 
-**Last updated:** 2026-12-10
-**Project state:** Phases 1–7 closed; Phase 8 (marketing & CMS) implemented 2026-12-10 and awaits owner acceptance.
+**Last updated:** 2026-12-27
+**Project state:** Phases 1–9 code accepted (D86, D88). **Stage R (business-model restructure, D89–D110) is planned and is the current work**; production launch steps wait for it (D109, confirmed).
+
+## Stage R handoff (2026-12-27) — decisions recorded, plan written
+Done (docs only): D89–D110 in `DECISIONS_AND_OPEN_QUESTIONS.md` §A3 (subscriptions instead of commission, sale + shops, property/listing separation, mandatory advertiser identity verification, home redirect, autosave); `docs/STAGE_R_RESTRUCTURE_PLAN.md`; Stage R section in `IMPLEMENTATION_PLAN.md`; `FEATURES_AND_ROADMAP.md` updated.
+R0 done (2026-12-27): owner confirmed all data is fake and databases/tables may be dropped and rebuilt (D100), the launch hold (D109) and the D110 defaults; workspace `CLAUDE.md` now points at Stage R.
+Next task: **R1-A — advertiser gate, `POST /me/advertiser`, `/me` roles + verification summary, identity notification** (backend), then R1-C (website). Read plan §1, §2.1 and R1 only.
 
 ## Phase 8 handoff (2026-12-10) — Marketing & CMS complete
 Done: 8.1 CMS (pages/FAQs/banners/contact), 8.2 campaigns + scheduled featured placements, 8.3 coupons on student commissions, 8.4 referrals, 8.5 campaign analytics. Backend full suite 300/300; website `tsc` 0 and `npm run build` OK (built with the API stopped; privacy/terms/about/contact are per-request).
