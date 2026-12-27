@@ -12,13 +12,8 @@ class SettingsRegistry
     public function definitions(): array
     {
         return [
-            'commission.payer' => ['group' => 'commission', 'type' => 'enum', 'default' => null, 'rules' => ['nullable', 'in:student,owner,both']],
-            'commission.type' => ['group' => 'commission', 'type' => 'enum', 'default' => null, 'rules' => ['nullable', 'in:fixed,percent']],
-            'commission.student_value' => ['group' => 'commission', 'type' => 'decimal', 'default' => null, 'rules' => ['nullable', 'string', 'regex:/^\d{1,11}(\.\d{1,3})?$/']],
-            'commission.owner_value' => ['group' => 'commission', 'type' => 'decimal', 'default' => null, 'rules' => ['nullable', 'string', 'regex:/^\d{1,11}(\.\d{1,3})?$/']],
-            'commission.due_trigger' => ['group' => 'commission', 'type' => 'enum', 'default' => null, 'rules' => ['nullable', 'in:rental_created,rental_started,rental_ended']],
-            'commission.due_after_days' => ['group' => 'commission', 'type' => 'integer', 'default' => null, 'rules' => ['nullable', 'integer', 'min:0', 'max:365']],
-
+            // Stage R D91: referrals are paused until subscriptions run; off = sign-up refuses a code, nothing qualifies.
+            'referral.enabled' => ['group' => 'referral', 'type' => 'boolean', 'default' => false, 'rules' => ['required', 'boolean']],
             'referral.qualify_on' => ['group' => 'referral', 'type' => 'enum', 'default' => 'rental_started', 'rules' => ['required', 'in:rental_created,rental_started']],
             'referral.reward_type' => ['group' => 'referral', 'type' => 'enum', 'default' => null, 'rules' => ['nullable', 'in:fixed,percent']],
             'referral.reward_value' => ['group' => 'referral', 'type' => 'decimal', 'default' => null, 'rules' => ['nullable', 'string', 'regex:/^\d{1,11}(\.\d{1,3})?$/']],

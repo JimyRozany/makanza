@@ -4,12 +4,10 @@ namespace App\Services\Analytics;
 
 use App\Enums\RecordStatus;
 use App\Models\Booking;
-use App\Models\Commission;
 use App\Models\LandlordProfile;
 use App\Models\MaintenanceRequest;
 use App\Models\Property;
 use App\Models\PropertyUnit;
-use App\Models\Refund;
 use App\Models\Rental;
 use App\Models\RentPayment;
 use App\Models\StudentProfile;
@@ -206,8 +204,6 @@ class AnalyticsService
             $byCurrency[$code] ??= [
                 'currency' => $code,
                 'rent' => ['paid' => '0.000', 'outstanding' => '0.000', 'overdue' => '0.000'],
-                'commissions' => ['collected' => '0.000', 'due' => '0.000', 'waived' => '0.000'],
-                'refunds' => ['requested' => '0.000', 'processed' => '0.000'],
             ];
             $byCurrency[$code][$group][$key] = self::addMoney($byCurrency[$code][$group][$key], $amount);
         };
@@ -224,36 +220,16 @@ class AnalyticsService
                 $add($row->currency_code, 'rent', $key, (string) $row->amount);
             }
         }
-        $sumBy = fn (Builder $q, string $date): array => $currency($q)->whereBetween($date, $range->bounds())
-            ->select('currency_code', DB::raw('SUM(amount) as amount'))->groupBy('currency_code')->pluck('amount', 'currency_code')->all();
-        foreach ($sumBy(Commission::query()->where('status', 'collected'), 'collected_at') as $code => $amount) {
-            $add($code, 'commissions', 'collected', (string) $amount);
-        }
-        foreach ($sumBy(Commission::query()->where('status', 'waived'), 'waived_at') as $code => $amount) {
-            $add($code, 'commissions', 'waived', (string) $amount);
-        }
-        foreach ($sumBy(Commission::query()->where('status', 'due'), 'created_at') as $code => $amount) {
-            $add($code, 'commissions', 'due', (string) $amount);
-        }
-        foreach ($sumBy(Refund::query(), 'created_at') as $code => $amount) {
-            $add($code, 'refunds', 'requested', (string) $amount);
-        }
-        foreach ($sumBy(Refund::query()->where('status', 'processed'), 'processed_at') as $code => $amount) {
-            $add($code, 'refunds', 'processed', (string) $amount);
-        }
 
         $series = [];
         $bucket = function (string $date, string $code, string $key, string $amount) use (&$series, $range): void {
             $period = $range->periodOf($date);
-            $series["{$period}|{$code}"] ??= ['period' => $period, 'currency' => $code, 'rent_paid' => '0.000', 'commission_collected' => '0.000'];
+            $series["{$period}|{$code}"] ??= ['period' => $period, 'currency' => $code, 'rent_paid' => '0.000'];
             $series["{$period}|{$code}"][$key] = self::addMoney($series["{$period}|{$code}"][$key], $amount);
         };
         $currency(RentPayment::query())->where('status', 'paid')->whereBetween('paid_at', $range->bounds())
             ->select(DB::raw('DATE(paid_at) as day'), 'currency_code', DB::raw('SUM(amount) as amount'))->groupBy('day', 'currency_code')->get()
             ->each(fn ($row) => $bucket($row->day, $row->currency_code, 'rent_paid', (string) $row->amount));
-        $currency(Commission::query())->where('status', 'collected')->whereBetween('collected_at', $range->bounds())
-            ->select(DB::raw('DATE(collected_at) as day'), 'currency_code', DB::raw('SUM(amount) as amount'))->groupBy('day', 'currency_code')->get()
-            ->each(fn ($row) => $bucket($row->day, $row->currency_code, 'commission_collected', (string) $row->amount));
         ksort($series);
         ksort($byCurrency);
 
@@ -333,12 +309,6 @@ class AnalyticsService
                 $currency = fn (Builder $q): Builder => $q->when($filters['currency'] ?? null, fn ($b, $c) => $b->where('currency_code', strtoupper($c)));
                 foreach ($currency(RentPayment::query())->whereDate('due_date', '>=', $range->from->toDateString())->whereDate('due_date', '<=', $range->to->toDateString())->lazyById(500) as $r) {
                     yield ['rent_payment', $r->id, $r->rental_id, $r->status->value, (string) $r->amount, $r->currency_code, $r->due_date?->toDateString()];
-                }
-                foreach ($currency(Commission::query())->whereBetween('created_at', $range->bounds())->lazyById(500) as $c) {
-                    yield ['commission', $c->id, $c->rental_id, $c->status->value, (string) $c->amount, $c->currency_code, $c->due_date?->toDateString()];
-                }
-                foreach ($currency(Refund::query())->whereBetween('created_at', $range->bounds())->lazyById(500) as $f) {
-                    yield ['refund', $f->id, null, $f->status->value, (string) $f->amount, $f->currency_code, $date($f->created_at)];
                 }
                 break;
             case 'maintenance':

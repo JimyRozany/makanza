@@ -1,17 +1,16 @@
 <?php
 
 use App\Enums\RentalListingStatus;
-use App\Models\Commission;
 use App\Models\Currency;
 use App\Models\Property;
 use App\Models\PropertyUnit;
-use App\Models\Refund;
 use App\Models\Rental;
 use App\Models\RentalListing;
 use App\Models\RentPayment;
-use App\Models\Setting;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Laravel\Sanctum\Sanctum;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     $this->seed(RoleAndPermissionSeeder::class);
@@ -126,7 +125,7 @@ test('appointments: owner cannot propose on another owner listing; student canno
 
 test('admin endpoints: guests 401, owners/students 403, staff without permission 403', function () {
     $this->getJson('/api/v1/admin/bookings')->assertUnauthorized();
-    foreach (['bookings', 'rentals', 'rent-payments', 'refunds', 'commissions'] as $p) {
+    foreach (['bookings', 'rentals', 'rent-payments'] as $p) {
         Sanctum::actingAs($this->owner);
         $this->getJson("/api/v1/admin/{$p}")->assertForbidden();
         Sanctum::actingAs($this->student);
@@ -148,45 +147,19 @@ test('admin: view vs manage permissions split on bookings and rentals', function
     expect($rental->refresh()->status->value)->toBe('cancelled');
 });
 
-test('admin: refund approve/process lifecycle, rejection needs a note, no double decision', function () {
+test('Stage R D89: the finance role has no commission, refund or platform-collection permissions left', function () {
+    $finance = Role::findByName('finance', 'web');
+    expect($finance->hasPermissionTo('payments.record'))->toBeTrue();
+    foreach (['commissions.view', 'commissions.manage', 'refunds.view', 'refunds.manage', 'payments.record_platform', 'settings.commission.manage'] as $removed) {
+        expect(Permission::query()->where('name', $removed)->exists())->toBeFalse();
+    }
+
     $rental = admRental($this);
     $payment = RentPayment::query()->where('rental_id', $rental->id)->orderBy('id')->firstOrFail();
-    Sanctum::actingAs($this->student);
-    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/report-paid")->assertOk();
-    Sanctum::actingAs($this->owner);
-    $this->postJson("/api/v1/landlord/rent-payments/{$payment->id}/confirm")->assertOk();
-    $staff = staffWithPermissions(['payments.view', 'payments.record_platform', 'refunds.view', 'refunds.manage']);
-    Sanctum::actingAs($staff);
-    $this->postJson("/api/v1/admin/rent-payments/{$payment->id}/mark-platform-collected")->assertOk();
-    Sanctum::actingAs($this->student);
-    $r1 = $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '100.00', 'reason' => 'a'])->assertCreated()->json('data.id');
-    $r2 = $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '50.00', 'reason' => 'b'])->assertCreated()->json('data.id');
-    Sanctum::actingAs($this->owner);
-    $this->postJson("/api/v1/admin/refunds/{$r1}/approve")->assertForbidden();
-    Sanctum::actingAs($staff);
-    $this->postJson("/api/v1/admin/refunds/{$r2}/reject")->assertStatus(422);
-    $this->postJson("/api/v1/admin/refunds/{$r2}/reject", ['note' => 'no'])->assertOk();
-    $this->postJson("/api/v1/admin/refunds/{$r2}/approve")->assertStatus(422);
-    $this->postJson("/api/v1/admin/refunds/{$r1}/process")->assertStatus(422);
-    $this->postJson("/api/v1/admin/refunds/{$r1}/approve")->assertOk();
-    $this->postJson("/api/v1/admin/refunds/{$r1}/approve")->assertStatus(422);
-    $this->postJson("/api/v1/admin/refunds/{$r1}/process")->assertOk();
-    expect(Refund::find($r1)->status->value)->toBe('processed')->and(Refund::find($r2)->status->value)->toBe('rejected');
-});
-
-test('admin: commissions collect/waive once, permission gated', function () {
-    foreach (['commission.payer' => 'student', 'commission.type' => 'fixed', 'commission.student_value' => '100', 'commission.due_trigger' => 'rental_created', 'commission.due_after_days' => 0] as $k => $v) {
-        Setting::query()->create(['key' => $k, 'value' => $v]);
-    }
-    $rental = admRental($this);
-    $c = Commission::query()->where('rental_id', $rental->id)->firstOrFail();
-    Sanctum::actingAs(staffWithPermissions(['commissions.view']));
-    $this->getJson('/api/v1/admin/commissions')->assertOk();
-    $this->postJson("/api/v1/admin/commissions/{$c->id}/collect")->assertForbidden();
-    Sanctum::actingAs(staffWithPermissions(['commissions.view', 'commissions.manage']));
-    $this->postJson("/api/v1/admin/commissions/{$c->id}/collect")->assertOk();
-    $this->postJson("/api/v1/admin/commissions/{$c->id}/collect")->assertStatus(422);
-    $this->postJson("/api/v1/admin/commissions/{$c->id}/waive", ['note' => 'x'])->assertStatus(422);
+    Sanctum::actingAs(userWithRole('platform_owner'));
+    $this->getJson("/api/v1/admin/rent-payments/{$payment->id}")->assertOk()->assertJsonMissingPath('data.collected_via_platform');
+    $this->postJson('/api/v1/admin/refunds/1/approve')->assertNotFound();
+    $this->postJson('/api/v1/admin/commissions/1/collect')->assertNotFound();
 });
 
 test('admin payments: record requires permission and cannot overpay a paid row', function () {

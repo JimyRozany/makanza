@@ -11,7 +11,6 @@ use App\Http\Controllers\Api\V1\Admin\BannerController as AdminBannerController;
 use App\Http\Controllers\Api\V1\Admin\BookingController as AdminBookingController;
 use App\Http\Controllers\Api\V1\Admin\CampaignController as AdminCampaignController;
 use App\Http\Controllers\Api\V1\Admin\CmsPageController as AdminCmsPageController;
-use App\Http\Controllers\Api\V1\Admin\CommissionController as AdminCommissionController;
 use App\Http\Controllers\Api\V1\Admin\ContactMessageController as AdminContactMessageController;
 use App\Http\Controllers\Api\V1\Admin\ContractController as AdminContractController;
 use App\Http\Controllers\Api\V1\Admin\CouponController as AdminCouponController;
@@ -31,7 +30,6 @@ use App\Http\Controllers\Api\V1\Admin\PropertyController as AdminPropertyControl
 use App\Http\Controllers\Api\V1\Admin\PropertyNearbyPlaceController;
 use App\Http\Controllers\Api\V1\Admin\PropertyTypeController as AdminPropertyTypeController;
 use App\Http\Controllers\Api\V1\Admin\ReferralController as AdminReferralController;
-use App\Http\Controllers\Api\V1\Admin\RefundController as AdminRefundController;
 use App\Http\Controllers\Api\V1\Admin\RentalController as AdminRentalController;
 use App\Http\Controllers\Api\V1\Admin\RentPaymentController as AdminRentPaymentController;
 use App\Http\Controllers\Api\V1\Admin\ReportExportController as AdminReportExportController;
@@ -64,7 +62,6 @@ use App\Http\Controllers\Api\V1\Landlord\AppointmentController as LandlordAppoin
 use App\Http\Controllers\Api\V1\Landlord\BedController as AdminBedController;
 use App\Http\Controllers\Api\V1\Landlord\BedController as LandlordBedController;
 use App\Http\Controllers\Api\V1\Landlord\BookingController as LandlordBookingController;
-use App\Http\Controllers\Api\V1\Landlord\CommissionController as LandlordCommissionController;
 use App\Http\Controllers\Api\V1\Landlord\ContractController as LandlordContractController;
 use App\Http\Controllers\Api\V1\Landlord\DashboardController as LandlordDashboardController;
 use App\Http\Controllers\Api\V1\Landlord\ListingController as LandlordListingController;
@@ -85,13 +82,10 @@ use App\Http\Controllers\Api\V1\SettingsController;
 use App\Http\Controllers\Api\V1\SupportCaseController;
 use App\Http\Controllers\Api\V1\Tenant\AppointmentController as TenantAppointmentController;
 use App\Http\Controllers\Api\V1\Tenant\BookingController as TenantBookingController;
-use App\Http\Controllers\Api\V1\Tenant\CommissionController as TenantCommissionController;
 use App\Http\Controllers\Api\V1\Tenant\ContractController as TenantContractController;
-use App\Http\Controllers\Api\V1\Tenant\CouponController as TenantCouponController;
 use App\Http\Controllers\Api\V1\Tenant\DashboardController as TenantDashboardController;
 use App\Http\Controllers\Api\V1\Tenant\FavoriteController as TenantFavoriteController;
 use App\Http\Controllers\Api\V1\Tenant\MaintenanceRequestController as TenantMaintenanceRequestController;
-use App\Http\Controllers\Api\V1\Tenant\RefundController as TenantRefundController;
 use App\Http\Controllers\Api\V1\Tenant\RentalController as TenantRentalController;
 use App\Http\Controllers\Api\V1\Tenant\RentPaymentController as TenantRentPaymentController;
 use App\Http\Controllers\Api\V1\Tenant\StudentProfileController;
@@ -456,29 +450,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         });
         Route::post('rent-payments/{rentPayment}/record', [AdminRentPaymentController::class, 'record'])
             ->whereNumber('rentPayment')->middleware(['permission:payments.record', 'throttle:writes']);
-        Route::post('rent-payments/{rentPayment}/mark-platform-collected', [AdminRentPaymentController::class, 'markPlatformCollected'])
-            ->whereNumber('rentPayment')->middleware(['permission:payments.record_platform', 'throttle:writes']);
 
-        Route::middleware('permission:commissions.view')->group(function () {
-            Route::get('commissions', [AdminCommissionController::class, 'index']);
-            Route::get('commissions/summary', [AdminCommissionController::class, 'summary']);
-            Route::get('commissions/{commission}', [AdminCommissionController::class, 'show'])->whereNumber('commission');
-        });
-        Route::middleware(['permission:commissions.manage', 'throttle:writes'])->prefix('commissions/{commission}')->whereNumber('commission')->group(function () {
-            Route::post('collect', [AdminCommissionController::class, 'collect']);
-            Route::post('waive', [AdminCommissionController::class, 'waive']);
-            Route::patch('/', [AdminCommissionController::class, 'update']);
-        });
-
-        Route::middleware('permission:refunds.view')->group(function () {
-            Route::get('refunds', [AdminRefundController::class, 'index']);
-            Route::get('refunds/{refund}', [AdminRefundController::class, 'show'])->whereNumber('refund');
-        });
-        Route::middleware(['permission:refunds.manage', 'throttle:writes'])->prefix('refunds/{refund}')->whereNumber('refund')->group(function () {
-            Route::post('approve', [AdminRefundController::class, 'approve']);
-            Route::post('reject', [AdminRefundController::class, 'reject']);
-            Route::post('process', [AdminRefundController::class, 'process']);
-        });
         Route::middleware('permission:locations.manage')->group(function () {
             Route::apiResource('locations', AdminLocationController::class)->except('destroy');
         });
@@ -563,10 +535,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::put('settings', [SettingsController::class, 'update']);
             Route::apiResource('currencies', AdminCurrencyController::class)->except('destroy');
         });
-        Route::prefix('settings/commission')->middleware('permission:settings.commission.manage')->group(function () {
-            Route::get('/', [SettingsController::class, 'commission']);
-            Route::put('/', [SettingsController::class, 'updateCommission']);
-        });
         Route::prefix('settings/security')->middleware('permission:settings.security.manage')->group(function () {
             Route::get('/', [SettingsController::class, 'security']);
             Route::put('/', [SettingsController::class, 'updateSecurity']);
@@ -617,7 +585,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('rent-payments/{landlordRentPayment}/confirm', [LandlordRentPaymentController::class, 'confirm']);
         Route::post('rent-payments/{landlordRentPayment}/reject', [LandlordRentPaymentController::class, 'rejectReport']);
         Route::match(['put', 'patch'], 'rent-payments/{landlordRentPayment}', [LandlordRentPaymentController::class, 'update']);
-        Route::get('commissions', [LandlordCommissionController::class, 'index']);
 
         Route::get('listings', [LandlordListingController::class, 'index']);
         Route::post('listings', [LandlordListingController::class, 'store']);
@@ -692,10 +659,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('rent-payments', [TenantRentPaymentController::class, 'index']);
         Route::get('rent-payments/{tenantRentPayment}', [TenantRentPaymentController::class, 'show']);
         Route::post('rent-payments/{tenantRentPayment}/report-paid', [TenantRentPaymentController::class, 'reportPaid'])->middleware('throttle:writes');
-        Route::get('refunds', [TenantRefundController::class, 'index']);
-        Route::post('rent-payments/{tenantRentPayment}/refunds', [TenantRefundController::class, 'store'])->middleware('throttle:writes');
-        Route::get('commissions', [TenantCommissionController::class, 'index']);
-        Route::post('coupons/redeem', [TenantCouponController::class, 'redeem'])->middleware('throttle:writes');
         Route::get('student-profile', [StudentProfileController::class, 'show']);
         Route::put('student-profile', [StudentProfileController::class, 'update'])->middleware('throttle:writes');
     });

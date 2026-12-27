@@ -7,13 +7,11 @@ use App\Enums\RecordStatus;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Booking;
-use App\Models\Commission;
 use App\Models\Property;
 use App\Models\PropertyUnit;
 use App\Models\RentalListing;
 use App\Models\User;
 use App\Services\RentableAvailability;
-use App\Support\SettingsRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -30,13 +28,9 @@ class DashboardController extends Controller
 
     public const RECENT_ACTIVITY_LIMIT = 10;
 
-    public function __invoke(Request $request, RentableAvailability $availability, SettingsRegistry $settings): JsonResponse
+    public function __invoke(Request $request, RentableAvailability $availability): JsonResponse
     {
         $data = Cache::remember('admin.dashboard.counts', self::CACHE_SECONDS, fn (): array => $this->counts($availability));
-
-        if ($request->user()->can('dashboard.financial')) {
-            $data += Cache::remember('admin.dashboard.revenue', self::CACHE_SECONDS, fn (): array => $this->revenue($settings));
-        }
 
         if ($request->user()->can('audit_logs.view')) {
             $data['recent_activity'] = $this->recentActivity();
@@ -120,32 +114,6 @@ class DashboardController extends Controller
             'rented' => $active - $available,
             'inactive' => Property::query()->where('status', RecordStatus::Archived->value)->count(),
         ];
-    }
-
-    /**
-     * Collected commissions per currency (D35: never summed across currencies).
-     *
-     * @return array{revenue: array{by_currency: mixed}, warnings: list<string>}
-     */
-    private function revenue(SettingsRegistry $settings): array
-    {
-        $configured = is_string($settings->value('commission.payer'))
-            && is_string($settings->value('commission.type'))
-            && is_string($settings->value('commission.due_trigger'));
-
-        $revenue = Commission::query()
-            ->where('status', 'collected')
-            ->select('currency_code', DB::raw('SUM(amount) as amount'), DB::raw('COUNT(*) as total'))
-            ->groupBy('currency_code')
-            ->orderBy('currency_code')
-            ->get()
-            ->map(fn ($row): array => [
-                'currency' => $row->currency_code,
-                'collected' => (string) $row->amount,
-                'count' => (int) $row->total,
-            ])->values()->all();
-
-        return ['revenue' => ['by_currency' => $revenue], 'warnings' => $configured ? [] : ['commission_settings_unset']];
     }
 
     /**

@@ -116,21 +116,6 @@ class RentPaymentService
         });
     }
 
-    public function markCollectedViaPlatform(RentPayment $payment, User $actor): RentPayment
-    {
-        return DB::transaction(function () use ($payment, $actor): RentPayment {
-            $locked = RentPayment::query()->lockForUpdate()->findOrFail($payment->id);
-            if ($locked->status !== RentPaymentStatus::Paid) {
-                throw new ApiException('invalid_transition', 'Only a paid payment can be marked as platform-collected.', 422);
-            }
-
-            $locked->forceFill(['collected_via_platform' => true])->save();
-            $this->auditLogger->record('rent_payment.platform_collected', $locked, ['collected_via_platform' => false], ['collected_via_platform' => true], $actor);
-
-            return $locked->refresh();
-        });
-    }
-
     /** @param array<string, mixed> $data */
     public function updateSchedule(RentPayment $payment, User $actor, array $data): RentPayment
     {

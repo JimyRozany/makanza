@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Exceptions\ApiException;
+use App\Support\SettingsRegistry;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -11,6 +13,10 @@ class RegisterRequest extends FormRequest
     {
         if (is_string($this->input('referral_code'))) {
             $this->merge(['referral_code' => mb_strtoupper(trim($this->input('referral_code'))) ?: null]);
+        }
+        // Stage R D91: while referrals are paused a code is refused, not ignored (D85).
+        if ($this->filled('referral_code') && ! app(SettingsRegistry::class)->value('referral.enabled')) {
+            throw new ApiException('referrals_paused', 'Referral codes are not accepted at the moment.', 422);
         }
     }
 

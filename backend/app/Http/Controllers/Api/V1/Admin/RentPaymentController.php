@@ -19,7 +19,6 @@ class RentPaymentController extends Controller
     {
         $request->validate([
             'filter.status' => ['nullable', Rule::enum(RentPaymentStatus::class)],
-            'filter.collected_via_platform' => ['nullable', 'boolean'],
             'filter.student_id' => ['nullable', 'integer'],
             'filter.property_id' => ['nullable', 'integer'],
             'filter.due_from' => ['nullable', 'date_format:Y-m-d'],
@@ -28,9 +27,7 @@ class RentPaymentController extends Controller
         $filter = (array) $request->query('filter', []);
 
         $payments = RentPayment::query()
-            ->with('refunds')
             ->when($filter['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
-            ->when(array_key_exists('collected_via_platform', $filter), fn ($query) => $query->where('collected_via_platform', (bool) $filter['collected_via_platform']))
             ->when($filter['student_id'] ?? null, fn ($query, $id) => $query->where('student_id', $id))
             ->when($filter['property_id'] ?? null, fn ($query, $id) => $query->whereHas('rental', fn ($rental) => $rental->where('property_id', $id)))
             ->when($filter['due_from'] ?? null, fn ($query, $date) => $query->whereDate('due_date', '>=', $date))
@@ -43,7 +40,7 @@ class RentPaymentController extends Controller
 
     public function show(RentPayment $rentPayment): RentPaymentResource
     {
-        return new RentPaymentResource($rentPayment->load('refunds'));
+        return new RentPaymentResource($rentPayment);
     }
 
     public function summary(): JsonResponse
@@ -77,10 +74,5 @@ class RentPaymentController extends Controller
         ]);
 
         return new RentPaymentResource($service->recordByAdmin($rentPayment, $request->user(), $data));
-    }
-
-    public function markPlatformCollected(Request $request, RentPayment $rentPayment, RentPaymentService $service): RentPaymentResource
-    {
-        return new RentPaymentResource($service->markCollectedViaPlatform($rentPayment, $request->user()));
     }
 }

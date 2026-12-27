@@ -23,7 +23,6 @@ class RentPaymentController extends Controller
         $filter = (array) $request->query('filter', []);
 
         $payments = RentPayment::query()
-            ->with('refunds')
             ->where('owner_id', $request->user()->id)
             ->when($filter['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
             ->when($filter['rental_id'] ?? null, fn ($query, $id) => $query->where('rental_id', $id))
@@ -35,7 +34,7 @@ class RentPaymentController extends Controller
 
     public function show(RentPayment $landlordRentPayment): RentPaymentResource
     {
-        return new RentPaymentResource($landlordRentPayment->load('refunds'));
+        return new RentPaymentResource($landlordRentPayment);
     }
 
     public function confirm(Request $request, RentPayment $landlordRentPayment, RentPaymentService $service): RentPaymentResource

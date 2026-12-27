@@ -13,7 +13,7 @@ Status: **Phase 3 (Batch C and 3a–3e) is implemented and feature-tested on SQL
 7. **Occupancy and availability are derived**, not stored: *Occupied* = a rental in `active`; *Reserved* = a rental in `upcoming`; *Available* = neither (and the rentable, its unit and property are active). Occupants = `rentals.occupants_count` of the active rental; capacity = `property_units.max_occupants` (whole unit), `rooms.capacity` (room) or 1 (bed). Rules in §4.7.
 8. **Price/availability:** `price_amount DECIMAL(14,3)` + `currency_code` + `rental_period` on the listing (per rentable). Room/bed prices are the prices of their listings; there is no second price column. Rentals keep a **snapshot** of price/currency/period/deposit.
 9. **Money:** DECIMAL only, never float, always with a currency; reports and dashboards aggregate **per currency** (D35).
-10. **Payments are record-keeping only** (no gateway, D32). `rent_payments.collected_via_platform` separates "recorded as paid to the owner" from "collected through the platform". `commissions` is a separate ledger (D33). Refunds apply only to platform-collected payments (D34).
+10. **Payments are record-keeping only** (no gateway, D32). Stage R R4 (D89): no commission and no money collected by the platform — `commissions`, `refunds` and `rent_payments.collected_via_platform` were dropped.
 11. **Locations:** adjacency-list hierarchy (`locations.parent_id`) with `type`. Properties reference the most specific `location_id`. `universities`, `faculties`, `nearby_places` reference locations. `hide_exact_address` controls public precision.
 12. **Images vs documents:** property images are public-by-UUID-path on the media disk (D20). Contracts, verification documents, maintenance attachments, support attachments and exports are on the **private disk** and are served only through authorized streaming (D29).
 13. **Favorites** link users ↔ listings; unique per pair; survive listing archive (shown as unavailable).
@@ -60,8 +60,6 @@ erDiagram
   bookings ||--o| rentals : completes_into
   rentals ||--o{ rental_contracts : has
   rentals ||--o{ rent_payments : schedules
-  rent_payments ||--o{ refunds : refunded_by
-  rentals ||--o{ commissions : generates
   rentals ||--o{ maintenance_requests : raises
   rentals ||--o{ reviews : enables
   users ||--o{ support_cases : opens
@@ -78,7 +76,6 @@ erDiagram
   notification_broadcasts ||--o{ notification_deliveries : delivers
   campaigns ||--o{ coupons : groups
   coupons ||--o{ coupon_redemptions : redeemed
-  commissions ||--o| coupon_redemptions : discounted_by
   users ||--o| referral_codes : owns
   referral_codes ||--o{ referrals : brings
   users ||--o{ report_exports : requests
@@ -333,11 +330,11 @@ Laravel's standard `notifications` table (UUID PK, `type`, `notifiable_type/id`,
 
 | Group | Keys (all values TBD unless noted) |
 |---|---|
-| commission | `payer` (student\|owner\|both), `type` (fixed\|percent), `student_value`, `owner_value`, `due_trigger` (rental_created\|rental_started\|rental_ended), `due_after_days`. **Unset = no commission generated** |
 | booking | `expiry_days` (default 14), `require_student_profile` (default true), `require_verified_student` (default false), `max_active_per_student` (unset = unlimited) |
-| rental | `allowed_periods`, `min_duration`, `max_duration`, `overdue_grace_days` (default 0) |
+| rental | `min_duration`, `max_duration` (months; `allowed_periods` removed in Stage R R3 — rent is monthly), `overdue_grace_days` (default 0) |
+| referral | `enabled` (default false — Stage R R4, D91: referrals paused), `qualify_on`, `reward_type`, `reward_value`, `reward_currency`, `reward_valid_days` |
 | payment | `methods` (list of keys) |
-| listing / property | `listing.reedit_requires_review` (default false), `property.reedit_requires_review` (default false), `nearby_place.categories` (unset = accept validated category keys without a configured allowlist) |
+| listing / property | `nearby_place.categories` (unset = accept validated category keys without a configured allowlist) |
 | registration | `requires_approval` (default false) |
 | notification | enabled channels, quiet hours (unset), `push_enabled` (default false) |
 | security | small runtime subset only (password policy, throttles); sessions and token expiry stay env (Q27) |
@@ -349,7 +346,7 @@ Laravel's standard `notifications` table (UUID PK, `type`, `notifiable_type/id`,
 
 ### status_histories [implemented, 3d, #15; migration/rollback commands owner-confirmed]
 `subject_type`, `subject_id` · `from_status` VARCHAR(30) null · `to_status` VARCHAR(30) · `actor_id` FK users null (null = system, e.g. expiry job) · `note` VARCHAR(500) null · `created_at`. Index (subject_type, subject_id, created_at). Append-only.
-Subject types (morph aliases): `listing`, `booking`, `rental`, `rent_payment`, `commission`, `refund`, `property` (the `status` column), `property_approval` (historic rows only; the column was dropped in Stage R R3), `user`, `maintenance_request`, `support_case`, `review`, `verification_request`, `appointment`.
+Subject types (morph aliases): `listing`, `booking`, `rental`, `rent_payment`, `commission` and `refund` (historic rows only; tables dropped in Stage R R4), `property` (the `status` column), `property_approval` (historic rows only; the column was dropped in Stage R R3), `user`, `maintenance_request`, `support_case`, `review`, `verification_request`, `appointment`.
 
 ### audit_logs [implemented; migration/rollback commands owner-confirmed, 3d, #18b]
 `actor_id` FK null · `action` VARCHAR(100) (e.g. `listing.approved`) · `auditable_type` VARCHAR(255) null · `auditable_id` VARCHAR(64) null (string so models with non-numeric keys, e.g. currency codes, can be audited) · `old_values`, `new_values` JSON null · `ip_address` VARCHAR(45) · `user_agent` VARCHAR(255) · `request_id` CHAR(36) · `created_at`. Indexes: (actor_id,created_at), (action,created_at), (auditable_type,auditable_id). Append-only; never updated or deleted by the app. Never store passwords/tokens in values.
@@ -400,8 +397,8 @@ Private disk only (D29). Path pattern `contracts/{rental_id}/{uuid}.{ext}`; the 
 
 Indexes: (rental_id,status), (uploaded_by). UNIQUE (rental_id, version).
 
-### rent_payments [new, 5, #29]
-Record-keeping only. Rows are generated per rental (one per period plus an optional deposit row, Q25) and can be adjusted before payment.
+### rent_payments [new, 5, #29; Stage R R4 dropped `collected_via_platform` and its index (D89)]
+Record-keeping only between owner and tenant; MAKANZA never collects the money (D89). Rows are generated per rental (one per period plus an optional deposit row, Q25) and can be adjusted before payment.
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | rental_id | BIGINT UNSIGNED | no | | FK rentals, RESTRICT |
@@ -416,7 +413,6 @@ Record-keeping only. Rows are generated per rental (one per period plus an optio
 | paid_at | TIMESTAMP | yes | | when the payment actually happened |
 | method | VARCHAR(30) | yes | | key from setting `payment.methods` |
 | reference | VARCHAR(100) | yes | | receipt/transfer note, never card data |
-| collected_via_platform | BOOL | no | 0 | true only when staff with `payments.record_platform` set it (D32) |
 | reported_by / reported_at | FK users / TIMESTAMP | yes | | student marks it paid → `pending_confirmation` |
 | confirmed_by / confirmed_at | FK users / TIMESTAMP | yes | | owner or admin |
 | overdue_at | TIMESTAMP | yes | | set by the scheduled job |
@@ -425,8 +421,8 @@ Record-keeping only. Rows are generated per rental (one per period plus an optio
 
 UNIQUE (rental_id, kind, period_start): makes schedule generation idempotent (manual `fee` rows leave `period_start` NULL). Indexes: (rental_id,status), (student_id,status,due_date), (owner_id,status,due_date), (status,due_date) (overdue job), (collected_via_platform,status).
 
-### commissions [new, 5, #30; additive columns in 8, #44]
-Separate ledger from rent (D33). One row per rental and payer.
+### ~~commissions~~ [dropped in Stage R R4, migration `2026_12_27_140339` (D89: no commission)]
+Historical schema below; the table no longer exists.
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | rental_id | BIGINT UNSIGNED | no | | FK rentals, RESTRICT |
@@ -446,8 +442,8 @@ Separate ledger from rent (D33). One row per rental and payer.
 
 UNIQUE (rental_id, payer_type) makes generation idempotent. Indexes: (status,due_date), (payer_id,status). If `commission.*` settings are unset, no row is generated.
 
-### refunds [new, 5, #31]
-Only for payments with `collected_via_platform = 1` (checked in the service under a payment row lock; no cross-table DB constraint).
+### ~~refunds~~ [dropped in Stage R R4, migration `2026_12_27_140339` (D89: the platform collects no money)]
+Historical schema below; the table no longer exists. Was only for payments with `collected_via_platform = 1` (checked in the service under a payment row lock; no cross-table DB constraint).
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | rent_payment_id | BIGINT UNSIGNED | no | | FK rent_payments, RESTRICT |
@@ -583,11 +579,11 @@ Indexes: (type,status,created_at), (assigned_to,status), (opened_by), (against_u
 
 ### campaigns [new, 8, #41] — implemented 2026-12-10 (with `properties.featured_until` / `featured_campaign_id`)
 `name` · `description` TEXT null · `type` ENUM('discount','featured','announcement') · `status` ENUM('draft','scheduled','active','ended','cancelled') · `starts_at`, `ends_at` · `created_by` FK. Index (status,starts_at).
-### coupons [new, 8, #42] — implemented 2026-12-10 (with `coupon_redemptions` and `commissions.coupon_id/discount_amount`)
+### coupons [new, 8, #42] — implemented 2026-12-10 (with `coupon_redemptions` and `commissions.coupon_id/discount_amount`). Stage R R4: redemption is off until R8 reworks coupons as subscription discounts (D91)
 `code` VARCHAR(40) UNIQUE · `campaign_id` FK null · `discount_type` ENUM('fixed','percent') · `value` DECIMAL(14,3) · `currency_code` CHAR(3) null (fixed only) · `target` ENUM('commission') default 'commission' (Q21) · `max_redemptions` INT null · `per_user_limit` SMALLINT null · `redemptions_count` INT UNSIGNED default 0 (updated under a row lock) · `valid_from`, `valid_until` null · `status` ENUM('active','disabled') · `source` ENUM('manual','referral') · `issued_to_user_id` FK null · `created_by` FK.
 ### coupon_redemptions [new, 8, #42]
-`coupon_id` FK RESTRICT · `user_id` FK · `commission_id` FK RESTRICT **UNIQUE** (one coupon per commission) · `discount_amount` DECIMAL(14,3) · `currency_code` · `created_at`. Index (coupon_id,user_id).
-### referral_codes / referrals [new, 8, #43] — implemented 2026-12-10 (adds `referrals.qualifying_rental_id` FK rentals null; `rejection_reason` VARCHAR(100))
+`coupon_id` FK RESTRICT · `user_id` FK · ~~`commission_id` FK RESTRICT UNIQUE~~ (dropped in Stage R R4) · `discount_amount` DECIMAL(14,3) · `currency_code` · `created_at`. Index (coupon_id,user_id).
+### referral_codes / referrals [new, 8, #43] — implemented 2026-12-10; paused by setting `referral.enabled` = false in Stage R R4 (D91) (adds `referrals.qualifying_rental_id` FK rentals null; `rejection_reason` VARCHAR(100))
 `referral_codes`: `user_id` FK UNIQUE · `code` VARCHAR(20) UNIQUE · `is_active`. `referrals`: `referrer_id` FK · `referred_user_id` FK **UNIQUE** (referred once) · `referral_code_id` FK · `status` ENUM('pending','qualified','rewarded','rejected') · `qualified_at` · `reward_coupon_id` FK null · `rejection_reason` null. Qualifying event comes from a setting (unset until answered); self-referral is rejected.
 
 ### Framework tables
@@ -609,10 +605,10 @@ Editing a published listing: changes to price, period, availability dates, descr
 ### 4.3 Rent payment
 `due → pending_confirmation` (student reports paid) · `due|overdue|pending_confirmation → paid` (owner confirms, or admin records) · `pending_confirmation → due` (owner/admin rejects the report with a note) · `due → overdue` (scheduled job: `due_date` < today in `general.timezone` + `rental.overdue_grace_days`; idempotent, chunked) · `due|overdue → cancelled` (owner/admin with reason, or system on rental cancellation for not-yet-due rows). Terminal: paid, cancelled. `collected_via_platform` can only be true when set by staff with `payments.record_platform`.
 
-### 4.4 Commission
+### ~~4.4 Commission~~ (removed in Stage R R4, D89)
 `due → collected` (staff with `commissions.manage`) · `due → waived` (staff, reason required). Terminal: collected, waived. While `due`, the amount may be corrected by staff with a note (audited).
 
-### 4.5 Refund
+### ~~4.5 Refund~~ (removed in Stage R R4, D89)
 `requested → approved | rejected` (staff with `refunds.manage`; the student requests only for platform-collected payments) · `approved → processed` (staff records the manual hand-back). Terminal: rejected, processed.
 
 ### 4.6 Appointment (unchanged)

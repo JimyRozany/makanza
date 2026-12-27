@@ -26,7 +26,6 @@ class PropertyFactory extends Factory
             'longitude' => null,
             'hide_exact_address' => true,
             'status' => RecordStatus::Active,
-
             'is_featured' => false,
         ];
     }

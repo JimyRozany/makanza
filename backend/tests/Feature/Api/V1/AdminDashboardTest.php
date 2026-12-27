@@ -4,7 +4,6 @@ use App\Enums\RentalMode;
 use App\Enums\RentalStatus;
 use App\Models\AuditLog;
 use App\Models\Booking;
-use App\Models\Commission;
 use App\Models\Property;
 use App\Models\PropertyUnit;
 use App\Models\Rental;
@@ -46,8 +45,7 @@ test('admin dashboard counts properties by derived display status', function () 
         ->and($response->json('data.users.owners'))->toBe(1);
 });
 
-test('admin dashboard shows revenue only with dashboard.financial and recent activity only with audit_logs.view', function () {
-    Commission::factory()->create(['status' => 'collected', 'amount' => '150.000', 'currency_code' => 'EGP']);
+test('admin dashboard has no commission revenue and shows recent activity only with audit_logs.view', function () {
     $actor = userWithRole('platform_owner');
     AuditLog::query()->create([
         'actor_id' => $actor->id, 'action' => 'property.approved', 'auditable_type' => 'property',
@@ -61,16 +59,13 @@ test('admin dashboard shows revenue only with dashboard.financial and recent act
         ->assertJsonMissingPath('data.recent_activity');
 
     Sanctum::actingAs(staffWithPermissions(['dashboard.view', 'dashboard.financial', 'audit_logs.view']));
-    $response = $this->getJson('/api/v1/admin/dashboard')->assertOk()
-        ->assertJsonPath('data.revenue.by_currency.0.currency', 'EGP')
-        ->assertJsonPath('data.revenue.by_currency.0.count', 1)
-        ->assertJsonPath('data.warnings', ['commission_settings_unset'])
+    $this->getJson('/api/v1/admin/dashboard')->assertOk()
+        ->assertJsonMissingPath('data.revenue')
+        ->assertJsonMissingPath('data.warnings')
         ->assertJsonPath('data.recent_activity.0.action', 'property.approved')
         ->assertJsonPath('data.recent_activity.0.actor.id', $actor->id)
         ->assertJsonMissingPath('data.recent_activity.0.ip_address')
         ->assertJsonMissingPath('data.recent_activity.0.new_values');
-
-    expect((float) $response->json('data.revenue.by_currency.0.collected'))->toBe(150.0);
 });
 
 test('admin dashboard and growth need dashboard.view', function () {

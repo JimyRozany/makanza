@@ -35,7 +35,6 @@ class RentalListingFactory extends Factory
                 ['code' => 'EGP'],
                 ['name' => 'Egyptian Pound', 'symbol' => 'E£', 'minor_unit' => 2, 'is_active' => true],
             )->code,
-
             'deposit_amount' => null,
             'available_from' => null,
             'available_until' => null,

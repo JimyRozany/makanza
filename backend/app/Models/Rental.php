@@ -78,11 +78,6 @@ class Rental extends Model
         return $this->hasMany(RentPayment::class);
     }
 
-    public function commissions(): HasMany
-    {
-        return $this->hasMany(Commission::class);
-    }
-
     public function histories(): MorphMany
     {
         return $this->morphMany(StatusHistory::class, 'subject');

@@ -12,7 +12,7 @@ use App\Support\Money;
 
 /**
  * Campaign analytics (8.5). Only what MAKANZA records: coupon redemptions and discount totals per currency (never
- * summed across currencies), bookings/rentals whose commission used one of the campaign's coupons, and — for featured
+ * summed across currencies) and — for featured
  * campaigns — bookings on the properties it featured, made inside the campaign window. Impressions/clicks are not
  * tracked (Q32).
  */
@@ -23,8 +23,7 @@ class CampaignAnalyticsService
     {
         $redemptions = CouponRedemption::query()
             ->whereIn('coupon_id', $campaign->coupons()->select('id'))
-            ->with('commission:id,rental_id')
-            ->get(['id', 'coupon_id', 'commission_id', 'discount_amount', 'currency_code']);
+            ->get(['id', 'coupon_id', 'discount_amount', 'currency_code']);
         $byCurrency = [];
         foreach ($redemptions as $r) {
             $byCurrency[$r->currency_code] ??= ['minor' => 0, 'redemptions' => 0];
@@ -32,7 +31,6 @@ class CampaignAnalyticsService
             $byCurrency[$r->currency_code]['redemptions']++;
         }
         ksort($byCurrency);
-        $couponRentalIds = $redemptions->pluck('commission.rental_id')->filter()->unique()->values();
 
         $featured = ['properties' => 0, 'bookings_in_window' => 0, 'rentals_from_those_bookings' => 0];
         if ($campaign->type === 'featured') {
@@ -64,10 +62,6 @@ class CampaignAnalyticsService
                 'count' => $campaign->coupons()->count(),
                 'redemptions' => $redemptions->count(),
                 'discounts' => array_map(fn ($code, $v) => ['currency' => $code, 'amount' => Money::fromMinor($v['minor']), 'redemptions' => $v['redemptions']], array_keys($byCurrency), $byCurrency),
-            ],
-            'attributed' => [
-                'rentals' => $couponRentalIds->count(),
-                'bookings' => $couponRentalIds->isEmpty() ? 0 : Rental::query()->whereIn('id', $couponRentalIds)->distinct()->count('booking_id'),
             ],
             'featured' => $featured,
             'tracking' => ['impressions' => null, 'clicks' => null],

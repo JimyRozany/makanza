@@ -60,15 +60,11 @@ test('unknown keys and values that do not match registry types are rejected', fu
     expect(Setting::query()->count())->toBe(0)->and(AuditLog::query()->count())->toBe(0);
 });
 
-test('commission and security groups require their own permissions', function () {
+test('commission settings are gone (D89) and the security group requires its own permission', function () {
     Sanctum::actingAs(staffWithPermissions(['settings.manage']));
-    $this->getJson('/api/v1/admin/settings/commission')->assertForbidden();
-    $this->putJson('/api/v1/admin/settings/commission', ['settings' => ['commission.type' => 'fixed']])->assertForbidden();
+    $this->getJson('/api/v1/admin/settings/commission')->assertNotFound();
     $this->putJson('/api/v1/admin/settings', ['settings' => ['commission.type' => 'fixed']])
         ->assertUnprocessable()->assertJsonValidationErrors(['settings.commission.type']);
-
-    Sanctum::actingAs(staffWithPermissions(['settings.commission.manage']));
-    $this->putJson('/api/v1/admin/settings/commission', ['settings' => ['commission.type' => 'fixed']])->assertOk();
     $this->getJson('/api/v1/admin/settings/security')->assertForbidden();
 
     Sanctum::actingAs(staffWithPermissions(['settings.security.manage']));

@@ -15,6 +15,8 @@ use Laravel\Sanctum\Sanctum;
 beforeEach(function () {
     $this->seed(RoleAndPermissionSeeder::class);
     Currency::query()->firstOrCreate(['code' => 'EGP'], ['name' => 'Egyptian Pound', 'symbol' => 'E£', 'minor_unit' => 2, 'is_active' => true]);
+    // Stage R D91: referrals are paused by default; these tests cover the machinery for when they resume.
+    Setting::query()->create(['key' => 'referral.enabled', 'value' => true]);
 });
 
 function referralCodeOf(User $user): string
@@ -40,6 +42,23 @@ function startRentalFor(User $student): Rental
 
     return app(RentalService::class)->activate($rental, null, true);
 }
+
+test('while referrals are paused (the default) a sign-up code is refused and rentals qualify nothing (D91)', function () {
+    $referrer = userWithRole('tenant');
+    $code = referralCodeOf($referrer);
+    $pending = User::find(registerStudent(['referral_code' => $code])['data']['id']);
+    Setting::query()->whereKey('referral.enabled')->delete();
+
+    auth()->forgetGuards();
+    auth()->shouldUse('web');
+    $this->postJson('/api/v1/register', ['name' => 'X', 'email' => 'x@example.test', 'password' => 'Password123!', 'password_confirmation' => 'Password123!', 'role' => 'tenant', 'referral_code' => $code])
+        ->assertUnprocessable()->assertJsonPath('code', 'referrals_paused');
+    expect(User::query()->where('email', 'x@example.test')->exists())->toBeFalse();
+    registerStudent(['referral_code' => '']);
+
+    startRentalFor($pending);
+    expect(Referral::query()->where('referred_user_id', $pending->id)->value('status'))->toBe('pending');
+});
 
 test('codes are stable; sign-up with a code creates a pending referral; bad codes are refused', function () {
     $referrer = userWithRole('tenant');
@@ -117,7 +136,7 @@ test('admin referral list needs referrals.view', function () {
 
 test('referral rules are edited through the general settings API', function () {
     Sanctum::actingAs(staffWithPermissions(['settings.manage']));
-    $this->getJson('/api/v1/admin/settings?group=referral')->assertOk()->assertJsonCount(5, 'data');
+    $this->getJson('/api/v1/admin/settings?group=referral')->assertOk()->assertJsonCount(6, 'data');
     $this->putJson('/api/v1/admin/settings', ['settings' => ['referral.reward_type' => 'fixed', 'referral.reward_value' => '75', 'referral.reward_currency' => 'EGP']])->assertOk();
     expect(app(SettingsRegistry::class)->value('referral.reward_type'))->toBe('fixed');
     $this->putJson('/api/v1/admin/settings', ['settings' => ['referral.qualify_on' => 'rental_ended']])->assertUnprocessable();

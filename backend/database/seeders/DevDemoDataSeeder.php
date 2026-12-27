@@ -4,9 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\AppointmentStatus;
 use App\Enums\BookingStatus;
-use App\Enums\CommissionStatus;
 use App\Enums\LandlordVerificationStatus;
-use App\Enums\RefundStatus;
 use App\Enums\RentalListingStatus;
 use App\Enums\RentalMode;
 use App\Enums\RentalStatus;
@@ -14,7 +12,6 @@ use App\Enums\RentPaymentStatus;
 use App\Enums\UserStatus;
 use App\Models\Bed;
 use App\Models\Booking;
-use App\Models\Commission;
 use App\Models\Currency;
 use App\Models\Faculty;
 use App\Models\Favorite;
@@ -24,7 +21,6 @@ use App\Models\Property;
 use App\Models\PropertyImage;
 use App\Models\PropertyType;
 use App\Models\PropertyUnit;
-use App\Models\Refund;
 use App\Models\Rental;
 use App\Models\RentalListing;
 use App\Models\RentPayment;
@@ -350,7 +346,7 @@ class DevDemoDataSeeder extends Seeder
             'status' => BookingStatus::Cancelled, 'cancelled_by' => $u['tenant3']->id, 'cancelled_at' => now()->subDays(2), 'cancel_reason_code' => 'changed_mind',
         ]);
 
-        // An active rental (completed booking) with payments, commission and a refund request.
+        // An active rental (completed booking) with payments.
         $completed = Booking::factory()->create([
             'rental_listing_id' => $l['maadiA']->id, 'tenant_id' => $tenant->id, 'status' => BookingStatus::Completed,
             'responded_by' => $landlord->id, 'responded_at' => now()->subMonths(3), 'completed_by' => $landlord->id, 'completed_at' => now()->subMonths(3),
@@ -365,11 +361,9 @@ class DevDemoDataSeeder extends Seeder
             'period_end' => now()->subMonths($monthsAgo)->endOfMonth()->toDateString(),
             'due_date' => now()->subMonths($monthsAgo)->startOfMonth()->toDateString(),
         ] + $extra);
-        $paid = $payment(2, RentPaymentStatus::Paid, ['paid_at' => now()->subMonths(2)->addDays(2), 'method' => 'bank', 'reported_by' => $tenant->id, 'reported_at' => now()->subMonths(2)->addDays(2), 'confirmed_by' => $landlord->id, 'confirmed_at' => now()->subMonths(2)->addDays(3)]);
+        $payment(2, RentPaymentStatus::Paid, ['paid_at' => now()->subMonths(2)->addDays(2), 'method' => 'bank', 'reported_by' => $tenant->id, 'reported_at' => now()->subMonths(2)->addDays(2), 'confirmed_by' => $landlord->id, 'confirmed_at' => now()->subMonths(2)->addDays(3)]);
         $payment(1, RentPaymentStatus::Overdue, ['overdue_at' => now()->subDays(10)]);
         $payment(0, RentPaymentStatus::PendingConfirmation, ['method' => 'cash', 'reported_by' => $tenant->id, 'reported_at' => now()->subDay()]);
-        Commission::factory()->create(['rental_id' => $rental->id, 'status' => CommissionStatus::Due]);
-        Refund::factory()->create(['rent_payment_id' => $paid->id, 'amount' => '1000', 'reason' => 'Partial refund for a maintenance outage.', 'status' => RefundStatus::Requested]);
 
         // A second rental that has already ended, for history views.
         $endedBooking = Booking::factory()->create([

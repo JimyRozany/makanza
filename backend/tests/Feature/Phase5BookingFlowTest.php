@@ -4,7 +4,6 @@ use App\Enums\RentalListingStatus;
 use App\Enums\RentalMode;
 use App\Enums\RentalStatus;
 use App\Models\Booking;
-use App\Models\Commission;
 use App\Models\Currency;
 use App\Models\Property;
 use App\Models\PropertyUnit;
@@ -12,13 +11,11 @@ use App\Models\Rental;
 use App\Models\RentalListing;
 use App\Models\RentPayment;
 use App\Models\Room;
-use App\Models\Setting;
 use App\Models\User;
-use App\Services\CommissionService;
-use App\Support\SettingsRegistry;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
@@ -75,8 +72,7 @@ test('happy path: book, accept, complete, report paid, confirm', function () {
     $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/report-paid", ['method' => 'cash'])->assertOk();
     Sanctum::actingAs($this->owner);
     $this->postJson("/api/v1/landlord/rent-payments/{$payment->id}/confirm")->assertOk();
-    expect($payment->refresh()->status->value)->toBe('paid')
-        ->and($payment->collected_via_platform)->toBeFalse();
+    expect($payment->refresh()->status->value)->toBe('paid');
 
     // Dispatched after commit: both parties were notified.
     expect($this->owner->notifications()->count())->toBeGreaterThan(0)
@@ -346,54 +342,23 @@ function phase5PaidPayment(Booking $booking, User $owner, User $student): RentPa
     return $payment->refresh();
 }
 
-test('refunds: only platform-collected payments, cumulative cap, staff permission required', function () {
+test('Stage R D89: no commission, refunds or platform collection on rentals and payments', function () {
     $booking = Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id'));
     $payment = phase5PaidPayment($booking, $this->owner, $this->student);
-    $amount = (string) $payment->amount;
+    expect(Schema::hasTable('commissions'))->toBeFalse()
+        ->and(Schema::hasTable('refunds'))->toBeFalse()
+        ->and(Schema::hasColumn('rent_payments', 'collected_via_platform'))->toBeFalse();
 
     Sanctum::actingAs($this->student);
-    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '1.00', 'reason' => 'x'])
-        ->assertStatus(422)->assertJsonPath('code', 'refund_not_allowed');
+    $this->getJson("/api/v1/tenant/rent-payments/{$payment->id}")->assertOk()
+        ->assertJsonMissingPath('data.collected_via_platform')->assertJsonMissingPath('data.refunded_amount');
+    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '1.00', 'reason' => 'x'])->assertNotFound();
+    $this->getJson('/api/v1/tenant/refunds')->assertNotFound();
+    $this->getJson('/api/v1/tenant/dashboard')->assertOk()->assertJsonMissingPath('data.commissions');
 
-    $finance = staffWithPermissions(['payments.view', 'payments.record_platform', 'refunds.view', 'refunds.manage']);
-    Sanctum::actingAs($this->owner);
-    $this->postJson("/api/v1/admin/rent-payments/{$payment->id}/mark-platform-collected")->assertForbidden();
-    Sanctum::actingAs($finance);
-    $this->postJson("/api/v1/admin/rent-payments/{$payment->id}/mark-platform-collected")->assertOk();
-
-    Sanctum::actingAs($this->student);
-    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => $amount, 'reason' => 'full'])->assertCreated();
-    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '0.01', 'reason' => 'over'])
-        ->assertStatus(422)->assertJsonPath('code', 'refund_exceeds_payment');
-    Sanctum::actingAs(userWithRole('tenant'));
-    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '1.00', 'reason' => 'idor'])->assertNotFound();
-    $this->getJson('/api/v1/tenant/refunds')->assertOk()->assertJsonCount(0, 'data');
-
-    Sanctum::actingAs($this->student);
-    $this->getJson('/api/v1/tenant/refunds')->assertOk()->assertJsonCount(1, 'data')
-        ->assertJsonPath('data.0.rent_payment_id', $payment->id)
-        ->assertJsonPath('data.0.status', 'requested')
-        ->assertJsonPath('data.0.reason', 'full');
-});
-
-test('commissions: none without settings, one row per payer with snapshot, idempotent', function () {
-    $booking = Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id'));
-    phase5Rental($booking, $this->owner);
-    expect(Commission::count())->toBe(0);
-
-    foreach ([
-        'commission.payer' => 'both', 'commission.type' => 'percent', 'commission.student_value' => '5',
-        'commission.owner_value' => '10', 'commission.due_trigger' => 'rental_created', 'commission.due_after_days' => 0,
-    ] as $k => $v) {
-        Setting::query()->create(['key' => $k, 'value' => $v]);
-    }
-    app(SettingsRegistry::class);
-    $listing2 = phase5Listing($this->property, $this->owner);
-    $b2 = Booking::findOrFail(phase5Book($this->student, $listing2)->json('data.id'));
-    $rental = phase5Rental($b2, $this->owner);
-    expect(Commission::where('rental_id', $rental->id)->count())->toBe(2);
-    app(CommissionService::class)->generateForRental($rental);
-    expect(Commission::where('rental_id', $rental->id)->count())->toBe(2);
-    $row = Commission::where('rental_id', $rental->id)->where('payer_type', 'student')->first();
-    expect($row->calculation['configured_value'])->toBe('5');
+    Sanctum::actingAs(userWithRole('platform_owner'));
+    $this->postJson("/api/v1/admin/rent-payments/{$payment->id}/mark-platform-collected")->assertNotFound();
+    $this->getJson('/api/v1/admin/commissions')->assertNotFound();
+    $this->getJson('/api/v1/admin/refunds')->assertNotFound();
+    $this->getJson('/api/v1/admin/rent-payments?filter[collected_via_platform]=1')->assertOk();
 });

@@ -12,12 +12,10 @@ use App\Enums\RentalStatus;
 use App\Enums\UserStatus;
 use App\Models\AuditLog;
 use App\Models\Booking;
-use App\Models\Commission;
 use App\Models\Currency;
 use App\Models\MaintenanceRequest;
 use App\Models\Property;
 use App\Models\PropertyUnit;
-use App\Models\Refund;
 use App\Models\Rental;
 use App\Models\RentalContract;
 use App\Models\RentalListing;
@@ -29,6 +27,7 @@ use App\Models\User;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
@@ -278,22 +277,12 @@ it('S15.b non-parties cannot read a rent payment (404)', function () {
     $this->getJson("/api/v1/landlord/rent-payments/{$payment->id}")->assertNotFound();
 });
 
-it('S15.c S15.h commissions are listed only to their own payer and party side', function () {
-    $studentCommission = Commission::factory()->create(['rental_id' => $this->rental->id, 'payer_type' => 'student', 'payer_id' => $this->student->id]);
-    $ownerCommission = Commission::factory()->create(['rental_id' => $this->rental->id, 'payer_type' => 'owner', 'payer_id' => $this->owner->id]);
-
+it('S15.c S15.h (Stage R D89) there are no commissions to list for any party', function () {
     Sanctum::actingAs($this->student);
-    expect(collect($this->getJson('/api/v1/tenant/commissions')->assertOk()->json('data'))->pluck('id')->all())
-        ->toBe([$studentCommission->id]); // S15.h: never the owner's commission
+    $this->getJson('/api/v1/tenant/commissions')->assertNotFound();
     Sanctum::actingAs($this->owner);
-    expect(collect($this->getJson('/api/v1/landlord/commissions')->assertOk()->json('data'))->pluck('id')->all())
-        ->toBe([$ownerCommission->id]);
-
-    // S15.c: non-parties see none of them (there is no commission show route; lists are payer-scoped).
-    Sanctum::actingAs(userWithRole('tenant'));
-    $this->getJson('/api/v1/tenant/commissions')->assertOk()->assertJsonCount(0, 'data');
-    Sanctum::actingAs(verifiedLandlord());
-    $this->getJson('/api/v1/landlord/commissions')->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson('/api/v1/landlord/commissions')->assertNotFound();
+    expect(Schema::hasTable('commissions'))->toBeFalse();
 });
 
 it('S15.e a student cannot confirm their own payment (403)', function () {
@@ -305,45 +294,29 @@ it('S15.e a student cannot confirm their own payment (403)', function () {
     expect($payment->refresh()->status->value)->toBe('pending_confirmation');
 });
 
-it('S15.f a student cannot set collected_via_platform (ignored on report-paid, 403 on the admin route)', function () {
+it('S15.f (Stage R D89) nobody can mark a payment as platform-collected: the field and the admin route are gone', function () {
     $payment = RentPayment::factory()->create(['rental_id' => $this->rental->id]);
     Sanctum::actingAs($this->student);
 
-    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/report-paid", ['method' => 'cash', 'collected_via_platform' => true])->assertOk();
-    expect($payment->refresh()->collected_via_platform)->toBeFalse();
+    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/report-paid", ['method' => 'cash', 'collected_via_platform' => true])->assertOk()
+        ->assertJsonMissingPath('data.collected_via_platform');
+    expect(Schema::hasColumn('rent_payments', 'collected_via_platform'))->toBeFalse();
 
-    $this->postJson("/api/v1/admin/rent-payments/{$payment->id}/mark-platform-collected")->assertForbidden();
-    expect($payment->refresh()->collected_via_platform)->toBeFalse();
+    Sanctum::actingAs(userWithRole('platform_owner'));
+    $this->postJson("/api/v1/admin/rent-payments/{$payment->id}/mark-platform-collected")->assertNotFound();
 });
 
 // ---------------------------------------------------------------- Scenario 16
 
-it('S16.c refunds are capped cumulatively (422 refund_exceeds_payment)', function () {
-    // True concurrency cannot be reproduced on SQLite in a single test process. RefundService::request locks the
-    // payment row (lockForUpdate) and re-sums non-rejected refunds inside the transaction, so a second request is
-    // serialized behind the first; this asserts that cumulative-cap branch with two sequential partial requests.
-    $payment = RentPayment::factory()->create([
-        'rental_id' => $this->rental->id, 'amount' => '1000.000', 'status' => 'paid', 'paid_at' => now(), 'collected_via_platform' => true,
-    ]);
+it('S16.c S16.d (Stage R D89) refunds are gone: nobody can request, approve or process one', function () {
+    $payment = RentPayment::factory()->create(['rental_id' => $this->rental->id, 'amount' => '1000.000', 'status' => 'paid', 'paid_at' => now()]);
     Sanctum::actingAs($this->student);
+    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '600.00', 'reason' => 'first'])->assertNotFound();
 
-    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '600.00', 'reason' => 'first'])->assertCreated();
-    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '500.00', 'reason' => 'second'])
-        ->assertUnprocessable()->assertJsonPath('code', 'refund_exceeds_payment');
-    $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/refunds", ['amount' => '400.00', 'reason' => 'rest'])->assertCreated();
-
-    expect(Refund::query()->where('rent_payment_id', $payment->id)->count())->toBe(2);
-});
-
-it('S16.d a student cannot approve their own refund (403)', function () {
-    $payment = RentPayment::factory()->create(['rental_id' => $this->rental->id, 'status' => 'paid', 'collected_via_platform' => true]);
-    $refund = Refund::factory()->create(['rent_payment_id' => $payment->id, 'requested_by' => $this->student->id]);
-
-    Sanctum::actingAs($this->student);
-    $this->postJson("/api/v1/admin/refunds/{$refund->id}/approve")->assertForbidden();
-    $this->postJson("/api/v1/admin/refunds/{$refund->id}/process")->assertForbidden();
-
-    expect($refund->refresh()->status->value)->toBe('requested');
+    Sanctum::actingAs(userWithRole('platform_owner'));
+    $this->postJson('/api/v1/admin/refunds/1/approve')->assertNotFound();
+    $this->postJson('/api/v1/admin/refunds/1/process')->assertNotFound();
+    expect(Schema::hasTable('refunds'))->toBeFalse();
 });
 
 // ---------------------------------------------------------------- Scenario 17
@@ -352,7 +325,7 @@ it('S17.b staff without contracts.view cannot download a contract (403)', functi
     $contract = RentalContract::factory()->create(['rental_id' => $this->rental->id]);
     Storage::disk('private')->put($contract->path, "%PDF-1.4\n%test\n");
 
-    Sanctum::actingAs(staffWithPermissions(['payments.view', 'refunds.view']));
+    Sanctum::actingAs(staffWithPermissions(['payments.view']));
     $this->get("/api/v1/admin/contracts/{$contract->id}/download", ['Accept' => 'application/json'])->assertForbidden();
 
     expect(AuditLog::query()->where('action', 'contract.downloaded')->exists())->toBeFalse();
@@ -717,7 +690,7 @@ it('S27.a CSV and XLSX exports neutralise cells starting with = + - @', function
 
 // ---------------------------------------------------------------- Scenario 29
 
-it('S29.a delete is refused (409) for rentals, disputes and due commissions', function (string $obligation) {
+it('S29.a delete is refused (409) for rentals and disputes', function (string $obligation) {
     $user = p9Student();
     $listing = p9Listing($this->property, $this->owner);
     $rental = Rental::factory()->create([
@@ -732,9 +705,6 @@ it('S29.a delete is refused (409) for rentals, disputes and due commissions', fu
             'type' => 'dispute', 'rental_id' => $rental->id, 'subject' => 'Deposit', 'description' => 'Deposit not returned.',
         ])->assertCreated();
     }
-    if ($obligation === 'commissions') {
-        Commission::factory()->create(['rental_id' => $rental->id, 'payer_type' => 'student', 'payer_id' => $user->id, 'status' => 'due']);
-    }
 
     Sanctum::actingAs(staffWithPermissions(['users.view', 'users.delete']));
     $this->deleteJson("/api/v1/admin/users/{$user->id}")
@@ -742,4 +712,4 @@ it('S29.a delete is refused (409) for rentals, disputes and due commissions', fu
         ->assertJsonPath('errors.obligations', [$obligation]);
 
     expect(User::query()->find($user->id))->not->toBeNull();
-})->with(['rentals', 'disputes', 'commissions']);
+})->with(['rentals', 'disputes']);

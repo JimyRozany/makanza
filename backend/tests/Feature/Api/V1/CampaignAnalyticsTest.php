@@ -2,12 +2,12 @@
 
 use App\Models\Booking;
 use App\Models\Campaign;
-use App\Models\Commission;
 use App\Models\Coupon;
+use App\Models\CouponRedemption;
 use App\Models\Currency;
 use App\Models\Rental;
 use App\Models\RentalListing;
-use App\Services\CouponService;
+use App\Models\User;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Laravel\Sanctum\Sanctum;
 
@@ -17,19 +17,18 @@ beforeEach(function () {
     Currency::query()->firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'symbol' => '$', 'minor_unit' => 2, 'is_active' => true]);
 });
 
-test('discount campaign analytics: redemptions and discount totals per currency, attributed bookings/rentals', function () {
+test('discount campaign analytics: redemptions and discount totals per currency, no commission attribution (D89)', function () {
     $staff = staffWithPermissions(['marketing_analytics.view']);
     $campaign = Campaign::query()->forceCreate(['name' => 'Spring', 'type' => 'discount', 'status' => 'active', 'starts_at' => now()->subDay(), 'created_by' => $staff->id]);
     $coupon = new Coupon(['code' => 'SPRING', 'discount_type' => 'percent', 'value' => '10', 'campaign_id' => $campaign->id]);
     $coupon->forceFill(['status' => 'active', 'source' => 'manual'])->save();
 
-    foreach (['EGP' => '200.000', 'USD' => '50.000'] as $cur => $amount) {
-        $rental = Rental::factory()->create(['currency_code' => $cur]);
-        $commission = Commission::factory()->create(['rental_id' => $rental->id, 'amount' => $amount]);
-        app(CouponService::class)->redeem($rental->student, 'SPRING', $commission->id);
+    foreach ([['EGP', '20.000'], ['USD', '5.000'], ['EGP', '10.000']] as [$cur, $discount]) {
+        CouponRedemption::query()->forceCreate([
+            'coupon_id' => $coupon->id, 'user_id' => User::factory()->create()->id,
+            'discount_amount' => $discount, 'currency_code' => $cur, 'created_at' => now(),
+        ]);
     }
-    $other = Rental::factory()->create();
-    app(CouponService::class)->redeem($other->student, 'SPRING', Commission::factory()->create(['rental_id' => $other->id, 'amount' => '100.000'])->id);
 
     Sanctum::actingAs($staff);
     $this->getJson("/api/v1/admin/marketing/campaigns/{$campaign->id}/analytics")->assertOk()
@@ -38,7 +37,7 @@ test('discount campaign analytics: redemptions and discount totals per currency,
             ['currency' => 'EGP', 'amount' => '30.000', 'redemptions' => 2],
             ['currency' => 'USD', 'amount' => '5.000', 'redemptions' => 1],
         ])
-        ->assertJsonPath('data.attributed.rentals', 3)->assertJsonPath('data.attributed.bookings', 3)
+        ->assertJsonMissingPath('data.attributed')
         ->assertJsonPath('data.tracking.clicks', null);
 
     Sanctum::actingAs(staffWithPermissions(['campaigns.manage']));

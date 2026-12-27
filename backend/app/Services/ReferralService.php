@@ -62,7 +62,7 @@ class ReferralService
     /** Rental lifecycle hook: `$event` is `rental_created` or `rental_started`. Idempotent; only a pending referral moves. */
     public function onRentalEvent(Rental $rental, string $event): void
     {
-        if (($this->settings->value('referral.qualify_on') ?? 'rental_started') !== $event) {
+        if (! $this->settings->value('referral.enabled') || ($this->settings->value('referral.qualify_on') ?? 'rental_started') !== $event) {
             return;
         }
         $id = Referral::query()->where('referred_user_id', $rental->student_id)->where('status', 'pending')->value('id');

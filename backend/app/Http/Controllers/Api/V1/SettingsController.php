@@ -36,11 +36,6 @@ class SettingsController extends Controller
         return response()->json(['data' => $this->settingsData($registry, $registry->adminGroups(), $request->query('group'))]);
     }
 
-    public function commission(SettingsRegistry $registry): JsonResponse
-    {
-        return response()->json(['data' => $this->settingsData($registry, ['commission'], 'commission')]);
-    }
-
     public function security(SettingsRegistry $registry): JsonResponse
     {
         return response()->json(['data' => $this->settingsData($registry, ['security'], 'security')]);
@@ -49,11 +44,6 @@ class SettingsController extends Controller
     public function update(Request $request, SettingsRegistry $registry, AuditLogger $auditLogger): JsonResponse
     {
         return $this->updateSettings($request, $registry, $auditLogger, $registry->adminGroups());
-    }
-
-    public function updateCommission(Request $request, SettingsRegistry $registry, AuditLogger $auditLogger): JsonResponse
-    {
-        return $this->updateSettings($request, $registry, $auditLogger, ['commission']);
     }
 
     public function updateSecurity(Request $request, SettingsRegistry $registry, AuditLogger $auditLogger): JsonResponse

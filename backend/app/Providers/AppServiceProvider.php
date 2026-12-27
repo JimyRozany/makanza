@@ -7,7 +7,6 @@ use App\Models\Banner;
 use App\Models\Bed;
 use App\Models\Booking;
 use App\Models\CmsPage;
-use App\Models\Commission;
 use App\Models\ContactMessage;
 use App\Models\Conversation;
 use App\Models\DeviceToken;
@@ -17,7 +16,6 @@ use App\Models\MaintenanceRequest;
 use App\Models\NearbyPlace;
 use App\Models\Property;
 use App\Models\PropertyUnit;
-use App\Models\Refund;
 use App\Models\Rental;
 use App\Models\RentalContract;
 use App\Models\RentalListing;
@@ -80,8 +78,6 @@ class AppServiceProvider extends ServiceProvider
             'rental' => Rental::class,
             'review' => Review::class,
             'rent_payment' => RentPayment::class,
-            'commission' => Commission::class,
-            'refund' => Refund::class,
             'maintenance_request' => MaintenanceRequest::class,
             'support_case' => SupportCase::class,
             'appointment' => ViewingAppointment::class,
@@ -166,8 +162,6 @@ class AppServiceProvider extends ServiceProvider
             ->whereHas('rental', fn ($query) => $query->where('student_id', request()->user()->id))->findOrFail($value));
         Route::bind('tenantAppointment', fn (string $value) => ViewingAppointment::query()
             ->where('tenant_id', request()->user()->id)->findOrFail($value));
-        Route::bind('tenantRefund', fn (string $value) => Refund::query()
-            ->where('requested_by', request()->user()->id)->findOrFail($value));
         Route::bind('tenantMaintenance', fn (string $value) => MaintenanceRequest::query()
             ->where('student_id', request()->user()->id)->findOrFail($value));
         Route::bind('tenantMaintenanceAttachment', fn (string $value) => MaintenanceAttachment::query()

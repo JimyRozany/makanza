@@ -26,14 +26,10 @@ class RentPaymentResource extends JsonResource
             'paid_at' => $this->paid_at?->toIso8601String(),
             'method' => $this->method,
             'reference' => $this->reference,
-            'collected_via_platform' => (bool) $this->collected_via_platform,
             'reported_at' => $this->reported_at?->toIso8601String(),
             'confirmed_at' => $this->confirmed_at?->toIso8601String(),
             'overdue_at' => $this->overdue_at?->toIso8601String(),
             'note' => $this->note,
-            'refunded_amount' => $this->whenLoaded('refunds', fn () => (string) $this->refunds
-                ->whereIn('status', ['requested', 'approved', 'processed'])
-                ->sum('amount')),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

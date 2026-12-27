@@ -34,7 +34,6 @@ class RentPaymentScheduleService
                 'amount' => $amount,
                 'currency_code' => $rental->currency_code,
                 'status' => 'due',
-                'collected_via_platform' => false,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -54,7 +53,6 @@ class RentPaymentScheduleService
                 'amount' => Money::fromMinor(Money::toMinor($rental->deposit_amount)),
                 'currency_code' => $rental->currency_code,
                 'status' => 'due',
-                'collected_via_platform' => false,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);

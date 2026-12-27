@@ -6,7 +6,6 @@ use App\Enums\BookingStatus;
 use App\Enums\RentalStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
-use App\Models\Commission;
 use App\Models\Rental;
 use App\Models\RentPayment;
 use App\Models\ViewingAppointment;
@@ -41,12 +40,6 @@ class DashboardController extends Controller
             ->whereIn('status', ['due', 'overdue'])
             ->orderBy('due_date')->first();
 
-        $dueCommission = Commission::query()
-            ->where('payer_type', 'student')->where('payer_id', $user->id)->where('status', 'due')
-            ->select('currency_code', DB::raw('count(*) as total'), DB::raw('sum(amount) as amount'))
-            ->groupBy('currency_code')->get()
-            ->map(fn ($row) => ['currency' => $row->currency_code, 'count' => (int) $row->total, 'amount' => (string) $row->amount]);
-
         return response()->json(['data' => [
             'bookings' => $bookings,
             'rentals' => $rentals,
@@ -67,7 +60,6 @@ class DashboardController extends Controller
                     'status' => $nextPayment->status->value,
                 ] : null,
             ],
-            'commissions' => ['due' => $dueCommission],
         ]]);
     }
 }

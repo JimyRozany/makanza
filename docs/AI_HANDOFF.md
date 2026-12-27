@@ -8,7 +8,9 @@ Done (docs only): D89–D110 in `DECISIONS_AND_OPEN_QUESTIONS.md` §A3 (subscrip
 R0 done (2026-12-27): owner confirmed all data is fake and databases/tables may be dropped and rebuilt (D100), the launch hold (D109) and the D110 defaults; workspace `CLAUDE.md` now points at Stage R.
 R1 done (2026-12-27): advertiser gate (`403 identity_unverified`), `POST /me/advertiser`, `advertiser_verification` on the user resource, identity notification; website Seeker/Advertiser sign-up, home redirect with safe `next`, dual-role portals, `VerifyBanner`, "Advertise a property" card. Contract: `API_SPECIFICATION.md` §11.1.
 R2 done (2026-12-27): `lib/drafts.ts` + `useFormDraft` on sign-up, verification, booking request, support case and both profiles.
-Next task: **R3-A/B — property/listing separation, sale and shops** (backend), then R3-C/D (wizard, public, admin). Read plan §2 and R3.
+R3 backend done (2026-12-27): property/listing separation, sale and shops, property approval removed (contract §11.3). Website R3-C/D in progress.
+R4 backend done (2026-12-27): commission, refunds and platform collection removed; coupon redemption off until R8; referrals paused (`referral.enabled`). Owner runs on existing DBs: `php artisan migrate` (or `migrate:fresh --seed`, D100). Website R4-C in progress.
+Next task: **R5 — subscriptions** (plan §2.5 and R5).
 
 ## Phase 8 handoff (2026-12-10) — Marketing & CMS complete
 Done: 8.1 CMS (pages/FAQs/banners/contact), 8.2 campaigns + scheduled featured placements, 8.3 coupons on student commissions, 8.4 referrals, 8.5 campaign analytics. Backend full suite 300/300; website `tsc` 0 and `npm run build` OK (built with the API stopped; privacy/terms/about/contact are per-request).

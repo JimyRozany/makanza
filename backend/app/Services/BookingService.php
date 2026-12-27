@@ -31,7 +31,6 @@ class BookingService
         private RentableAvailability $availability,
         private ListingWorkflowService $listingWorkflow,
         private RentPaymentScheduleService $schedule,
-        private CommissionService $commissions,
         private ReferralService $referrals,
         private Notifier $notifier,
         private SettingsRegistry $settings,
@@ -212,7 +211,6 @@ class BookingService
                 $this->cancelCompetingBookings($locked, $actor);
                 $this->listingWorkflow->afterRentalCreated($listing, $actor);
                 $this->schedule->generateForRental($rental);
-                $this->commissions->generateForRental($rental);
                 $this->referrals->onRentalEvent($rental, 'rental_created');
                 if ($status === RentalStatus::Active) {
                     $this->referrals->onRentalEvent($rental, 'rental_started');

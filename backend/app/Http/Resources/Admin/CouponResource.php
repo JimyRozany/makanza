@@ -31,7 +31,6 @@ class CouponResource extends JsonResource
             'redemptions' => $this->whenLoaded('redemptions', fn () => $this->redemptions->map(fn ($r) => [
                 'id' => $r->id,
                 'user' => $r->user ? ['id' => $r->user->id, 'name' => $r->user->name] : null,
-                'commission_id' => $r->commission_id,
                 'discount' => ['amount' => $r->discount_amount, 'currency' => $r->currency_code],
                 'created_at' => $r->created_at?->toIso8601String(),
             ])->all()),

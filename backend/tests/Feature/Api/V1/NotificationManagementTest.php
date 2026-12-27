@@ -170,12 +170,12 @@ test('alert subscriptions default on, can be toggled, and system alerts respect 
 
     Sanctum::actingAs($a);
     $this->getJson('/api/v1/admin/alert-subscriptions')->assertOk()->assertJsonPath('data.0.enabled', true);
-    $this->putJson('/api/v1/admin/alert-subscriptions', ['subscriptions' => ['refund_requested' => false]])->assertOk();
+    $this->putJson('/api/v1/admin/alert-subscriptions', ['subscriptions' => ['listing_pending_review' => false]])->assertOk();
     $this->putJson('/api/v1/admin/alert-subscriptions', ['subscriptions' => ['nope' => true]])->assertStatus(422);
     $this->putJson('/api/v1/admin/alert-subscriptions', ['subscriptions' => ['payment_overdue' => 'maybe']])->assertStatus(422);
     expect(AlertSubscription::where('user_id', $a->id)->count())->toBe(1);
 
-    $count = app(SystemAlertService::class)->raise('refund_requested', 'Refund', 'A refund was requested.');
+    $count = app(SystemAlertService::class)->raise('listing_pending_review', 'Listing', 'A listing is waiting for review.');
     expect($count)->toBe(1)->and($a->notifications()->count())->toBe(0)->and($b->notifications()->count())->toBe(1);
 
     expect(fn () => app(SystemAlertService::class)->raise('unknown', 'x', 'y'))->toThrow(InvalidArgumentException::class);

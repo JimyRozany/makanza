@@ -9,7 +9,6 @@ use App\Enums\UserStatus;
 use App\Exceptions\ApiException;
 use App\Models\AuditLog;
 use App\Models\Booking;
-use App\Models\Commission;
 use App\Models\LandlordProfile;
 use App\Models\Property;
 use App\Models\Rental;
@@ -174,7 +173,7 @@ class UserAccountService
 
     /**
      * Non-terminal obligations (D38): open bookings, upcoming/active rentals (as student or owner), open
-     * disputes and due platform commissions; with `$asOwner`, also properties that are not archived.
+     * disputes; with `$asOwner`, also properties that are not archived.
      *
      * @return list<string>
      */
@@ -188,7 +187,6 @@ class UserAccountService
             'disputes' => fn () => SupportCase::query()->where('type', 'dispute')
                 ->where(fn ($query) => $query->where('opened_by', $user->id)->orWhere('against_user_id', $user->id))
                 ->whereIn('status', ['open', 'in_progress'])->exists(),
-            'commissions' => fn () => Commission::query()->where('payer_id', $user->id)->where('status', 'due')->exists(),
         ];
         if ($asOwner) {
             $checks['properties'] = fn () => Property::query()->where('landlord_id', $user->id)
