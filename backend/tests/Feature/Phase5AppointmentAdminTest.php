@@ -64,7 +64,7 @@ test('Stage R D104: the viewer sees the owner contact only once the viewing is c
 
     Sanctum::actingAs($this->student);
     $row = collect($this->getJson('/api/v1/tenant/appointments')->assertOk()->json('data'))->firstWhere('id', $id);
-    expect($row['owner_contact'])->toBe(['name' => 'Owner Homes', 'phone' => '+201234567890']);
+    expect($row['owner_contact'])->toBe(['name' => 'Owner Homes', 'phone' => '+201234567890', 'whatsapp' => null]);
 });
 
 test('appointments: owner counter-proposes, student confirms, owner closes as done or no-show only after the start', function () {

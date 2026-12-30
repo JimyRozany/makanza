@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\ViewingAppointment;
+use App\Support\ListingContact;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -39,23 +40,16 @@ class AppointmentResource extends JsonResource
     }
 
     /**
-     * Stage R D104: the viewer sees the owner's phone once the owner confirmed the viewing.
+     * Stage R D104: the viewer sees the owner's numbers once the owner confirmed the viewing (D111: the listing's).
      *
-     * @return array{name: string, phone: string|null}|null
+     * @return array{name: string, phone: string|null, whatsapp: string|null}|null
      */
     private function ownerContact(Request $request): ?array
     {
         if ($request->user()?->id !== $this->tenant_id || ! in_array($this->status->value, ['confirmed', 'completed'], true)) {
             return null;
         }
-        $owner = $this->listing?->unit?->property?->landlord;
-        if (! $owner) {
-            return null;
-        }
 
-        return [
-            'name' => $owner->landlordProfile?->display_name ?? $owner->name,
-            'phone' => $owner->landlordProfile?->contact_phone ?? $owner->phone,
-        ];
+        return ListingContact::forListing($this->listing);
     }
 }

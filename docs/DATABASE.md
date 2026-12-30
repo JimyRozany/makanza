@@ -223,6 +223,8 @@ The table keeps its name; a row is a **listing** (sale or rent offer) on a prope
 | title | VARCHAR(190) | no | | |
 | slug | VARCHAR(220) | no | | UNIQUE; `slug(title)-purpose-unitId` |
 | description | TEXT | yes | | |
+| **contact_phone** | VARCHAR(32) | yes | | **[D111]** shown to a seeker after the owner accepts the viewing/booking; empty → profile phone |
+| **contact_whatsapp** | VARCHAR(32) | yes | | **[D111]** same reveal rule; no fallback |
 | price_amount | DECIMAL(14,3) | no | | sale price, monthly rent, or for per-room/per-bed the lowest place price |
 | currency_code | CHAR(3) | no | | FK currencies |
 | **price_negotiable** | BOOL | no | 0 | **[R3]** sale only |
@@ -761,6 +763,7 @@ Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is re
 | R6 | `rental_listings.featured_*`, `priority_tier`, `listing_feature_uses`; drops the property featured columns | Stage R R6 | **implemented 2026-12-27** (`2026_12_27_143239_move_featured_placement_to_listings`) |
 | R7 | `listing_view_visits`, `listing_daily_stats`, `support_cases.priority`; setting `retention.listing_views_days` | Stage R R7 | **implemented 2026-12-27** (`2026_12_27_144553_create_listing_statistics_and_support_priority`) |
 | R8 | `coupons.target` = subscription, `coupons.applies_months`, `coupon_redemptions.subscription_request_id/month_number`, `subscription_requests.coupon_id/discount_amount` | Stage R R8 | **implemented 2026-12-27** (`2026_12_27_145608_move_coupons_to_subscriptions`) |
+| D111 | `rental_listings.contact_phone`, `rental_listings.contact_whatsapp` | owner request 2026-12-30 | **implemented 2026-12-30** (`2026_12_30_145745_add_contact_numbers_to_rental_listings`) |
 
 **Execution order:** done (1–9, 11) → C: 19, 20, 21, 22, 23 → 3d: 15, 18b, 18a, 10 → 3e: 24, 25, 26 → 5: 12, 13, 14, 17(notifications), 27–31 → 6: 16, 18c, 32–36 → 7: 37, 38, 39, 45 → 8: 40–44.
 No circular dependencies: every FK points to a table executed earlier; polymorphic references have no FK. Forward references are avoided by adding late columns in separate migrations (#44). Migrations are append-only once shared; fix mistakes with new migrations. Each migration is tested on MySQL 8 and SQLite, including rollback and re-migrate.

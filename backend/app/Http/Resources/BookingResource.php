@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Booking;
 use App\Models\StatusHistory;
+use App\Support\ListingContact;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -35,6 +36,8 @@ class BookingResource extends JsonResource
                 'email' => $showContact ? $this->tenant->email : null,
                 'phone' => $showContact ? $this->tenant->phone : null,
             ] : null,
+            // D111: the student sees the listing's numbers once the owner accepted the request.
+            'owner_contact' => $showContact && $request->user()?->id === $this->tenant_id ? ListingContact::forListing($listing) : null,
             'message' => $this->message,
             'desired_move_in' => $this->desired_move_in?->toDateString(),
             'occupants' => $this->occupants,

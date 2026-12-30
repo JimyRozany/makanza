@@ -26,7 +26,7 @@ class BookingController extends Controller
         $column = ltrim($sort, '-');
 
         $bookings = $request->user()->bookings()
-            ->with(['listing', 'tenant.studentProfile.university', 'tenant.studentProfile.faculty'])
+            ->with(['listing.unit.property.landlord.landlordProfile', 'tenant.studentProfile.university', 'tenant.studentProfile.faculty'])
             ->when($filter['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
             ->orderBy($column, str_starts_with($sort, '-') ? 'desc' : 'asc')
             ->orderByDesc('id')
@@ -38,7 +38,7 @@ class BookingController extends Controller
     public function show(Booking $tenantBooking): BookingResource
     {
         $booking = $tenantBooking->load([
-            'listing.unit.property', 'tenant.studentProfile.university', 'tenant.studentProfile.faculty',
+            'listing.unit.property.landlord.landlordProfile', 'tenant.studentProfile.university', 'tenant.studentProfile.faculty',
             'histories', 'rental',
         ]);
 
@@ -59,7 +59,7 @@ class BookingController extends Controller
 
         $booking = $service->create($request->user(), $data);
 
-        return (new BookingResource($booking->load(['listing', 'tenant.studentProfile.university', 'tenant.studentProfile.faculty'])))
+        return (new BookingResource($booking->load(['listing.unit.property.landlord.landlordProfile', 'tenant.studentProfile.university', 'tenant.studentProfile.faculty'])))
             ->response()->setStatusCode(201);
     }
 

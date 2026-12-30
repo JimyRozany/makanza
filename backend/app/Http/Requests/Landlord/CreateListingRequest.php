@@ -22,6 +22,9 @@ class CreateListingRequest extends FormRequest
 
     public const UTILITIES = ['electricity', 'water', 'gas', 'internet'];
 
+    /** D111: a phone or WhatsApp number: digits with an optional leading +, spaces or dashes (7–15 digits). */
+    public const PHONE = 'regex:/^\+?(?:[0-9][ -]?){6,14}[0-9]$/';
+
     public function authorize(): bool
     {
         return true;
@@ -54,6 +57,8 @@ class CreateListingRequest extends FormRequest
         return [
             'title' => [$required, 'string', 'min:3', 'max:190'],
             'description' => ['nullable', 'string', 'max:5000'],
+            'contact_phone' => ['nullable', 'string', 'max:32', self::PHONE],
+            'contact_whatsapp' => ['nullable', 'string', 'max:32', self::PHONE],
             'price_amount' => [$priceRequired, 'string', self::PRICE],
             'currency_code' => [$required, 'string', 'size:3', Rule::exists('currencies', 'code')->where('is_active', true)],
             'price_negotiable' => [$saleOnly, 'boolean'],

@@ -21,7 +21,7 @@ class RentalListing extends Model
 
     /** purpose, unit_id, status and the review fields are set by the workflow, never mass-assigned. */
     protected $fillable = [
-        'title', 'description', 'price_amount', 'currency_code', 'audience',
+        'title', 'description', 'contact_phone', 'contact_whatsapp', 'price_amount', 'currency_code', 'audience',
         'price_negotiable', 'payment_method', 'installment_details',
         'deposit_amount', 'min_duration_months', 'included_utilities', 'available_from', 'available_until',
     ];

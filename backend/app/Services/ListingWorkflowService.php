@@ -37,7 +37,7 @@ use Illuminate\Validation\ValidationException;
 class ListingWorkflowService
 {
     /** Fields a published listing may change without a new review (D103). */
-    private const LIVE_FIELDS = ['price_amount', 'price_negotiable', 'payment_method', 'installment_details', 'deposit_amount', 'available_from', 'available_until'];
+    private const LIVE_FIELDS = ['price_amount', 'price_negotiable', 'payment_method', 'installment_details', 'deposit_amount', 'available_from', 'available_until', 'contact_phone', 'contact_whatsapp'];
 
     /** Fields that may change only before the listing is first submitted. */
     private const SHAPE_FIELDS = ['audience', 'rental_mode'];

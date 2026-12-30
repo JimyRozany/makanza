@@ -27,6 +27,9 @@ class RentalListingResource extends JsonResource
             'title' => $this->title,
             'slug' => $this->slug,
             'description' => $this->description,
+            // D111: owner and admin only; seekers get them through owner_contact after acceptance.
+            'contact_phone' => $this->contact_phone,
+            'contact_whatsapp' => $this->contact_whatsapp,
             'price' => ['amount' => $this->price_amount, 'currency' => $this->currency_code],
             'price_negotiable' => (bool) $this->price_negotiable,
             'payment_method' => $this->payment_method?->value,
