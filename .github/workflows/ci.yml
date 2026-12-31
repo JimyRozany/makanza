@@ -7,6 +7,8 @@ on:
     branches: [main]
 
 jobs:
+  # The experimental Next.js site in website/ was removed on 2026-12-31; the target website
+  # (jebril frontend/makanza) is a separate repository.
   backend:
     name: Backend (Laravel, Pest, Pint)
     runs-on: ubuntu-latest
@@ -72,32 +74,3 @@ jobs:
           DB_DATABASE: rental_test
           DB_USERNAME: root
           DB_PASSWORD: password
-
-  website:
-    name: Website (Next.js, ESLint, TypeScript, Vitest)
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: 'npm'
-          cache-dependency-path: website/package-lock.json
-
-      - name: Install dependencies
-        run: cd website && npm ci
-
-      - name: Check code formatting (Prettier)
-        run: cd website && npm run format:check
-
-      - name: Check types (TypeScript)
-        run: cd website && npm run typecheck
-
-      - name: Lint (ESLint)
-        run: cd website && npm run lint
-
-      - name: Run unit & integration tests (Vitest)
-        run: cd website && npm test

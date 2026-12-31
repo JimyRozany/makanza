@@ -43,7 +43,7 @@ For cross-layer tasks, include related Backend and Website files. For backend-on
 
 ### Always exclude
 - `backend/vendor/`
-- `website/node_modules/`, `website/.next/`, build outputs and caches
+- the website's `node_modules/` and `.next/` (`jebril frontend/makanza`), build outputs and caches
 - `.git/` from the transfer archive (Git remains local; provide commit hash/status as text if useful)
 - real `.env` files, credentials, API keys, secrets, private uploads, logs, dumps, and personal data
 - unrelated modules and documentation

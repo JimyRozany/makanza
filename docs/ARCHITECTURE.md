@@ -72,22 +72,17 @@ Rules:
 
 ## 3. Frontend (Next.js App Router)
 
+The website is the target frontend in `jebril frontend/makanza` (separate repository, built from Figma; Next.js 16, React 19). Main folders:
+
 ```
-website/src/
-├── app/
-│   ├── (public)/            # home, search, listings/[slug], locations/[slug], universities/[slug], about, contact, faq, privacy, terms
-│   ├── (auth)/              # login, register, forgot/reset password, verify email
-│   ├── (dashboard)/
-│   │   ├── admin/ landlord/ tenant/    # role-specific layouts + pages
-│   ├── not-found.tsx, error.tsx, loading.tsx
-│   ├── sitemap.ts, robots.ts
-├── features/                # public, auth, admin, landlord, tenant (components, hooks, api, schemas per feature)
-├── components/ui/           # accessible shared primitives
-├── lib/api/                 # fetch wrapper, endpoint modules, error mapping
-├── lib/auth/                # session helpers, route guards
-├── schemas/                 # shared Zod schemas
-├── hooks/  types/           # types aligned with/generated from OpenAPI
+src/
+├── app/[lang]/              # routes per language (ar, en): public pages, sign-in/up, /owner, /dashboard (seeker), /admin
+├── components/              # pages, portal screens (owner, student, admin), layout (header, footer), shared UI
+├── lib/api/                 # API client (Sanctum cookies, Accept-Language) and endpoint modules
+├── lib/                     # i18n, auth session helpers, drafts, filters, formatting
+└── styles/                  # design CSS (portal, admin)
 ```
+The experimental Next.js site that used to live in `files/website/` was removed on 2026-12-31; the notes below describe the original plan.
 
 - Public pages: React Server Components with `fetch` caching + `revalidate`; listing pages get `generateMetadata`, canonical URLs, JSON-LD only for fields actually present.
 - Dashboards: layouts check the session server-side and redirect by role; data via TanStack Query in client components. Hidden menus are UX only.
