@@ -311,7 +311,7 @@ All admin mutations write `audit_logs` + `status_histories`. Lists are paginated
 | Endpoint | Permission |
 |---|---|
 | `GET/POST /admin/locations`, `GET/PUT/PATCH /admin/locations/{id}` | `locations.manage` (**Implemented 3a**) |
-| `GET/POST /admin/property-types`, `GET/PUT/PATCH /admin/property-types/{id}` | `property_types.manage` (**Implemented 3a**; UI "Categories") |
+| `GET/POST /admin/property-types`, `GET/PUT/PATCH /admin/property-types/{id}` | `property_types.manage` (**Implemented 3a**; website screen "Property types" `/admin/property-types`, D112 — the screen calls these with `Accept-Language: en` so `name` is the base English name) |
 | `GET/POST /admin/amenities`, `GET/PUT/PATCH /admin/amenities/{id}` | `amenities.manage` (**Implemented 3a**) |
 | `GET/POST /admin/currencies`, `GET/PUT/PATCH /admin/currencies/{code}` | `settings.manage` (**Implemented 3a**) |
 | `GET/POST /admin/universities`, `GET/PUT/PATCH /admin/universities/{id}` | `universities.manage` (**Implemented 3e.1**) |
