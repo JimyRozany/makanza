@@ -360,16 +360,18 @@ class DevDemoDataSeeder extends Seeder
             'responded_by' => $landlord->id, 'responded_at' => now()->subMonths(3), 'completed_by' => $landlord->id, 'completed_at' => now()->subMonths(3),
         ]);
         $rental = Rental::factory()->create([
-            'booking_id' => $completed->id, 'status' => RentalStatus::Active, 'start_date' => now()->subMonths(2)->startOfMonth()->toDateString(),
-            'end_date' => now()->addMonths(4)->endOfMonth()->toDateString(), 'price_amount' => '9500', 'deposit_amount' => '9500', 'activated_at' => now()->subMonths(2),
+            'booking_id' => $completed->id, 'status' => RentalStatus::Active, 'start_date' => now()->subMonthsNoOverflow(2)->startOfMonth()->toDateString(),
+            'end_date' => now()->addMonthsNoOverflow(4)->endOfMonth()->toDateString(), 'price_amount' => '9500', 'deposit_amount' => '9500', 'activated_at' => now()->subMonths(2),
         ]);
+        // No-overflow month math: on the 29th–31st, subMonths() can land in the current month and repeat a period.
+        $month = fn (int $monthsAgo) => now()->subMonthsNoOverflow($monthsAgo)->startOfMonth();
         $payment = fn (int $monthsAgo, RentPaymentStatus $status, array $extra = []) => RentPayment::factory()->create([
             'rental_id' => $rental->id, 'amount' => '9500', 'status' => $status,
-            'period_start' => now()->subMonths($monthsAgo)->startOfMonth()->toDateString(),
-            'period_end' => now()->subMonths($monthsAgo)->endOfMonth()->toDateString(),
-            'due_date' => now()->subMonths($monthsAgo)->startOfMonth()->toDateString(),
+            'period_start' => $month($monthsAgo)->toDateString(),
+            'period_end' => $month($monthsAgo)->endOfMonth()->toDateString(),
+            'due_date' => $month($monthsAgo)->toDateString(),
         ] + $extra);
-        $payment(2, RentPaymentStatus::Paid, ['paid_at' => now()->subMonths(2)->addDays(2), 'method' => 'bank', 'reported_by' => $tenant->id, 'reported_at' => now()->subMonths(2)->addDays(2), 'confirmed_by' => $landlord->id, 'confirmed_at' => now()->subMonths(2)->addDays(3)]);
+        $payment(2, RentPaymentStatus::Paid, ['paid_at' => $month(2)->addDays(2), 'method' => 'bank', 'reported_by' => $tenant->id, 'reported_at' => $month(2)->addDays(2), 'confirmed_by' => $landlord->id, 'confirmed_at' => $month(2)->addDays(3)]);
         $payment(1, RentPaymentStatus::Overdue, ['overdue_at' => now()->subDays(10)]);
         $payment(0, RentPaymentStatus::PendingConfirmation, ['method' => 'cash', 'reported_by' => $tenant->id, 'reported_at' => now()->subDay()]);
 
