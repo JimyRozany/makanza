@@ -50,6 +50,8 @@ class PublicRentalListingResource extends JsonResource
             'property' => $property ? [
                 'title' => $property->title,
                 'description' => $property->description,
+                // D114: owner-typed amenities, shown as written next to `amenities`.
+                'custom_amenities' => $property->custom_amenities ?? [],
                 'category' => $property->propertyType?->category?->value ?? 'residential',
                 'property_type' => $property->propertyType?->localizedName(),
                 'property_type_key' => $property->propertyType?->key,

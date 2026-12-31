@@ -25,7 +25,7 @@ class Property extends Model
 
     /** landlord_id and status are never mass-assignable: they are set by the application. */
     protected $fillable = [
-        'property_type_id', 'location_id', 'title', 'description', 'address_line',
+        'property_type_id', 'location_id', 'title', 'description', 'custom_amenities', 'address_line',
         'postal_code', 'latitude', 'longitude', 'hide_exact_address',
     ];
 
@@ -33,6 +33,7 @@ class Property extends Model
     {
         return [
             'status' => RecordStatus::class,
+            'custom_amenities' => 'array',
             'hide_exact_address' => 'boolean',
         ];
     }

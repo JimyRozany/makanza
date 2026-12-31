@@ -15,7 +15,7 @@ R6 backend done (2026-12-27): listing featuring with plan credits, admin/campaig
 R7 backend done (2026-12-27): listing view tracking (`POST /listings/{slug}/views`), plan-gated stats endpoints, support case priority.
 R8 backend done (2026-12-27): subscription coupons (`coupon_code` on the quote and request, `applies_months` carry, release on reject/cancel).
 R6–R8 website and R9 closure done (2026-12-27): see `STAGE_R_CLOSURE_REPORT.md`.
-After R9 (2026-12-30/31): wizard UI changes, D111 listing contact numbers, the D112 admin property-types screen and the D113 admin listings / properties split (see AI_PROGRESS).
+After R9 (2026-12-30/31): wizard UI changes, D111 listing contact numbers, the D112 admin property-types screen, the D113 admin listings / properties split and the D114 owner-typed facilities (`properties.custom_amenities`; owner runs `php artisan migrate`) (see AI_PROGRESS).
 Next task: **owner acceptance of Stage R** (review the defaults in the closure report §3), then the launch steps in `RUNBOOK.md` §1.
 
 ## Phase 8 handoff (2026-12-10) — Marketing & CMS complete

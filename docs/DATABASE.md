@@ -145,6 +145,7 @@ Indexes (verified): UNIQUE (parent_id, slug), (type, is_active); `parent_id` is 
 | location_id | BIGINT UNSIGNED | no | | FK locations, RESTRICT |
 | title | VARCHAR(190) | no | | |
 | description | TEXT | yes | | |
+| **custom_amenities** | JSON | yes | | **[D114]** the owner's own facilities: list of ≤ 10 strings, ≤ 40 characters each (validated in `SavePropertyRequest`); public as written, not filterable |
 | address_line | VARCHAR(255) | no | | private unless exposed |
 | postal_code | VARCHAR(20) | yes | | |
 | latitude / longitude | DECIMAL(10,7) | yes | | |
@@ -764,6 +765,7 @@ Numbers are **identifiers**: the original numbers 1–18 are kept (nothing is re
 | R7 | `listing_view_visits`, `listing_daily_stats`, `support_cases.priority`; setting `retention.listing_views_days` | Stage R R7 | **implemented 2026-12-27** (`2026_12_27_144553_create_listing_statistics_and_support_priority`) |
 | R8 | `coupons.target` = subscription, `coupons.applies_months`, `coupon_redemptions.subscription_request_id/month_number`, `subscription_requests.coupon_id/discount_amount` | Stage R R8 | **implemented 2026-12-27** (`2026_12_27_145608_move_coupons_to_subscriptions`) |
 | D111 | `rental_listings.contact_phone`, `rental_listings.contact_whatsapp` | owner request 2026-12-30 | **implemented 2026-12-30** (`2026_12_30_145745_add_contact_numbers_to_rental_listings`) |
+| D114 | `properties.custom_amenities` | owner request 2026-12-31 | **implemented 2026-12-31** (`2026_12_31_144140_add_custom_amenities_to_properties_table`) |
 
 **Execution order:** done (1–9, 11) → C: 19, 20, 21, 22, 23 → 3d: 15, 18b, 18a, 10 → 3e: 24, 25, 26 → 5: 12, 13, 14, 17(notifications), 27–31 → 6: 16, 18c, 32–36 → 7: 37, 38, 39, 45 → 8: 40–44.
 No circular dependencies: every FK points to a table executed earlier; polymorphic references have no FK. Forward references are avoided by adding late columns in separate migrations (#44). Migrations are append-only once shared; fix mistakes with new migrations. Each migration is tested on MySQL 8 and SQLite, including rollback and re-migrate.

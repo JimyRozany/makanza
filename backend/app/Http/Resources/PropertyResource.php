@@ -18,6 +18,7 @@ class PropertyResource extends JsonResource
             'id' => $p->id,
             'title' => $p->title,
             'description' => $p->description,
+            'custom_amenities' => $p->custom_amenities ?? [],
             'property_type' => $p->relationLoaded('propertyType') ? new PropertyTypeResource($p->propertyType) : ['id' => $p->property_type_id],
             'location' => $p->relationLoaded('location') ? new LocationResource($p->location) : ['id' => $p->location_id],
             'address_line' => $p->address_line,

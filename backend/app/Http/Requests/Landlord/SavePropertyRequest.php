@@ -19,9 +19,23 @@ use Illuminate\Validation\Rule;
  */
 class SavePropertyRequest extends FormRequest
 {
+    /** D114: at most 10 owner-typed amenities, each up to 40 characters. */
+    public const CUSTOM_AMENITIES_MAX = 10;
+
+    public const CUSTOM_AMENITY_LENGTH = 40;
+
     public function authorize(): bool
     {
         return true;
+    }
+
+    /** D114: blank owner-typed amenities are dropped (the middleware already trims them and turns "" into null). */
+    protected function prepareForValidation(): void
+    {
+        $custom = $this->input('custom_amenities');
+        if (is_array($custom)) {
+            $this->merge(['custom_amenities' => array_values(array_filter($custom, fn ($v) => ! (is_null($v) || (is_string($v) && trim($v) === ''))))]);
+        }
     }
 
     public function rules(): array
@@ -57,6 +71,9 @@ class SavePropertyRequest extends FormRequest
             'specs.allowed_activity' => [$residential ? 'prohibited' : 'nullable', 'string', 'max:150'],
             'amenity_ids' => ['sometimes', 'array', 'max:50'],
             'amenity_ids.*' => ['integer', 'distinct', $this->activeOrCurrent(Amenity::class, null, $current?->amenities()->pluck('amenities.id')->all() ?? [])],
+            // D114: amenities typed by the owner, besides the catalog ones (null or [] clears them).
+            'custom_amenities' => ['sometimes', 'nullable', 'array', 'max:'.self::CUSTOM_AMENITIES_MAX],
+            'custom_amenities.*' => ['required', 'string', 'max:'.self::CUSTOM_AMENITY_LENGTH, 'distinct:ignore_case'],
         ];
     }
 
