@@ -1,6 +1,6 @@
 # Stage R — Closure Report (R9)
 
-**Date:** 2026-12-27 · **Scope:** decisions D89–D110 (`files/DECISIONS_AND_OPEN_QUESTIONS.md`), plan `STAGE_R_RESTRUCTURE_PLAN.md` · **Status:** implemented, **waiting for owner acceptance**. The production launch steps (`RUNBOOK.md` §1) start only after acceptance (D109).
+**Date:** 2026-12-27 · **Scope:** decisions D89–D110 (`files/DECISIONS_AND_OPEN_QUESTIONS.md`), plan `STAGE_R_RESTRUCTURE_PLAN.md` · **Status:** **accepted by the owner on 2026-12-31 (D115)**, together with the later requests D111–D114. The production launch steps (`RUNBOOK.md` §1) are now the current work.
 
 ## 1. Modules and commits
 
@@ -63,7 +63,7 @@ These rules were not fully settled by D89–D110. Each is the most conservative 
 Tests that asserted commission, refunds, platform-collected payments, property approval or property featuring were rewritten to assert the Stage R behaviour or that the old endpoint is gone (404): `CouponTest` (scenario 28 now on subscription requests), `CampaignTest`, `CampaignAnalyticsTest`, `AuditLogTest`, `PublicListingSearchTest`, `AdminDashboardTest` (revenue), plus the R3/R4 rewrites listed in AI_PROGRESS. No test file was deleted without a Stage R replacement.
 
 ## 5. Open items (not blockers)
-- **BACKEND READY / FRONTEND SCREEN MISSING:** admin property-type management (`/admin/property-types`, type-specific fields) has no approved screen (D109); types are seeded.
+- ~~**BACKEND READY / FRONTEND SCREEN MISSING:** admin property-type management~~ — done: screen "أنواع العقارات" (D112, 2026-12-31).
 - The main demo advertiser `landlord@` is intentionally unverified (shows the banner); use `landlord2@` to submit requests.
 - Later decisions (CLAUDE.md "After Stage R"): payment gateway, annual billing, referral reward, office/land property types, company multi-staff accounts, statistics export (D96).
 

@@ -16,9 +16,10 @@ This runbook adds operating steps for production. It does not replace anything: 
 - [ ] Install dependencies and set up the app (§3):
   - Run `composer install --no-dev --optimize-autoloader`.
   - Run `php artisan migrate --force`.
-  - Seed with `php artisan db:seed --class=RoleAndPermissionSeeder --force`, `--class=CmsSeeder --force` and `--class=PlanSeeder --force` (Stage R D92: the six plans, Free as the default; prices can be changed later under Finance → Plans).
+  - Seed with `php artisan db:seed --force` (needs `APP_ENV=production`). It runs only the production seeders: roles and permissions, reference data (currencies, the four property types, amenities), the six D92 plans (Free as the default; prices can be changed later under Finance → Plans), notification templates and the CMS pages. Demo users and listings are seeded only when `APP_ENV` is `local` or `testing`. Safe to run again. (Rehearsed on an empty database 2026-12-31: no users or listings, 14 scheduled jobs.)
   - Run `php artisan storage:link`. The link exposes the public disk only; the private disk has no link.
   - Create the first platform owner with `php artisan app:create-admin`.
+- [ ] Build and start the website (`jebril frontend/makanza`): set `NEXT_PUBLIC_API_URL` to the HTTPS API origin without `/api/v1` (see `.env.example`) **before** `npm ci && npm run build`, then `npm run start` under a process manager. Never set `NEXT_PUBLIC_SHOW_TEST_ACCOUNTS` in production.
 - [ ] Make storage writable: `storage/` and `bootstrap/cache` must be writable by PHP-FPM, including `storage/app/mpdf` and `storage/app/private-documents`.
 - [ ] Start the scheduler and queue worker (§2). Check that `php artisan schedule:list` shows every job.
 - [ ] Set up backups and run one restore drill (§3) before opening to users.
@@ -26,6 +27,7 @@ This runbook adds operating steps for production. It does not replace anything: 
 - [ ] Set up an uptime check on `GET /api/v1/health` and an error tracker (§4).
 
 ### Platform settings (admin dashboard)
+- [ ] **Areas and universities:** the production database starts with none, and an advertiser cannot add a property without an area. Add the real areas (and universities for student housing) before opening.
 - [ ] **Subscription payment instructions (Stage R D90):** under Settings → Subscriptions, add the payment methods advertisers pay with (`subscription.payment_methods`: key, account, English and Arabic name). Until at least one is set, advertisers cannot send a subscription request. Confirm `subscription.grace_days` and `subscription.reminder_days`.
 - [ ] **Plans (D92):** check the plan prices, limits and the default Free plan under Finance → Plans. Assign `subscriptions.review` only to the staff who check receipts.
 - [ ] Commission was removed in Stage R (D89); there is nothing to set.
@@ -114,7 +116,7 @@ Run it before launch, then once a quarter. Record the date and the result here.
 - **Logs:** Laravel `daily` logs in `storage/logs`. Every API response carries `X-Request-Id`; search the logs by it.
 - **Error tracker:** the provider is not chosen yet (`DEPLOYMENT.md` §6). Until one is, watch `storage/logs/laravel-*.log` for `ERROR`.
 - **Queue health:** `php artisan queue:failed` should stay empty. Retry failed jobs with `php artisan queue:retry all` after fixing the cause.
-- **Security updates:** run `composer audit` and `npm audit --omit=dev` monthly and before every release. Phase 9 patched every advisory present on 2026-12-10.
+- **Security updates:** run `composer audit` and `npm audit --omit=dev` monthly and before every release. Phase 9 patched every advisory present on 2026-12-10; launch preparation patched them again on 2026-12-31 (Symfony 7.4.28, mPDF 8.4.0, Guzzle 8.9.1, email-validator 4.0.7, CommonMark 2.13.2, Carbon 3.17.0, nette/utils 4.1.7, Pint 1.33.0 — patch/minor updates inside the existing constraints, no new packages; `composer audit` clean, `npm audit --omit=dev` 0).
 
 ## 5. Web server security headers (API host)
 The website (`next.config.ts`) already sends:

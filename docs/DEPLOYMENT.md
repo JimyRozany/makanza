@@ -50,10 +50,11 @@ MAIL_MAILER=log
 LOG_CHANNEL=stack
 ```
 ### website/.env.example
+The target website (`jebril frontend/makanza/.env.example`) reads:
 ```
-NEXT_PUBLIC_SITE_URL=http://localhost:3000
-NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
-API_INTERNAL_URL=http://localhost:8000/api/v1   # server-side fetches
+NEXT_PUBLIC_API_URL=http://localhost:8000      # API origin, without /api/v1; read at build time
+API_INTERNAL_URL=http://127.0.0.1:8000         # optional, server-side fetches; falls back to the public one
+NEXT_PUBLIC_SHOW_TEST_ACCOUNTS=1               # optional, local demo shortcuts on sign-in; never in production
 ```
 No secrets in `NEXT_PUBLIC_*` variables.
 

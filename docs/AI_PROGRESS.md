@@ -1,8 +1,15 @@
 # AI Progress Snapshot
 
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-31
 **Project:** MAKANZA real-estate platform (until 2026-12-27: Student Housing Platform)
-**Current phase:** Stage R (business-model restructure, D89–D110) in progress: R0–R9 implemented (2026-12-27); closure report `STAGE_R_CLOSURE_REPORT.md` waits for owner acceptance. Phases 1–9 code accepted earlier (D76, D86, D88).
+**Current phase:** **Launch preparation** (`RUNBOOK.md` §1). Stage R (D89–D110) and the later requests D111–D114 were **accepted by the owner on 2026-12-31 (D115)**. Phases 1–9 code accepted earlier (D76, D86, D88).
+
+## Launch preparation (2026-12-31)
+- **Stage R accepted (D115).** Release rehearsal on an empty SQLite database with `APP_ENV=production`: `migrate --force` and `db:seed --force` (twice) → no users or listings, 4 property types, 14 amenities, 5 currencies, 6 plans (Free default), 6 notification templates, 4 CMS pages, **0 locations and 0 universities**; `schedule:list` shows the 14 runbook jobs; `app:create-admin` present; `route:cache`, `config:cache`, `view:cache` succeed (cleared after).
+- RUNBOOK §1 fixed: seed with `db:seed --force` (the old three-seeder list missed `ReferenceDataSeeder` and `NotificationTemplateSeeder`, so production had no property types), website build step (`NEXT_PUBLIC_API_URL` = API origin without `/api/v1`), areas/universities before opening. DEPLOYMENT §1 website env corrected; website `.env.example` added.
+- Security: `composer audit` had new advisories (2026-12-16+); patch/minor updates inside the constraints (composer.lock only); audit clean; `npm audit --omit=dev` 0; backend suite 397/397.
+- **Launch blockers found in the website:** admin "المناطق والجامعات" (`/admin/locations`) is still the mock screen (backend `/admin/locations`, `/admin/universities` ready) — production starts with no areas; admin Overview still shows the labelled mock cards and the sidebar "الملاك" badge a mock count; public pages show the "نموذج تجريبي" bar and footer label, a footer link to `/design-system` and a "[رقم الدعم]" placeholder. Waiting for the owner's go-ahead; production hosting details (server, domain) not provided yet.
+- Note: `pint --test` (whole tree) flags 14 older files never formatted (style only); `pint --dirty` is clean.
 
 ## Stage R — business-model restructure (2026-12-27)
 - **Owner requests after R9 (2026-12-28/30):** home search box spacing and sign-up "الاسم الأخير" (website `5b28c37`); add-property wizard: horizontal top stepper with "اكتمل X٪", basic step order name → address → type → description → area, optional description, type names from `GET /property-types` (website `e722f6c`). **D111** (owner decision 2026-12-30): per-listing mobile + optional WhatsApp — backend migration `2026_12_30_145745_add_contact_numbers_to_rental_listings`, live fields, `ListingContact` reveal on confirmed viewings and accepted bookings (`owner_contact {name, phone, whatsapp}`), never public; website: new wizard step "بيانات التواصل" pre-filled from the account phone, listing edit form, WhatsApp link for the seeker. Tests: new `ListingContactTest` (5); `Phase5AppointmentAdminTest` owner_contact shape updated (adds `whatsapp`).

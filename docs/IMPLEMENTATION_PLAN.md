@@ -3,6 +3,8 @@
 Status legend: `[ ]` not started · `[-]` in progress · `[x]` completed · `[!]` blocked.
 A task is `[x]` only when implementation, validation, authorization, tests, docs, and acceptance criteria are all addressed. Current state (2026-12-03): **Phases 1–6 are implemented; the owner reports Phase 6.7 tests passed and confirms `npm run build` succeeds. Phase 7 is next; record the XLSX/PDF library choices before beginning.** Update 2026-12-09: the Phase 1–6 frontend integration (Stage B) was accepted by the owner (D76, `PHASE1-6_STAGE_B_CLOSURE_REPORT.md`); Phase 7 may start. Follow-ups outside this closure include a manual browser check for 6.7, booking-flow Playwright E2E and manual browser pass, and fuller dashboard metrics tracked in 7.1. Phase 3e.5 uses the confirmed student-housing categories in D58; radius search applies a coordinate bounding box before Haversine distance. Two Phase 2 follow-ups remain open (owner profile endpoints, manual login → dashboard check). Re-planned for the student-housing product (see `GAP_ANALYSIS.md`, decisions D23–D58).
 
+**Update 2026-12-31: Stage R was accepted by the owner (D115, with D111–D114). The current work is the production launch checklist in `docs/RUNBOOK.md` §1.**
+
 **Update 2026-12-27: Stage R (business-model restructure, D89–D110) is the current work; see the Stage R section below and `docs/STAGE_R_RESTRUCTURE_PLAN.md`.**
 
 ## AI execution task sizing (added 2026-11-21)
@@ -191,6 +193,7 @@ DoD: all negative scenarios automated; restore tested; runbook written; open que
 **Phase 9 code work accepted by the owner 2026-12-10 (D88).** Restore drill and production deploy remain owner launch steps (`RUNBOOK.md` §1).
 
 ## Stage R: Business-model restructure (owner decisions D89–D110, 2026-12-27)
+**Accepted 2026-12-31 (D115).** Evidence: closure report `docs/STAGE_R_CLOSURE_REPORT.md`; after it D111–D114 (backend `d49a478`, `20d6125`; website `bb11202`, `468a6c9`, `8a8d009`, `6975e49`); backend suite 397/397 on 2026-12-31 (after the demo-seeder month fix `e461293`).
 Subscriptions replace commission; sale and commercial shops join rent; property and listing are separated; advertiser identity verification is mandatory; forms autosave. Detailed tasks, contracts to define, touched files and tests: `docs/STAGE_R_RESTRUCTURE_PLAN.md`. Runs before the production launch steps (D109, hold confirmed by the owner 2026-12-27). Each module is split into backend (-A/-B) and website (-C/-D) tasks, one per session; acceptance per module.
 - [x] R0 Preconditions — **done 2026-12-27**: owner confirmed all data is fake and may be dropped/rebuilt (D100), the launch hold (D109) and the D110 defaults; workspace `CLAUDE.md` sequence updated to Stage R at the owner's request.
 - [x] R1 Accounts gate (done 2026-12-27; contract `API_SPECIFICATION.md` §11.1) — Seeker/Advertiser sign-up, "advertise a property" for seekers, mandatory advertiser identity verification (server gate + site-wide banner + notification/email), home-page redirect with safe return path (D105–D107, D110 (4)).

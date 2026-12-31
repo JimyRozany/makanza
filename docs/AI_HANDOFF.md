@@ -1,7 +1,7 @@
 # AI Handoff
 
-**Last updated:** 2026-12-27
-**Project state:** Phases 1–9 code accepted (D86, D88). **Stage R (business-model restructure, D89–D110) is planned and is the current work**; production launch steps wait for it (D109, confirmed).
+**Last updated:** 2026-12-31
+**Project state:** Phases 1–9 code accepted (D86, D88). **Stage R (D89–D110) and D111–D114 accepted by the owner on 2026-12-31 (D115).** Current work: the production launch checklist in `RUNBOOK.md` §1.
 
 ## Stage R handoff (2026-12-27) — decisions recorded, plan written
 Done (docs only): D89–D110 in `DECISIONS_AND_OPEN_QUESTIONS.md` §A3 (subscriptions instead of commission, sale + shops, property/listing separation, mandatory advertiser identity verification, home redirect, autosave); `docs/STAGE_R_RESTRUCTURE_PLAN.md`; Stage R section in `IMPLEMENTATION_PLAN.md`; `FEATURES_AND_ROADMAP.md` updated.
@@ -16,7 +16,8 @@ R7 backend done (2026-12-27): listing view tracking (`POST /listings/{slug}/view
 R8 backend done (2026-12-27): subscription coupons (`coupon_code` on the quote and request, `applies_months` carry, release on reject/cancel).
 R6–R8 website and R9 closure done (2026-12-27): see `STAGE_R_CLOSURE_REPORT.md`.
 After R9 (2026-12-30/31): wizard UI changes, D111 listing contact numbers, the D112 admin property-types screen, the D113 admin listings / properties split and the D114 owner-typed facilities (`properties.custom_amenities`; owner runs `php artisan migrate`) (see AI_PROGRESS).
-Next task: **owner acceptance of Stage R** (review the defaults in the closure report §3), then the launch steps in `RUNBOOK.md` §1.
+Stage R accepted 2026-12-31 (D115). Launch preparation started (see AI_PROGRESS "Launch preparation"): rehearsal, RUNBOOK seeding fix, website `.env.example`, security patch updates.
+Next task: the website launch blockers (admin areas/universities screen on the live API, remove mock data and prototype labels from production pages) once the owner approves, then the server steps in `RUNBOOK.md` §1 with the owner's hosting details.
 
 ## Phase 8 handoff (2026-12-10) — Marketing & CMS complete
 Done: 8.1 CMS (pages/FAQs/banners/contact), 8.2 campaigns + scheduled featured placements, 8.3 coupons on student commissions, 8.4 referrals, 8.5 campaign analytics. Backend full suite 300/300; website `tsc` 0 and `npm run build` OK (built with the API stopped; privacy/terms/about/contact are per-request).
