@@ -17,7 +17,8 @@ R8 backend done (2026-12-27): subscription coupons (`coupon_code` on the quote a
 R6–R8 website and R9 closure done (2026-12-27): see `STAGE_R_CLOSURE_REPORT.md`.
 After R9 (2026-12-30/31): wizard UI changes, D111 listing contact numbers, the D112 admin property-types screen, the D113 admin listings / properties split and the D114 owner-typed facilities (`properties.custom_amenities`; owner runs `php artisan migrate`) (see AI_PROGRESS).
 Stage R accepted 2026-12-31 (D115). Launch preparation started (see AI_PROGRESS "Launch preparation"): rehearsal, RUNBOOK seeding fix, website `.env.example`, security patch updates.
-Next task: the website launch blockers (admin areas/universities screen on the live API, remove mock data and prototype labels from production pages) once the owner approves, then the server steps in `RUNBOOK.md` §1 with the owner's hosting details.
+Website launch blockers fixed 2026-12-31 (see AI_PROGRESS): live admin areas/universities and Admin actions log, real admin identity and notifications, prototype labels and mock cards removed, support contact from settings. Arabic server guide: `docs/LAUNCH_GUIDE_AR.md`.
+Next task: the owner runs `LAUNCH_GUIDE_AR.md` (= `RUNBOOK.md` §1) on the server, adds areas/universities, payment methods, support contact and the CMS legal pages, and records the restore drill. Optional follow-up: Arabic validation messages in the backend (`lang/ar`).
 
 ## Phase 8 handoff (2026-12-10) — Marketing & CMS complete
 Done: 8.1 CMS (pages/FAQs/banners/contact), 8.2 campaigns + scheduled featured placements, 8.3 coupons on student commissions, 8.4 referrals, 8.5 campaign analytics. Backend full suite 300/300; website `tsc` 0 and `npm run build` OK (built with the API stopped; privacy/terms/about/contact are per-request).
@@ -849,7 +850,7 @@ Pass recorded in `PHASE1-6_STAGE_B_CLOSURE_REPORT.md` §5b (77 page loads across
 ## 7.2-D Stage D — activity and sign-ins on screen (2026-12-09)
 - Frontend (branch `mohamed-gamal`, not committed yet): `src/lib/api/admin.ts` (`userActivity`, `loginHistory`), `src/lib/admin/labels.ts` (`LOGIN_EVENT`, `ACTIVITY_ACTION`), `src/components/admin/people/LivePeople.tsx` (`ActivityFeed` in the drawer), `src/components/admin/system/Logs.tsx` (Seg "Sign-ins" live / "Admin actions" mock).
 - Sign-ins load the latest 200 rows (4 pages × 50) and filter in the browser; a 403 shows "No access".
-- Open follow-up: connect "Admin actions" to the existing `GET /admin/audit-logs` (`audit_logs.view`); its resource returns `actor_id` only, so actor names need a small backend addition first.
+- Open follow-up: connect "Admin actions" to the existing `GET /admin/audit-logs` (`audit_logs.view`); its resource returns `actor_id` only, so actor names need a small backend addition first. **Done 2026-12-31 (launch preparation):** connected on the website; names come from `/admin/staff` when the viewer has `staff.manage`, no backend change.
 - Verified: `tsc` 0, `npm run build` 0; browser as admin: Sign-ins shows the admin's own sign-in; the drawer activity for tenant4 lists its two status changes with the reason. Not checked: a staff role without `users.view_activity`/`login_history.view` in the browser.
 
 **Next task:** 7.2-C backend — `DELETE /admin/users/{id}` (soft delete, 409 with obligations via `UserAccountService::activeObligations`) + anonymization job (inert until `retention.user_anonymize_after_days` is set, Q26).

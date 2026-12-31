@@ -4,6 +4,8 @@ This runbook adds operating steps for production. It does not replace anything: 
 
 ## 1. Launch checklist (owner)
 
+A step-by-step Arabic version of this checklist for a single Ubuntu VPS (Nginx, PHP-FPM, MySQL, Supervisor, Certbot) is in `LAUNCH_GUIDE_AR.md`.
+
 ### Infrastructure
 - [ ] Set the production `.env` values (`DEPLOYMENT.md` §2):
   - `APP_ENV=production` and `APP_DEBUG=false`.
@@ -31,7 +33,7 @@ This runbook adds operating steps for production. It does not replace anything: 
 - [ ] **Subscription payment instructions (Stage R D90):** under Settings → Subscriptions, add the payment methods advertisers pay with (`subscription.payment_methods`: key, account, English and Arabic name). Until at least one is set, advertisers cannot send a subscription request. Confirm `subscription.grace_days` and `subscription.reminder_days`.
 - [ ] **Plans (D92):** check the plan prices, limits and the default Free plan under Finance → Plans. Assign `subscriptions.review` only to the staff who check receipts.
 - [ ] Commission was removed in Stage R (D89); there is nothing to set.
-- [ ] **Support contact:** set `general.support_email` and `general.support_phone` under Settings → Platform. The Contact page shows them.
+- [ ] **Support contact:** set `general.support_email` and `general.support_phone` under Settings → Platform. The website footer and the Contact page show them; a row stays hidden while its value is empty (the Contact page refreshes within 60 s).
 - [ ] **Referrals:** paused in Stage R (D91, `referral.enabled` = false) until the owner decides the reward; leave them off.
 - [ ] **Retention:** confirm the D78 values under Settings → Files & data: anonymize users after 365 days, login history 180, activity 365, exports 7, listing view statistics 365 (Stage R R7). These are already the defaults.
 - [ ] **Maintenance categories (D74):** set `maintenance.categories` to the website list under Settings → Files & data.

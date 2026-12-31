@@ -62,6 +62,8 @@ No secrets in `NEXT_PUBLIC_*` variables.
 A request may carry up to 20 files of 5 MB. Recommended: `upload_max_filesize=6M`, `post_max_size=110M`, `max_file_uploads=20`, `memory_limit=256M` (decoding a 24-megapixel image needs about 100–200 MB), and the same body limit in the reverse proxy (e.g. nginx `client_max_body_size 110m`). With `MEDIA_DISK=public` run `php artisan storage:link` once per environment. Optional variables: `MEDIA_DISK`, `MEDIA_VISIBILITY`, `MEDIA_MAX_SIZE_KB`, `MEDIA_MAX_PER_REQUEST`, `MEDIA_MAX_PER_PROPERTY`, `MEDIA_MAX_PIXELS`, `MEDIA_RESIZE_LONG_SIDE`. For an S3-compatible bucket set `MEDIA_DISK=s3` and make sure the bucket serves uploaded objects publicly (or set up a CDN); no code change is needed.
 
 ### Server-side session reads (dashboards)
+> Launch preparation 2026-12-31: this applies to the owner's experimental website only. The target website (`jebril frontend/makanza`) reads the session in the browser and does not use `NEXT_PUBLIC_SITE_URL`.
+
 Dashboard layouts call `GET /me` from the Next.js server, forwarding the browser's cookies. Sanctum only
 treats that request as stateful when `Origin`/`Referer` match `SANCTUM_STATEFUL_DOMAINS`, so the website
 sends `Origin: NEXT_PUBLIC_SITE_URL`. Keep `NEXT_PUBLIC_SITE_URL` equal to a host listed in
