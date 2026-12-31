@@ -196,7 +196,7 @@ Implemented in Phase 3d.4 for owner draft creation, listing management, submissi
 | `GET /landlord/listings`, `GET/PUT /landlord/listings/{id}` | `filter[status]`, `filter[rentable_type]` |
 | `POST /landlord/listings/{id}/submit` | `draft|rejected→pending_review`; needs ≥1 image, required fields and a **pending or approved** property (`422 property_not_approved` when the property is rejected). Since 2026-12-22 (owner decision): the listing goes to review together with its pending property; rejecting the property (or revoking its approval) returns its `pending_review` listings to `draft`; admin approval (`POST /admin/listings/{id}/approve`) still needs an **approved** property (`422 property_not_approved`) |
 | `POST /landlord/listings/{id}/pause`, `/resume`, `/archive` | transitions per state machine; resume refused while the rentable is Reserved/Occupied (`422 rentable_unavailable`) |
-| `GET /admin/listings`, `GET /admin/listings/{id}` | Implemented in 3d.5; requires `listings.view_all`; optional `filter[status]`, `filter[rentable_type]`, `filter[q]`; pending review is ordered first |
+| `GET /admin/listings`, `GET /admin/listings/{id}` | Implemented in 3d.5; requires `listings.view_all`; optional `filter[status]`, `filter[rentable_type]`, `filter[q]`; pending review is ordered first. Website: admin section "Listings" `/admin/listings`, separate from "Properties & verification" (D113) |
 | `POST /admin/listings/{id}/approve`, `/reject` `{reason}`, `/suspend` `{reason}`, `/restore` | Implemented in 3d.5; requires `listings.moderate`; reject and suspend require a reason; each status change records history and an audit event |
 
 ### 5.3 Bookings, rentals, payments, maintenance
