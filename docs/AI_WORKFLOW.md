@@ -10,9 +10,8 @@ This workflow is designed for limited AI usage (including Claude Free in the bro
 1. Existing code (for implemented behavior).
 2. `docs/IMPLEMENTATION_PLAN.md` (task status and order).
 3. `docs/AI_PROGRESS.md` and `docs/AI_HANDOFF.md` (session state and next action; confirm against code/plan).
-4. `docs/AI_CONTEXT.md` (quick project context).
-5. Relevant detailed specifications only: API, architecture, database, permissions, decisions, and the applicable phase.
-6. README only for high-level orientation. It must not override the implementation plan.
+4. Relevant detailed specifications only: API, architecture, database, permissions, decisions, and the applicable phase.
+5. README only for high-level orientation. It must not override the implementation plan.
 
 If a status mismatch is discovered, investigate and correct the relevant source document. Do not guess.
 
@@ -29,7 +28,6 @@ The user currently transfers project files to the AI using ZIPs. Keep ZIPs small
 
 ### User prepares an input bundle
 Include only:
-- `docs/AI_CONTEXT.md`
 - `docs/AI_AGENT_GUIDE.md`
 - `docs/AI_WORKFLOW.md`
 - `docs/AI_TASK_TEMPLATE.md`

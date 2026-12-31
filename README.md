@@ -16,7 +16,6 @@ This repository holds the **Laravel REST API** (`backend/`) and the **project do
 backend/                          Laravel 13 API (PHP 8.3, MySQL 8, Sanctum, Spatie permissions, Pest)
 docs/                             Specifications, plans, runbook and handoff notes
 DECISIONS_AND_OPEN_QUESTIONS.md   Every product decision (D1–D115) and open question
-GAP_ANALYSIS.md                   Historical: admin requirements vs. the first plan (2026-11)
 ```
 
 ## Main documents

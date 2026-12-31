@@ -2,7 +2,7 @@
 
 # AI Execution Protocol (read first)
 
-This repository uses a low-token, task-based AI workflow. Before coding, read `docs/AI_CONTEXT.md`, `docs/AI_WORKFLOW.md`, `docs/AI_PROGRESS.md`, and `docs/AI_HANDOFF.md`, then the assigned task and only the relevant project specifications. Do not read every document or inspect the whole codebase by default.
+This repository uses a low-token, task-based AI workflow. Before coding, read `docs/AI_WORKFLOW.md`, `docs/AI_PROGRESS.md`, and `docs/AI_HANDOFF.md`, then the assigned task and only the relevant project specifications. Do not read every document or inspect the whole codebase by default.
 
 - Implement **one assigned execution task only**; a whole phase is not a single task.
 - Start implementation promptly; avoid long plans, repeated summaries, and unrelated exploration.

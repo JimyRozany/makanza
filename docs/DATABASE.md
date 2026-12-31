@@ -1,6 +1,6 @@
 # Database Design (MySQL 8, InnoDB, utf8mb4)
 
-Status: **Phase 3 (Batch C and 3a–3e) is implemented and feature-tested on SQLite. The project owner reports configured-environment migrate, test, rollback, and re-migrate commands succeeded.** Product identity: **student housing**; see `GAP_ANALYSIS.md` for what changed and why. Migrations are append-only: no existing migration is edited; every schema change below is a new migration (register in §9).
+Status: **Phase 3 (Batch C and 3a–3e) is implemented and feature-tested on SQLite. The project owner reports configured-environment migrate, test, rollback, and re-migrate commands succeeded.** Product identity at the time: **student housing** (general real estate since Stage R, D89–D110). Migrations are append-only: no existing migration is edited; every schema change below is a new migration (register in §9).
 
 ## 1. Key modeling decisions
 
