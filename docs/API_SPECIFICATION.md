@@ -8,6 +8,7 @@ Base path: `/api/v1`. JSON only. Consumers: the Next.js site and any other clien
 - **IDs:** listings are addressed publicly by `slug` (`GET /listings/{slug}`); everything else by numeric `id`.
 - **Methods/status:** `200` OK · `201` created (+`Location`) · `204` no body · `401` unauthenticated · `403` forbidden (role) · `404` not found/not yours · `409` conflict · `422` validation/invalid transition · `429` throttled · `500` generic.
 - **Headers:** `Accept: application/json`, `Accept-Language: en|ar`, optional `X-Request-Id`; the response always includes `X-Request-Id`.
+- **Language of messages (2026-12-31):** error `message` and validation `errors` texts follow `Accept-Language` (`en` default, `ar` Arabic). Field keys and `code` values never change with the language, so clients match on them, not on the text.
 - **Dates:** ISO-8601 UTC (`2026-11-02T10:00:00Z`); date-only fields `YYYY-MM-DD`. **Money:** string decimals plus currency, e.g. `{"amount":"1500.000","currency":"EGP"}` (never floats). Currency list is configurable.
 - **Success envelope:** `{ "data": {...} }` or for lists `{ "data": [...], "meta": {...}, "links": {...} }`.
 - **Errors:**

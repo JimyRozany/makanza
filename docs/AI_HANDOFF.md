@@ -18,7 +18,8 @@ R6–R8 website and R9 closure done (2026-12-27): see `STAGE_R_CLOSURE_REPORT.md
 After R9 (2026-12-30/31): wizard UI changes, D111 listing contact numbers, the D112 admin property-types screen, the D113 admin listings / properties split and the D114 owner-typed facilities (`properties.custom_amenities`; owner runs `php artisan migrate`) (see AI_PROGRESS).
 Stage R accepted 2026-12-31 (D115). Launch preparation started (see AI_PROGRESS "Launch preparation"): rehearsal, RUNBOOK seeding fix, website `.env.example`, security patch updates.
 Website launch blockers fixed 2026-12-31 (see AI_PROGRESS): live admin areas/universities and Admin actions log, real admin identity and notifications, prototype labels and mock cards removed, support contact from settings. Arabic server guide: `docs/LAUNCH_GUIDE_AR.md`.
-Next task: the owner runs `LAUNCH_GUIDE_AR.md` (= `RUNBOOK.md` §1) on the server, adds areas/universities, payment methods, support contact and the CMS legal pages, and records the restore drill. Optional follow-up: Arabic validation messages in the backend (`lang/ar`).
+Next task: the owner runs `LAUNCH_GUIDE_AR.md` (= `RUNBOOK.md` §1) on the server, adds areas/universities, payment methods, support contact and the CMS legal pages, and records the restore drill.
+Done after that on 2026-12-31 (see AI_PROGRESS): Arabic validation messages (`backend/lang/ar`, `lang/ar.json`; the API's `message`/`errors` follow `Accept-Language`), and the experimental website `files/website` removed at the owner's request.
 
 ## Phase 8 handoff (2026-12-10) — Marketing & CMS complete
 Done: 8.1 CMS (pages/FAQs/banners/contact), 8.2 campaigns + scheduled featured placements, 8.3 coupons on student commissions, 8.4 referrals, 8.5 campaign analytics. Backend full suite 300/300; website `tsc` 0 and `npm run build` OK (built with the API stopped; privacy/terms/about/contact are per-request).
