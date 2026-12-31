@@ -78,15 +78,15 @@ class ListingController extends Controller
         $filters = (array) ($validated['filter'] ?? []);
         if (isset($filters['university_id']) !== isset($filters['max_distance_km'])) {
             throw ValidationException::withMessages([
-                'filter.university_id' => ['University and maximum distance must be provided together.'],
-                'filter.max_distance_km' => ['University and maximum distance must be provided together.'],
+                'filter.university_id' => [__('University and maximum distance must be provided together.')],
+                'filter.max_distance_km' => [__('University and maximum distance must be provided together.')],
             ]);
         }
         if (isset($filters['university_id'])) {
             $university = University::query()->active()->find($filters['university_id']);
             if (! $university || $university->latitude === null || $university->longitude === null) {
                 throw ValidationException::withMessages([
-                    'filter.university_id' => ['Choose an active university with coordinates.'],
+                    'filter.university_id' => [__('Choose an active university with coordinates.')],
                 ]);
             }
             $filters['university_latitude'] = (float) $university->latitude;

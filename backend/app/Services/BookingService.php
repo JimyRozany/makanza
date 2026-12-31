@@ -296,20 +296,20 @@ class BookingService
         $mode = $listing->rentalMode();
         if ($mode === RentalMode::WholeUnit) {
             if ($placeId !== null) {
-                throw ValidationException::withMessages(['place_id' => ['This listing rents the whole property.']]);
+                throw ValidationException::withMessages(['place_id' => [__('This listing rents the whole property.')]]);
             }
 
             return ['unit', $unit->id];
         }
         if ($placeId === null) {
-            throw ValidationException::withMessages(['place_id' => ['Choose a room or bed.']]);
+            throw ValidationException::withMessages(['place_id' => [__('Choose a room or bed.')]]);
         }
         $exists = $mode === RentalMode::PerRoom
             ? Room::query()->whereKey($placeId)->where('unit_id', $unit->id)->where('status', RecordStatus::Active)->whereNotNull('price_amount')->exists()
             : Bed::query()->whereKey($placeId)->where('status', RecordStatus::Active)->whereNotNull('price_amount')
                 ->whereHas('room', fn ($room) => $room->where('unit_id', $unit->id)->where('status', RecordStatus::Active))->exists();
         if (! $exists) {
-            throw ValidationException::withMessages(['place_id' => ['The selected place is not part of this listing.']]);
+            throw ValidationException::withMessages(['place_id' => [__('The selected place is not part of this listing.')]]);
         }
 
         return [$mode === RentalMode::PerRoom ? 'room' : 'bed', $placeId];

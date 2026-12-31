@@ -64,22 +64,22 @@ class SaveLocationRequest extends FormRequest
                 ->when($current, fn ($q) => $q->whereKeyNot($current->id))
                 ->exists();
             if ($clash) {
-                $validator->errors()->add('slug', 'This slug is already used by another location at the same level.');
+                $validator->errors()->add('slug', __('This slug is already used by another location at the same level.'));
             }
 
             // A child must be deeper in the hierarchy than its parent.
             if ($parentId) {
                 $parent = Location::find($parentId);
                 if ($current && $parent->id === $current->id) {
-                    $validator->errors()->add('parent_id', 'A location cannot be its own parent.');
+                    $validator->errors()->add('parent_id', __('A location cannot be its own parent.'));
                 } elseif ($parent->type->rank() >= $type->rank()) {
-                    $validator->errors()->add('type', "A {$type->value} cannot be placed under a {$parent->type->value}.");
+                    $validator->errors()->add('type', __('A :type cannot be placed under a :parent.', ['type' => $type->value, 'parent' => $parent->type->value]));
                 }
             }
 
             // Existing children must stay deeper than the (possibly changed) type.
             if ($current && $current->children()->get()->contains(fn ($child) => $child->type->rank() <= $type->rank())) {
-                $validator->errors()->add('type', 'This type conflicts with existing child locations.');
+                $validator->errors()->add('type', __('This type conflicts with existing child locations.'));
             }
         });
     }

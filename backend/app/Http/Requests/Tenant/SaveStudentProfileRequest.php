@@ -54,16 +54,16 @@ class SaveStudentProfileRequest extends FormRequest
             if ($facultyId !== null) {
                 $faculty = Faculty::query()->find($facultyId);
                 if (! $faculty || (int) $faculty->university_id !== (int) $universityId) {
-                    $validator->errors()->add('faculty_id', 'The selected faculty must belong to the selected university.');
+                    $validator->errors()->add('faculty_id', __('The selected faculty must belong to the selected university.'));
                 } elseif (($facultyChanged && ! $faculty->is_active) || ($universityChanged && ! $faculty->university->is_active)) {
-                    $validator->errors()->add('faculty_id', 'The selected faculty and university must be active.');
+                    $validator->errors()->add('faculty_id', __('The selected faculty and university must be active.'));
                 }
             }
 
             if ($universityChanged && $universityId !== null) {
                 $university = University::query()->find($universityId);
                 if ($university && ! $university->is_active) {
-                    $validator->errors()->add('university_id', 'The selected university is inactive.');
+                    $validator->errors()->add('university_id', __('The selected university is inactive.'));
                 }
             }
         }];

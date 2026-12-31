@@ -46,16 +46,16 @@ class SaveNotificationTemplateRequest extends FormRequest
             if ($template === null && NotificationTemplate::query()->where([
                 'key' => $key, 'channel' => $channel, 'locale' => $this->input('locale'),
             ])->exists()) {
-                $validator->errors()->add('key', 'A template for this key, channel and locale already exists.');
+                $validator->errors()->add('key', __('A template for this key, channel and locale already exists.'));
             }
             $subject = $this->has('subject') ? (string) $this->input('subject') : (string) $template?->subject;
             $body = $this->has('body') ? (string) $this->input('body') : (string) $template?->body;
             $unknown = NotificationPlaceholders::unknown($key, $subject, $body);
             if ($unknown !== []) {
-                $validator->errors()->add('body', 'Unknown placeholders: '.implode(', ', $unknown).'. Allowed: '.implode(', ', NotificationPlaceholders::allowed($key)).'.');
+                $validator->errors()->add('body', __('Unknown placeholders: :unknown. Allowed: :allowed.', ['unknown' => implode(', ', $unknown), 'allowed' => implode(', ', NotificationPlaceholders::allowed($key))]));
             }
             if ($channel === 'email' && trim($subject) === '') {
-                $validator->errors()->add('subject', 'The subject is required for email templates.');
+                $validator->errors()->add('subject', __('The subject is required for email templates.'));
             }
         }];
     }

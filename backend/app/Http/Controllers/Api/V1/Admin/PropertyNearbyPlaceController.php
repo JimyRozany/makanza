@@ -39,7 +39,7 @@ class PropertyNearbyPlaceController extends Controller
         ])->all();
         $activeCount = NearbyPlace::query()->active()->whereKey(array_keys($sync))->count();
         if ($activeCount !== count($sync)) {
-            throw ValidationException::withMessages(['nearby_places' => ['Every associated nearby place must be active.']]);
+            throw ValidationException::withMessages(['nearby_places' => [__('Every associated nearby place must be active.')]]);
         }
 
         $places = DB::transaction(function () use ($property, $sync, $audit, $request) {

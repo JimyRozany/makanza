@@ -32,7 +32,7 @@ class LoginController extends Controller
             $history->record('failed', $user, 'web', $credentials['email']);
 
             throw ValidationException::withMessages([
-                'email' => ['Invalid credentials.'],
+                'email' => [__('Invalid credentials.')],
             ]);
         }
 

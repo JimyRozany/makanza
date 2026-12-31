@@ -102,7 +102,7 @@ class CampaignController extends Controller
         $starts = array_key_exists('starts_at', $data) ? $data['starts_at'] : $campaign?->starts_at;
         $ends = array_key_exists('ends_at', $data) ? $data['ends_at'] : $campaign?->ends_at;
         if ($starts !== null && $ends !== null && strtotime((string) $ends) <= strtotime((string) $starts)) {
-            throw ValidationException::withMessages(['ends_at' => ['The end must be after the start.']]);
+            throw ValidationException::withMessages(['ends_at' => [__('The end must be after the start.')]]);
         }
 
         return $data;

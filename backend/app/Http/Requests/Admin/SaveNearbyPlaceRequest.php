@@ -35,7 +35,7 @@ class SaveNearbyPlaceRequest extends FormRequest
         return [function (Validator $validator): void {
             $categories = Setting::query()->find('nearby_place.categories')?->value;
             if (is_array($categories) && $categories !== [] && $this->has('category') && ! in_array($this->input('category'), $categories, true)) {
-                $validator->errors()->add('category', 'The selected category is not configured.');
+                $validator->errors()->add('category', __('The selected category is not configured.'));
             }
         }];
     }

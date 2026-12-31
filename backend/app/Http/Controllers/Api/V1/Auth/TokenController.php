@@ -28,7 +28,7 @@ class TokenController extends Controller
             $history->record('failed', $user, 'sanctum', $validated['email']);
 
             throw ValidationException::withMessages([
-                'email' => ['Invalid credentials.'],
+                'email' => [__('Invalid credentials.')],
             ]);
         }
 

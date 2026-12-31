@@ -105,12 +105,12 @@ class SettingsRegistry
         foreach ($values as $key => $value) {
             $definition = is_string($key) ? ($definitions[$key] ?? null) : null;
             if ($definition === null) {
-                $errors['settings.'.(string) $key][] = 'The setting key is not supported.';
+                $errors['settings.'.(string) $key][] = __('The setting key is not supported.');
 
                 continue;
             }
             if (! in_array($definition['group'], $allowedGroups, true)) {
-                $errors['settings.'.$key][] = 'You are not allowed to update this setting group through this endpoint.';
+                $errors['settings.'.$key][] = __('You are not allowed to update this setting group through this endpoint.');
 
                 continue;
             }

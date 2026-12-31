@@ -35,10 +35,10 @@ class StatisticsController extends Controller
         $to = isset($data['to']) ? CarbonImmutable::parse($data['to']) : CarbonImmutable::today();
         $from = isset($data['from']) ? CarbonImmutable::parse($data['from']) : $to->subDays(ListingStatistics::DETAIL_DAYS - 1);
         if ($from->greaterThan($to)) {
-            throw ValidationException::withMessages(['from' => 'The start date must be on or before the end date.']);
+            throw ValidationException::withMessages(['from' => __('The start date must be on or before the end date.')]);
         }
         if ($from->diffInDays($to) + 1 > ListingStatistics::MAX_PERIOD_DAYS) {
-            throw ValidationException::withMessages(['from' => 'The period may not be longer than '.ListingStatistics::MAX_PERIOD_DAYS.' days.']);
+            throw ValidationException::withMessages(['from' => __('The period may not be longer than :days days.', ['days' => ListingStatistics::MAX_PERIOD_DAYS])]);
         }
 
         return response()->json(['data' => $statistics->overview($request->user(), $from, $to)]);

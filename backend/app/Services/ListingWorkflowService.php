@@ -104,7 +104,7 @@ class ListingWorkflowService
             $beforeFirstSubmit = in_array($locked->status, [RentalListingStatus::Draft, RentalListingStatus::Rejected], true);
             $shapeChanges = array_intersect_key($data, array_flip(self::SHAPE_FIELDS));
             if ($shapeChanges && ! $beforeFirstSubmit && $this->changes($locked, $shapeChanges)) {
-                throw ValidationException::withMessages(array_map(fn () => ['This can only change while the listing is a draft or rejected.'], $shapeChanges));
+                throw ValidationException::withMessages(array_map(fn () => [__('This can only change while the listing is a draft or rejected.')], $shapeChanges));
             }
             if (isset($data['currency_code'])) {
                 $this->assertCurrencyActive($data['currency_code']);
@@ -120,7 +120,7 @@ class ListingWorkflowService
             $availableFrom = $data['available_from'] ?? $locked->available_from?->toDateString();
             $availableUntil = array_key_exists('available_until', $data) ? $data['available_until'] : $locked->available_until?->toDateString();
             if ($availableFrom !== null && $availableUntil !== null && $availableUntil < $availableFrom) {
-                throw ValidationException::withMessages(['available_until' => ['The available until date must be after or equal to the available from date.']]);
+                throw ValidationException::withMessages(['available_until' => [__('The available until date must be after or equal to the available from date.')]]);
             }
 
             $oldValues = $locked->attributesToArray();
@@ -454,16 +454,16 @@ class ListingWorkflowService
         $category = $type?->category ?? PropertyCategory::Residential;
         if ($purpose === ListingPurpose::Sale) {
             if ($mode !== RentalMode::WholeUnit) {
-                throw ValidationException::withMessages(['rental_mode' => ['A sale listing offers the whole property.']]);
+                throw ValidationException::withMessages(['rental_mode' => [__('A sale listing offers the whole property.')]]);
             }
 
             return;
         }
         if ($audience === null || ! in_array($audience, $category->rentAudiences(), true)) {
-            throw ValidationException::withMessages(['audience' => ['This audience is not available for this property type.']]);
+            throw ValidationException::withMessages(['audience' => [__('This audience is not available for this property type.')]]);
         }
         if ($mode !== RentalMode::WholeUnit && ($audience !== ListingAudience::Student || ! $type?->allows_room_rental)) {
-            throw ValidationException::withMessages(['rental_mode' => ['Rooms and beds can be rented separately only to students, on a type that allows it.']]);
+            throw ValidationException::withMessages(['rental_mode' => [__('Rooms and beds can be rented separately only to students, on a type that allows it.')]]);
         }
     }
 
@@ -504,7 +504,7 @@ class ListingWorkflowService
             if ($mode !== RentalMode::WholeUnit) {
                 $lowest = $this->lowestPlacePrice($unit, $mode);
                 if ($lowest === null) {
-                    throw ValidationException::withMessages(['places' => ['Add at least one room or bed with a price before submitting.']]);
+                    throw ValidationException::withMessages(['places' => [__('Add at least one room or bed with a price before submitting.')]]);
                 }
                 $changes['price_amount'] = $lowest;
             }
@@ -616,14 +616,14 @@ class ListingWorkflowService
     private function assertCurrencyActive(string $currencyCode): void
     {
         if (! DB::table('currencies')->where('code', $currencyCode)->where('is_active', true)->exists()) {
-            throw ValidationException::withMessages(['currency_code' => ['The selected currency is not active.']]);
+            throw ValidationException::withMessages(['currency_code' => [__('The selected currency is not active.')]]);
         }
     }
 
     private function assertHasImage(Property $property): void
     {
         if (! DB::table('property_images')->where('property_id', $property->id)->exists()) {
-            throw ValidationException::withMessages(['images' => ['At least one property image is required before submitting a listing.']]);
+            throw ValidationException::withMessages(['images' => [__('At least one property image is required before submitting a listing.')]]);
         }
     }
 

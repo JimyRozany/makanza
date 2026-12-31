@@ -114,21 +114,21 @@ class CouponController extends Controller
         $errors = [];
         if ($type === 'percent') {
             if ($value >= 100) {
-                $errors['value'] = 'A percentage must be under 100: a coupon cannot make the subscription free.';
+                $errors['value'] = __('A percentage must be under 100: a coupon cannot make the subscription free.');
             }
             $data['currency_code'] = null;
         } elseif ($currency === null) {
-            $errors['currency_code'] = 'A fixed discount needs a currency.';
+            $errors['currency_code'] = __('A fixed discount needs a currency.');
         }
         $from = array_key_exists('valid_from', $data) ? $data['valid_from'] : $coupon?->valid_from;
         $until = array_key_exists('valid_until', $data) ? $data['valid_until'] : $coupon?->valid_until;
         if ($from !== null && $until !== null && strtotime((string) $until) <= strtotime((string) $from)) {
-            $errors['valid_until'] = 'The end must be after the start.';
+            $errors['valid_until'] = __('The end must be after the start.');
         }
         if (! empty($data['campaign_id'])) {
             $campaign = Campaign::query()->find($data['campaign_id']);
             if ($campaign->type !== 'discount' || ! $campaign->isEditable()) {
-                $errors['campaign_id'] = 'Pick a discount campaign that has not finished.';
+                $errors['campaign_id'] = __('Pick a discount campaign that has not finished.');
             }
         }
         if ($errors !== []) {

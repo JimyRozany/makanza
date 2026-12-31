@@ -117,7 +117,7 @@ class PropertyImageService
             sort($a);
             sort($b);
             if ($a !== $b) {
-                throw ValidationException::withMessages(['ids' => ['The list must contain every image of this property exactly once.']]);
+                throw ValidationException::withMessages(['ids' => [__('The list must contain every image of this property exactly once.')]]);
             }
 
             foreach (array_values($orderedIds) as $position => $id) {

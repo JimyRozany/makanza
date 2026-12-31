@@ -4,8 +4,6 @@ namespace App\Http\Requests;
 
 use App\Support\SettingsRegistry;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 class StoreMaintenanceRequest extends FormRequest
 {
@@ -31,7 +29,7 @@ class StoreMaintenanceRequest extends FormRequest
         $validator->after(function ($validator): void {
             $categories = app(SettingsRegistry::class)->value('maintenance.categories');
             if (is_array($categories) && $categories !== [] && ! in_array($this->input('category'), $categories, true)) {
-                $validator->errors()->add('category', 'The selected maintenance category is not configured.');
+                $validator->errors()->add('category', __('The selected maintenance category is not configured.'));
             }
         });
     }

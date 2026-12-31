@@ -43,20 +43,20 @@ class StoreBroadcastRequest extends FormRequest
                 return;
             }
             if (! BroadcastAudienceResolver::hasCriterion((array) $this->input('audience'))) {
-                $validator->errors()->add('audience', 'Provide at least one of roles, user_ids or university_id.');
+                $validator->errors()->add('audience', __('Provide at least one of roles, user_ids or university_id.'));
             }
             $key = 'broadcast.announcement';
             if ($this->filled('template_id')) {
                 $template = NotificationTemplate::query()->find($this->integer('template_id'));
                 if ($template?->key !== $key) {
-                    $validator->errors()->add('template_id', 'Only broadcast.announcement templates can be used for broadcasts.');
+                    $validator->errors()->add('template_id', __('Only broadcast.announcement templates can be used for broadcasts.'));
 
                     return;
                 }
             }
             $unknown = NotificationPlaceholders::unknown($key, (string) $this->input('title'), (string) $this->input('body'));
             if ($unknown !== []) {
-                $validator->errors()->add('body', 'Unknown placeholders: '.implode(', ', $unknown).'.');
+                $validator->errors()->add('body', __('Unknown placeholders: :unknown.', ['unknown' => implode(', ', $unknown)]));
             }
         }];
     }

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
@@ -41,8 +42,8 @@ class StoreAbuseReportRequest extends FormRequest
             }
 
             [$table, $column] = $tables[$type];
-            if (! Schema::hasTable($table) || ! \Illuminate\Support\Facades\DB::table($table)->where($column, $id)->exists()) {
-                $validator->errors()->add('reportable_id', 'The selected report target does not exist.');
+            if (! Schema::hasTable($table) || ! DB::table($table)->where($column, $id)->exists()) {
+                $validator->errors()->add('reportable_id', __('The selected report target does not exist.'));
             }
         });
     }

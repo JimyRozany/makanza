@@ -31,29 +31,28 @@ class ImageProcessor
         // Header-only inspection first: cheap, and protects memory before any decoding.
         $info = @getimagesizefromstring($contents);
         if ($info === false) {
-            throw new InvalidImageException('The file is not a valid image.');
+            throw new InvalidImageException(__('The file is not a valid image.'));
         }
         [$width, $height, $type] = $info;
 
         if (! isset(self::TYPES[$type])) {
-            throw new InvalidImageException('Only JPEG, PNG and WebP images are allowed.');
+            throw new InvalidImageException(__('Only JPEG, PNG and WebP images are allowed.'));
         }
         [$mime, $extension] = self::TYPES[$type];
 
         if ($width * $height > config('media.max_pixels')) {
-            throw new InvalidImageException('The image has too many pixels. Please upload a smaller image.');
+            throw new InvalidImageException(__('The image has too many pixels. Please upload a smaller image.'));
         }
         if (max($width, $height) < config('media.min_long_side') || min($width, $height) < config('media.min_short_side')) {
-            throw new InvalidImageException(sprintf(
-                'The image is too small. Minimum size is %d×%d pixels.',
-                config('media.min_long_side'),
-                config('media.min_short_side'),
-            ));
+            throw new InvalidImageException(__('The image is too small. Minimum size is :long×:short pixels.', [
+                'long' => config('media.min_long_side'),
+                'short' => config('media.min_short_side'),
+            ]));
         }
 
         $image = @imagecreatefromstring($contents);
         if (! $image instanceof GdImage) {
-            throw new InvalidImageException('The image could not be read. It may be corrupted.');
+            throw new InvalidImageException(__('The image could not be read. It may be corrupted.'));
         }
 
         if ($mime === 'image/jpeg') {

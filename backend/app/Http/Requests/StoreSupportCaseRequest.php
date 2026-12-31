@@ -32,10 +32,10 @@ class StoreSupportCaseRequest extends FormRequest
         $validator->after(function ($validator): void {
             $categories = app(SettingsRegistry::class)->value('support.categories');
             if (is_array($categories) && $categories !== [] && $this->filled('category') && ! in_array($this->input('category'), $categories, true)) {
-                $validator->errors()->add('category', 'The selected support category is not configured.');
+                $validator->errors()->add('category', __('The selected support category is not configured.'));
             }
             if ($this->input('type') === 'dispute' && ! $this->filled('rental_id')) {
-                $validator->errors()->add('rental_id', 'A dispute requires a rental.');
+                $validator->errors()->add('rental_id', __('A dispute requires a rental.'));
             }
         });
     }
