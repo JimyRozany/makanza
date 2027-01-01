@@ -4,6 +4,7 @@ namespace App\Http\Resources\Admin;
 
 use App\Models\StatusHistory;
 use App\Models\User;
+use App\Support\IdentityVerification;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -44,6 +45,11 @@ class UserResource extends JsonResource
                 'contact_email' => $landlord->contact_email,
                 'contact_phone' => $this->when($sensitive, $landlord->contact_phone),
                 'verification_status' => $landlord->verification_status instanceof \BackedEnum ? $landlord->verification_status->value : $landlord->verification_status,
+            ]),
+            // D116: identity (national ID) status, so staff can find seekers waiting for review.
+            'identity_verification' => $this->when($this->relationLoaded('latestIdentityRequest'), fn (): array => [
+                'status' => $status = IdentityVerification::status($this->resource),
+                'verified' => $status === 'verified',
             ]),
             'status_history' => $this->when($this->relationLoaded('statusHistories'), fn () => $this->statusHistories->map(fn (StatusHistory $history): array => [
                 'from' => $history->from_status,

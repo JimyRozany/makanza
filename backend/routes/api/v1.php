@@ -179,7 +179,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     // Conversations & messages (participants only; students open, both roles reply)
     Route::get('/conversations', [ConversationController::class, 'index']);
-    Route::post('/conversations', [ConversationController::class, 'store'])->middleware(['role:tenant', 'throttle:writes']);
+    Route::post('/conversations', [ConversationController::class, 'store'])->middleware(['role:tenant', 'seeker.verified', 'throttle:writes']);
     Route::get('/conversations/{myConversation}/messages', [ConversationController::class, 'messages'])->whereNumber('myConversation');
     Route::post('/conversations/{myConversation}/messages', [ConversationController::class, 'send'])->whereNumber('myConversation')->middleware('throttle:writes');
     Route::post('/conversations/{myConversation}/read', [ConversationController::class, 'read'])->whereNumber('myConversation')->middleware('throttle:writes');
@@ -675,11 +675,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('favorites', [TenantFavoriteController::class, 'store'])->middleware('throttle:writes');
         Route::delete('favorites/{listing}', [TenantFavoriteController::class, 'destroy'])->whereNumber('listing');
         Route::get('bookings', [TenantBookingController::class, 'index']);
-        Route::post('bookings', [TenantBookingController::class, 'store'])->middleware('throttle:writes');
+        Route::post('bookings', [TenantBookingController::class, 'store'])->middleware(['seeker.verified', 'throttle:writes']);
         Route::get('bookings/{tenantBooking}', [TenantBookingController::class, 'show']);
         Route::post('bookings/{tenantBooking}/cancel', [TenantBookingController::class, 'cancel'])->middleware('throttle:writes');
         Route::get('appointments', [TenantAppointmentController::class, 'index']);
-        Route::post('appointments', [TenantAppointmentController::class, 'store'])->middleware('throttle:writes');
+        Route::post('appointments', [TenantAppointmentController::class, 'store'])->middleware(['seeker.verified', 'throttle:writes']);
         Route::get('appointments/{tenantAppointment}', [TenantAppointmentController::class, 'show']);
         Route::post('appointments/{tenantAppointment}/confirm', [TenantAppointmentController::class, 'confirm'])->middleware('throttle:writes');
         Route::post('appointments/{tenantAppointment}/cancel', [TenantAppointmentController::class, 'cancel'])->middleware('throttle:writes');

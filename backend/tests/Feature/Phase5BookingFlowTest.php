@@ -23,7 +23,7 @@ beforeEach(function () {
     $this->seed(RoleAndPermissionSeeder::class);
     Currency::query()->firstOrCreate(['code' => 'EGP'], ['name' => 'Egyptian Pound', 'symbol' => 'E£', 'minor_unit' => 2, 'is_active' => true]);
     $this->owner = verifiedLandlord();
-    $this->student = userWithRole('tenant');
+    $this->student = verifiedSeeker();
     $this->student->studentProfile()->create([]);
     $this->property = Property::factory()->ownedBy($this->owner)->create();
     $this->listing = phase5Listing($this->property, $this->owner);
@@ -141,13 +141,13 @@ test('student cancels an upcoming rental with a reason; active rentals cannot be
 test('duplicate active booking returns 409 and other students are not blocked', function () {
     phase5Book($this->student, $this->listing)->assertCreated();
     phase5Book($this->student, $this->listing)->assertStatus(409)->assertJsonPath('code', 'duplicate_active_booking');
-    $other = userWithRole('tenant');
+    $other = verifiedSeeker();
     $other->studentProfile()->create([]);
     phase5Book($other, $this->listing)->assertCreated();
 });
 
 test('student profile is required to book by default', function () {
-    $noProfile = userWithRole('tenant');
+    $noProfile = verifiedSeeker();
     phase5Book($noProfile, $this->listing)->assertStatus(422)->assertJsonPath('code', 'student_profile_required');
 });
 
@@ -156,7 +156,7 @@ test('Stage R: a sale listing cannot be booked and the student profile rule appl
     phase5Book($this->student, $sale)->assertUnprocessable()->assertJsonPath('code', 'listing_not_rentable');
 
     $family = phase5Listing(Property::factory()->ownedBy($this->owner)->create(), $this->owner, ['audience' => 'family']);
-    phase5Book(userWithRole('tenant'), $family)->assertCreated()->assertJsonPath('data.rentable.type', 'unit');
+    phase5Book(verifiedSeeker(), $family)->assertCreated()->assertJsonPath('data.rentable.type', 'unit');
     Sanctum::actingAs($this->student);
     $this->postJson('/api/v1/tenant/bookings', ['listing_id' => $family->id, 'place_id' => 5])
         ->assertUnprocessable()->assertJsonValidationErrors(['place_id']);
@@ -183,7 +183,7 @@ test('Stage R: a per-room booking takes the chosen priced room; the listing stay
         ->and($rental->rental_period)->toBe('monthly')
         ->and($listing->refresh()->status)->toBe(RentalListingStatus::Published);
 
-    $other = userWithRole('tenant');
+    $other = verifiedSeeker();
     $other->studentProfile()->create([]);
     Sanctum::actingAs($other);
     $this->postJson('/api/v1/tenant/bookings', ['listing_id' => $listing->id, 'place_id' => $roomA->id])
@@ -195,7 +195,7 @@ test('Stage R: a per-room booking takes the chosen priced room; the listing stay
 });
 
 test('second completion for the same rentable cannot create another rental', function () {
-    $other = userWithRole('tenant');
+    $other = verifiedSeeker();
     $other->studentProfile()->create([]);
     $b1 = Booking::findOrFail(phase5Book($this->student, $this->listing)->json('data.id'));
     $b2 = Booking::findOrFail(phase5Book($other, $this->listing)->json('data.id'));
@@ -226,7 +226,7 @@ test('IDOR: other owners and students get 404 on bookings, rentals, payments', f
     $this->getJson("/api/v1/landlord/rentals/{$rental->id}")->assertNotFound();
     $this->postJson("/api/v1/landlord/rent-payments/{$payment->id}/confirm")->assertNotFound();
 
-    Sanctum::actingAs(userWithRole('tenant'));
+    Sanctum::actingAs(verifiedSeeker());
     $this->getJson("/api/v1/tenant/bookings/{$booking->id}")->assertNotFound();
     $this->getJson("/api/v1/tenant/rentals/{$rental->id}")->assertNotFound();
     $this->postJson("/api/v1/tenant/rent-payments/{$payment->id}/report-paid")->assertNotFound();
@@ -278,7 +278,7 @@ test('favorites: add is idempotent, list is own only, unpublished listings 404, 
     $this->postJson('/api/v1/tenant/favorites', ['listing_id' => $draft->id])->assertNotFound();
     $this->getJson('/api/v1/tenant/favorites')->assertOk()->assertJsonCount(1, 'data');
 
-    Sanctum::actingAs(userWithRole('tenant'));
+    Sanctum::actingAs(verifiedSeeker());
     $this->getJson('/api/v1/tenant/favorites')->assertOk()->assertJsonCount(0, 'data');
     $this->deleteJson("/api/v1/tenant/favorites/{$this->listing->id}")->assertNoContent();
     Sanctum::actingAs($this->student);
@@ -311,7 +311,7 @@ test('contracts live on the private disk and are streamed only to parties', func
     $this->get("/api/v1/landlord/contracts/{$cid}/download")->assertOk();
     Sanctum::actingAs($this->student);
     $this->get("/api/v1/tenant/contracts/{$cid}/download")->assertOk();
-    Sanctum::actingAs(userWithRole('tenant'));
+    Sanctum::actingAs(verifiedSeeker());
     $this->get("/api/v1/tenant/contracts/{$cid}/download")->assertNotFound();
     Sanctum::actingAs($this->owner);
     $this->post("/api/v1/landlord/rentals/{$rental->id}/contracts", [

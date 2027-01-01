@@ -52,7 +52,8 @@ test('submission rules: types per role, file types, profile and property ownersh
     $this->postJson('/api/v1/tenant/verification-requests', ['type' => 'student', 'documents' => [pdfDocument()]])
         ->assertStatus(422)->assertJsonPath('code', 'student_profile_missing');
     $student->studentProfile()->create([]);
-    $this->postJson('/api/v1/tenant/verification-requests', ['type' => 'owner_identity', 'documents' => [pdfDocument()]])
+    // D116: seekers may send an identity request (SeekerIdentityGateTest), but not a property ownership one.
+    $this->postJson('/api/v1/tenant/verification-requests', ['type' => 'property_ownership', 'documents' => [pdfDocument()]])
         ->assertUnprocessable()->assertJsonValidationErrors('type');
     $this->postJson('/api/v1/tenant/verification-requests', ['type' => 'student', 'documents' => [UploadedFile::fake()->create('x.exe', 10)]])
         ->assertUnprocessable()->assertJsonValidationErrors('documents.0');

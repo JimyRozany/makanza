@@ -44,7 +44,7 @@ class UserController extends Controller
         $sort = (string) $request->query('sort', '-created_at');
 
         $users = $this->managed()
-            ->with(['roles', 'studentProfile.university', 'studentProfile.faculty', 'landlordProfile'])
+            ->with(['roles', 'studentProfile.university', 'studentProfile.faculty', 'landlordProfile', 'latestIdentityRequest'])
             ->when($filter['role'] ?? null, fn (Builder $query, string $role) => $query->role($role))
             ->when($filter['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
             ->when($filter['university_id'] ?? null, fn (Builder $query, $id) => $query->whereHas('studentProfile', fn (Builder $profile) => $profile->where('university_id', $id)))
@@ -130,7 +130,7 @@ class UserController extends Controller
 
     private function find(int $id): User
     {
-        return $this->managed()->with(['roles', 'studentProfile.university', 'studentProfile.faculty', 'landlordProfile'])->findOrFail($id);
+        return $this->managed()->with(['roles', 'studentProfile.university', 'studentProfile.faculty', 'landlordProfile', 'latestIdentityRequest'])->findOrFail($id);
     }
 
     private function fresh(User $user): UserResource

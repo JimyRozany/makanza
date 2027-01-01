@@ -51,5 +51,6 @@
     "Only JPEG, PNG and WebP images are allowed.": "مسموح بصور JPEG وPNG وWebP بس.",
     "The image has too many pixels. Please upload a smaller image.": "الصورة كبيرة أوي. ارفع صورة أصغر.",
     "The image is too small. Minimum size is :long×:short pixels.": "الصورة صغيرة أوي. أقل مقاس :long×:short بكسل.",
-    "The image could not be read. It may be corrupted.": "مقدرناش نقرا الصورة. ممكن تكون بايظة."
+    "The image could not be read. It may be corrupted.": "مقدرناش نقرا الصورة. ممكن تكون بايظة.",
+    "Verify your identity (national ID, front and back) before contacting owners, requesting viewings or booking.": "وثّق هويتك الأول (صورة البطاقة وش وضهر) عشان تكلّم المالك أو تطلب معاينة أو حجز."
 }

@@ -16,7 +16,7 @@ beforeEach(function () {
     $this->seed(RoleAndPermissionSeeder::class);
     Currency::query()->firstOrCreate(['code' => 'EGP'], ['name' => 'Egyptian Pound', 'symbol' => 'E£', 'minor_unit' => 2, 'is_active' => true]);
     $this->owner = verifiedLandlord();
-    $this->student = userWithRole('tenant');
+    $this->student = verifiedSeeker();
     $this->student->studentProfile()->create([]);
     $property = Property::factory()->ownedBy($this->owner)->create();
     $unit = PropertyUnit::factory()->create(['property_id' => $property->id]);
@@ -94,7 +94,7 @@ test('appointments: owner counter-proposes, student confirms, owner closes as do
 test('appointments: overlap rejected, past slot rejected, validation enforced', function () {
     Sanctum::actingAs($this->student);
     $this->postJson('/api/v1/tenant/appointments', ['listing_id' => $this->listing->id] + admSlot())->assertCreated();
-    $other = userWithRole('tenant');
+    $other = verifiedSeeker();
     Sanctum::actingAs($other);
     $this->postJson('/api/v1/tenant/appointments', ['listing_id' => $this->listing->id] + admSlot())->assertStatus(409);
     $this->postJson('/api/v1/tenant/appointments', ['listing_id' => $this->listing->id, 'starts_at' => now()->subDay()->toIso8601String(), 'ends_at' => now()->subDay()->addHour()->toIso8601String()])->assertStatus(422);
@@ -104,7 +104,7 @@ test('appointments: overlap rejected, past slot rejected, validation enforced', 
 test('appointments: IDOR on show, confirm and cancel for non-parties', function () {
     Sanctum::actingAs($this->student);
     $id = $this->postJson('/api/v1/tenant/appointments', ['listing_id' => $this->listing->id] + admSlot())->assertCreated()->json('data.id');
-    Sanctum::actingAs(userWithRole('tenant'));
+    Sanctum::actingAs(verifiedSeeker());
     $this->getJson("/api/v1/tenant/appointments/{$id}")->assertNotFound();
     $this->postJson("/api/v1/tenant/appointments/{$id}/cancel")->assertNotFound();
     Sanctum::actingAs(verifiedLandlord());
@@ -116,7 +116,7 @@ test('appointments: IDOR on show, confirm and cancel for non-parties', function 
 test('appointments: owner cannot propose on another owner listing; student cannot use foreign booking', function () {
     Sanctum::actingAs(verifiedLandlord());
     $this->postJson('/api/v1/landlord/appointments', ['listing_id' => $this->listing->id, 'tenant_id' => $this->student->id] + admSlot())->assertStatus(404);
-    $other = userWithRole('tenant');
+    $other = verifiedSeeker();
     Sanctum::actingAs($this->student);
     $bid = $this->postJson('/api/v1/tenant/bookings', ['listing_id' => $this->listing->id])->json('data.id');
     Sanctum::actingAs($other);

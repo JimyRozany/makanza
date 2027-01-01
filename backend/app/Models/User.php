@@ -58,6 +58,13 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(LandlordProfile::class);
     }
 
+    /** D116: the user's latest identity (national ID) request; one approval counts for both roles. */
+    public function latestIdentityRequest(): HasOne
+    {
+        return $this->hasOne(VerificationRequest::class, 'subject_id')
+            ->ofMany(['id' => 'max'], fn ($query) => $query->where('subject_type', 'user')->where('type', 'owner_identity'));
+    }
+
     public function studentProfile(): HasOne
     {
         return $this->hasOne(StudentProfile::class);

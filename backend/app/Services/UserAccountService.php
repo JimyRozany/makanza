@@ -15,6 +15,7 @@ use App\Models\Rental;
 use App\Models\SupportCase;
 use App\Models\User;
 use App\Notifications\UserInvitedNotification;
+use App\Support\IdentityVerification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
@@ -226,11 +227,12 @@ class UserAccountService
 
     private function ensureLandlordProfile(User $user): void
     {
+        // D116: an identity already verified (or waiting) as a seeker carries over to the new advertiser profile.
         LandlordProfile::query()->firstOrCreate(['user_id' => $user->id], [
             'display_name' => $user->name,
             'contact_email' => $user->email,
             'contact_phone' => $user->phone,
-            'verification_status' => LandlordVerificationStatus::Unverified,
+            'verification_status' => LandlordVerificationStatus::from(IdentityVerification::status($user->unsetRelation('landlordProfile'))),
         ]);
     }
 }

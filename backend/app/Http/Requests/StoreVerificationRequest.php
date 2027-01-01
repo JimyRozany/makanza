@@ -16,7 +16,12 @@ class StoreVerificationRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $types = $this->user()?->hasRole('landlord') ? ['owner_identity', 'property_ownership'] : ['student'];
+        // D116: identity (national ID) is open to seekers too; one approved identity counts for both roles.
+        $user = $this->user();
+        $types = array_values(array_unique(array_merge(
+            $user?->hasRole('tenant') ? ['student', 'owner_identity'] : [],
+            $user?->hasRole('landlord') ? ['owner_identity', 'property_ownership'] : [],
+        )));
 
         return [
             'type' => ['required', Rule::in($types)],

@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\VerificationRequest;
+use App\Support\IdentityVerification;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -43,10 +44,31 @@ class UserResource extends JsonResource
             }),
             // Stage R D106: drives the site-wide verification banner (profile status + latest identity request).
             'advertiser_verification' => $this->whenLoaded('landlordProfile', fn () => $this->landlordProfile ? $this->advertiserVerification() : null),
+            // D116: the signed-in user's own identity status (seekers need it to contact owners); not sent for other users.
+            'identity_verification' => $this->when($request->user()?->id === $this->id, fn () => $this->identityVerification()),
             'student_profile' => $this->when($this->hasRole('tenant') && $this->relationLoaded('studentProfile'), fn () => $this->studentProfile
                 ? (new StudentProfileResource($this->studentProfile))->resolve($request)
                 : null),
             'created_at' => $this->created_at?->toIso8601String(),
+        ];
+    }
+
+    /** @return array{status: string, verified: bool, latest_request: array{id: int, status: string, review_note: string|null, created_at: string|null}|null} */
+    private function identityVerification(): array
+    {
+        $status = IdentityVerification::status($this->resource);
+        $latest = IdentityVerification::latestRequest($this->resource);
+        $latestStatus = $latest?->status;
+
+        return [
+            'status' => $status,
+            'verified' => $status === 'verified',
+            'latest_request' => $latest === null ? null : [
+                'id' => $latest->id,
+                'status' => $latestStatus instanceof \BackedEnum ? $latestStatus->value : (string) $latestStatus,
+                'review_note' => $latest->review_note,
+                'created_at' => $latest->created_at?->toIso8601String(),
+            ],
         ];
     }
 

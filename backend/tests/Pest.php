@@ -4,6 +4,7 @@ use App\Enums\LandlordVerificationStatus;
 use App\Enums\UserStatus;
 use App\Models\LandlordProfile;
 use App\Models\User;
+use App\Models\VerificationRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Spatie\Permission\Models\Role;
@@ -81,6 +82,18 @@ function verifiedLandlord(): User
     ]);
 
     return $user->load('landlordProfile');
+}
+
+/** D116: a seeker (tenant role) whose identity (national ID) is approved, so they may message owners, request viewings and book. */
+function verifiedSeeker(): User
+{
+    $user = userWithRole('tenant');
+    VerificationRequest::query()->create([
+        'subject_type' => 'user', 'subject_id' => $user->id, 'type' => 'owner_identity',
+        'status' => 'approved', 'submitted_by' => $user->id,
+    ]);
+
+    return $user;
 }
 
 /** Creates an admin-like user whose role holds ONLY the given permissions (tests granular admin roles). */

@@ -76,7 +76,7 @@ test('a verified advertiser passes the gate', function () {
 test('the advertiser side of a conversation must be verified to reply', function () {
     $owner = unverifiedAdvertiser();
     $listing = gatePublishedListing($owner);
-    $student = userWithRole('tenant');
+    $student = verifiedSeeker();
     Sanctum::actingAs($student);
     $conversationId = $this->postJson('/api/v1/conversations', ['listing_id' => $listing->id, 'body' => 'Still available?'])
         ->assertCreated()->json('data.id');

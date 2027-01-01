@@ -37,7 +37,7 @@ beforeEach(function () {
     Storage::fake('private');
 
     $this->owner = verifiedLandlord();
-    $this->student = userWithRole('tenant');
+    $this->student = verifiedSeeker();
     $this->student->studentProfile()->create([]);
     $this->property = Property::factory()->ownedBy($this->owner)->create();
     p9PropertyImage($this->property, $this->owner);
@@ -83,7 +83,7 @@ function p9PropertyImage(Property $property, User $owner): void
 
 function p9Student(): User
 {
-    $student = userWithRole('tenant');
+    $student = verifiedSeeker();
     $student->studentProfile()->create([]);
 
     return $student;
@@ -271,7 +271,7 @@ it('S15.b non-parties cannot read a rent payment (404)', function () {
     Sanctum::actingAs($this->owner);
     $this->getJson("/api/v1/landlord/rent-payments/{$payment->id}")->assertOk();
 
-    Sanctum::actingAs(userWithRole('tenant'));
+    Sanctum::actingAs(verifiedSeeker());
     $this->getJson("/api/v1/tenant/rent-payments/{$payment->id}")->assertNotFound();
     Sanctum::actingAs(verifiedLandlord());
     $this->getJson("/api/v1/landlord/rent-payments/{$payment->id}")->assertNotFound();
@@ -379,7 +379,7 @@ it('S18.d assigning maintenance outside the allowed set returns 422 maintenance_
     $id = p9Maintenance($this->student, $this->rental);
 
     Sanctum::actingAs($this->owner);
-    $this->postJson("/api/v1/landlord/maintenance-requests/{$id}/assign", ['assignee_id' => userWithRole('tenant')->id])
+    $this->postJson("/api/v1/landlord/maintenance-requests/{$id}/assign", ['assignee_id' => verifiedSeeker()->id])
         ->assertUnprocessable()->assertJsonPath('code', 'maintenance_assignee_invalid');
     $this->postJson("/api/v1/landlord/maintenance-requests/{$id}/assign", ['assignee_id' => verifiedLandlord()->id])
         ->assertUnprocessable()->assertJsonPath('code', 'maintenance_assignee_invalid');
@@ -462,7 +462,7 @@ it('S20.b maintenance attachments are downloadable only by parties and authorize
     Sanctum::actingAs(staffWithPermissions(['maintenance.view_all']));
     $this->get("/api/v1/admin/maintenance-attachments/{$attachmentId}/download")->assertOk();
 
-    Sanctum::actingAs(userWithRole('tenant'));
+    Sanctum::actingAs(verifiedSeeker());
     $this->getJson("/api/v1/tenant/maintenance-attachments/{$attachmentId}/download")->assertNotFound();
     Sanctum::actingAs(verifiedLandlord());
     $this->getJson("/api/v1/landlord/maintenance-attachments/{$attachmentId}/download")->assertNotFound();
@@ -480,7 +480,7 @@ it('S20.c a non-party user cannot download a support attachment (404)', function
         ->assertCreated()->json('data.id');
     $this->get("/api/v1/support-attachments/{$attachmentId}/download")->assertOk();
 
-    Sanctum::actingAs(userWithRole('tenant'));
+    Sanctum::actingAs(verifiedSeeker());
     $this->getJson("/api/v1/support-attachments/{$attachmentId}/download")->assertNotFound();
     Sanctum::actingAs($this->owner); // not a party of a ticket the student opened
     $this->getJson("/api/v1/support-attachments/{$attachmentId}/download")->assertNotFound();
@@ -565,7 +565,7 @@ it('S22.d a losing completion for an occupied rentable returns 409 rentable_occu
 // ---------------------------------------------------------------- Scenario 24
 
 it('S24.a a blocked user gets 403 account_blocked on token, session login and existing tokens', function () {
-    $user = userWithRole('tenant');
+    $user = verifiedSeeker();
     $plain = $user->createToken('phone')->plainTextToken;
     $this->withHeader('Authorization', 'Bearer '.$plain)->getJson('/api/v1/me')->assertOk();
 
@@ -584,7 +584,7 @@ it('S24.a a blocked user gets 403 account_blocked on token, session login and ex
 });
 
 it('S24.b a pending user reaches only /me, profile and verification; everything else is 403 account_pending', function () {
-    $pending = userWithRole('tenant');
+    $pending = verifiedSeeker();
     $pending->forceFill(['status' => UserStatus::Pending])->save();
     Sanctum::actingAs($pending);
 
@@ -613,7 +613,7 @@ it('S25.c another user cannot delete someone else review (404)', function () {
     $this->rental->forceFill(['status' => RentalStatus::Ended])->save();
     $id = p9Review($this->student, $this->rental, $this->property);
 
-    Sanctum::actingAs(userWithRole('tenant'));
+    Sanctum::actingAs(verifiedSeeker());
     $this->deleteJson("/api/v1/reviews/{$id}")->assertNotFound();
     Sanctum::actingAs($this->owner);
     $this->deleteJson("/api/v1/reviews/{$id}")->assertNotFound();
@@ -670,7 +670,7 @@ it('S25.e a non-moderator cannot hide a review (403)', function () {
 it('S27.a CSV and XLSX exports neutralise cells starting with = + - @', function () {
     $payloads = ['=HYPERLINK("http://evil.test")', '+SUM(1,2)', '-2+3+cmd', '@SUM(A1)'];
     foreach ($payloads as $name) {
-        userWithRole('tenant')->forceFill(['name' => $name])->save();
+        verifiedSeeker()->forceFill(['name' => $name])->save();
     }
     Sanctum::actingAs(staffWithPermissions(['analytics.users', 'exports.create']));
 

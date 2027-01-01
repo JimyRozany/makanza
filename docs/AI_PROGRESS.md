@@ -1,8 +1,19 @@
 # AI Progress Snapshot
 
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-01
 **Project:** MAKANZA real-estate platform (until 2026-12-27: Student Housing Platform)
 **Current phase:** **Launch preparation** (`RUNBOOK.md` §1). Stage R (D89–D110) and the later requests D111–D114 were **accepted by the owner on 2026-12-31 (D115)**. Phases 1–9 code accepted earlier (D76, D86, D88).
+
+## Owner fixes and seeker identity gate (2027-01-01)
+Owner report with 6 items (chat 2027-01-01); seeker rule decided as **D116**.
+- **1. "Resource not found" when featuring a listing:** not reproducible on `stage-r` (admin featuring, owner credit featuring and campaign featuring all 200 locally). `origin/main`'s `routes/api/v1.php` has no `POST /admin/listings/{id}/feature` and no `advertiser.verified` gate, so a server running `main` (or an older pull) answers 404 there. Server check: `git branch --show-current && git log --oneline -1` in the backend folder (expect `stage-r`) and `php artisan route:list --path=feature` (expect 3 routes).
+- **2. Admin top bar only half wide:** the removed global search used to push the actions to the far edge; `.portal-a .atb .tb-actions{margin-inline-start:auto}` restores it (checked at 1440 px: bar 0→1157 px next to the sidebar).
+- **3. Unverified advertiser could press "send for review":** the API already refused (`403 identity_unverified`, listing stays a draft). The website now disables "send for review"/"resume"/"renew"/"feature" on the listings list and "send for review" in the wizard's last step (lock icon, hint "وثّق هويتك الأول"), next to the existing notice.
+- **4. Seeker identity gate (D116):** backend `App\Support\IdentityVerification` (one approved `owner_identity` request counts for both roles; the landlord profile mirrors it), middleware `seeker.verified` on `POST /conversations`, `POST /tenant/appointments`, `POST /tenant/bookings`, and a seeker check on conversation messages; `owner_identity` accepted on `POST /tenant/verification-requests`; `identity_verification` on `/me` and admin user resources (relation `User::latestIdentityRequest`); `POST /me/advertiser` copies the identity status into the new landlord profile. `SetLocaleFromHeader` now runs before the access middlewares, so `identity_unverified` from a middleware follows `Accept-Language` (it was English). Website: session `identity`, banner for unverified seekers (links to `/dashboard/profile#verification`), "هويتي (البطاقة)" on the seeker verification card, `SeekerVerifyNotice` in "message the owner" (send disabled) and the booking/viewing flow, admin users list shows the identity status, queue label "توثيق الهوية (البطاقة)". Contract: API §11.1a and the "API changes — Stage R" row D116; no schema change.
+- **5. Home link in the admin sidebar:** "موقع مكانزا" in the sidebar footer (owner and seeker sidebars already had one).
+- **6. `/login` while signed in gave 404:** new `/[lang]/login` redirects to `/signin` (keeps a safe `?next=`); `/signin` sends a signed-in visitor to `next` or the home page (D107).
+- Tests: new `SeekerIdentityGateTest` (8); seeker-side tests use the new `verifiedSeeker()` helper; `VerificationRequestTest` now checks that seekers cannot send `property_ownership`.
+- Local data only: demo seeker `tenant@makanza.local` has an approved identity request (#4, test PDFs), so local demos can message owners.
 
 ## Launch preparation (2026-12-31)
 - **Stage R accepted (D115).** Release rehearsal on an empty SQLite database with `APP_ENV=production`: `migrate --force` and `db:seed --force` (twice) → no users or listings, 4 property types, 14 amenities, 5 currencies, 6 plans (Free default), 6 notification templates, 4 CMS pages, **0 locations and 0 universities**; `schedule:list` shows the 14 runbook jobs; `app:create-admin` present; `route:cache`, `config:cache`, `view:cache` succeed (cleared after).

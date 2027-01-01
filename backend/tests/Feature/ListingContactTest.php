@@ -19,7 +19,7 @@ beforeEach(function () {
     Currency::query()->firstOrCreate(['code' => 'EGP'], ['name' => 'Egyptian Pound', 'symbol' => 'E£', 'minor_unit' => 2, 'is_active' => true]);
     $this->owner = verifiedLandlord();
     $this->owner->landlordProfile()->update(['display_name' => 'Owner Homes', 'contact_phone' => '+201111111111']);
-    $this->student = userWithRole('tenant');
+    $this->student = verifiedSeeker();
     $this->student->studentProfile()->create([]);
     $this->property = Property::factory()->ownedBy($this->owner)->create();
     $this->unit = PropertyUnit::factory()->create(['property_id' => $this->property->id, 'rental_mode' => RentalMode::WholeUnit]);

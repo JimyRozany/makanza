@@ -11,6 +11,7 @@ use App\Models\Conversation;
 use App\Services\ConversationService;
 use App\Support\AdvertiserGate;
 use App\Support\ApiResponse;
+use App\Support\IdentityVerification;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -68,9 +69,12 @@ class ConversationController extends Controller
     public function send(StoreMessageRequest $request, Conversation $myConversation): JsonResponse
     {
         $this->authorize('send', $myConversation);
-        // Stage R D106: the advertiser side of a conversation must be identity-verified to reply.
+        // Stage R D106: the advertiser side of a conversation must be identity-verified to reply;
+        // D116: so must the seeker side to write to the owner.
         if ($request->user()->id !== $myConversation->tenant_id) {
             AdvertiserGate::assertVerified($request->user());
+        } else {
+            IdentityVerification::assertSeekerVerified($request->user());
         }
 
         $message = $this->conversations->send($myConversation, $request->user(), $request->validated('body'));

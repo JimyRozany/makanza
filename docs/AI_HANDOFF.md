@@ -1,6 +1,6 @@
 # AI Handoff
 
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-01
 **Project state:** Phases 1–9 code accepted (D86, D88). **Stage R (D89–D110) and D111–D114 accepted by the owner on 2026-12-31 (D115).** Current work: the production launch checklist in `RUNBOOK.md` §1.
 
 ## Stage R handoff (2026-12-27) — decisions recorded, plan written
@@ -20,6 +20,8 @@ Stage R accepted 2026-12-31 (D115). Launch preparation started (see AI_PROGRESS 
 Website launch blockers fixed 2026-12-31 (see AI_PROGRESS): live admin areas/universities and Admin actions log, real admin identity and notifications, prototype labels and mock cards removed, support contact from settings. Arabic server guide: `docs/LAUNCH_GUIDE_AR.md`.
 Next task: the owner runs `LAUNCH_GUIDE_AR.md` (= `RUNBOOK.md` §1) on the server, adds areas/universities, payment methods, support contact and the CMS legal pages, and records the restore drill.
 Done after that on 2026-12-31 (see AI_PROGRESS): Arabic validation messages (`backend/lang/ar`, `lang/ar.json`; the API's `message`/`errors` follow `Accept-Language`), and the experimental website `files/website` removed at the owner's request; then 13 old reports (`TASK_REPORT.md`, `GAP_ANALYSIS.md`, `PHASE1-6_*`, `docs/audit/phase1-6/`, `docs/tasks/`, `AI_CONTEXT.md`) deleted. Older entries below still name them: they are in git history.
+2027-01-01 (see AI_PROGRESS "Owner fixes and seeker identity gate"): six owner fixes and **D116** — seekers need an admin-approved identity (national ID front and back) before messaging owners, requesting viewings or booking; one approval counts for both roles. On the server: pull `stage-r` / `mohamed-gamal` (no migration needed), then check the featuring 404 with `php artisan route:list --path=feature` (3 routes expected).
+Next task: the owner deploys these branches and continues `LAUNCH_GUIDE_AR.md` (= `RUNBOOK.md` §1).
 
 ## Phase 8 handoff (2026-12-10) — Marketing & CMS complete
 Done: 8.1 CMS (pages/FAQs/banners/contact), 8.2 campaigns + scheduled featured placements, 8.3 coupons on student commissions, 8.4 referrals, 8.5 campaign analytics. Backend full suite 300/300; website `tsc` 0 and `npm run build` OK (built with the API stopped; privacy/terms/about/contact are per-request).

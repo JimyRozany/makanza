@@ -14,7 +14,7 @@ use Laravel\Sanctum\Sanctum;
 beforeEach(function () {
     $this->seed(RoleAndPermissionSeeder::class);
     $this->owner = verifiedLandlord();
-    $this->student = userWithRole('tenant');
+    $this->student = verifiedSeeker();
     $this->listing = convListing($this->owner);
 });
 
@@ -88,7 +88,7 @@ test('unauthenticated requests are rejected with 401', function () {
 
 test('scenario 4: non-participants cannot read, post or mark read (404)', function () {
     $id = convOpen($this->student, $this->listing)->json('data.id');
-    $stranger = userWithRole('tenant');
+    $stranger = verifiedSeeker();
     $otherOwner = verifiedLandlord();
     $admin = staffWithPermissions(['dashboard.view', 'reports.view']);
 
@@ -146,7 +146,7 @@ test('mark read moves the pointer forward only and validates message ownership',
         ->assertJsonPath('data.last_read_message_id', $ids[1]); // never backwards
 
     // A message that belongs to another conversation must be rejected.
-    $otherStudent = userWithRole('tenant');
+    $otherStudent = verifiedSeeker();
     $otherId = convOpen($otherStudent, $this->listing, 'other')->json('data.id');
     $foreignMessage = Message::query()->where('conversation_id', $otherId)->firstOrFail()->id;
     Sanctum::actingAs($this->owner);
